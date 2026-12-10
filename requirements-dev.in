@@ -1,0 +1,9 @@
+# Development tools extend the exact runtime dependency set.
+-r requirements.txt
+
+pytest>=8.3,<10
+pytest-asyncio>=1,<2
+pytest-cov>=6,<8
+ruff>=0.9,<1
+mypy>=1.14,<2
+types-aiofiles>=24,<26

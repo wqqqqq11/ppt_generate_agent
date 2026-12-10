@@ -1,0 +1,76 @@
+# Local knowledge/material libraries and application runtime data
+# Keep small, authorized test fixtures under backend/tests/fixtures instead.
+/library/
+/var/
+
+# Secrets and machine-specific configuration
+.env
+.env.*
+!.env.example
+!.env.*.example
+/config/local.toml
+/config/*.local.toml
+/config/profiles/*.local.toml
+
+# Python environments, bytecode, build outputs and tool caches
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.tox/
+.nox/
+.cache/
+.eggs/
+*.egg-info/
+*.egg
+*.whl
+build/
+dist/
+
+# Frontend dependencies, build caches and incremental compiler state
+node_modules/
+.pnpm-store/
+.vite/
+.vite-temp/
+.vitest/
+*.tsbuildinfo
+.eslintcache
+
+# Test coverage and generated test reports
+.coverage
+.coverage.*
+coverage/
+htmlcov/
+coverage.xml
+junit.xml
+playwright-report/
+test-results/
+blob-report/
+
+# Logs and temporary/backup files
+*.log
+*.log.*
+*.tmp
+*.temp
+*.bak
+*.swp
+*.swo
+*~
+
+# Editor and operating-system files
+.idea/
+.vscode/*.local.json
+*.code-workspace
+.DS_Store
+._*
+Thumbs.db
+Desktop.ini
+
+# Commit reproducible project files, including:
+# backend/pyproject.toml, backend/uv.lock, backend/.python-version,
+# frontend/package.json, frontend/pnpm-lock.yaml, requirements.txt,
+# config/base.toml, config/profiles/*.toml, definitions/ and contracts/.

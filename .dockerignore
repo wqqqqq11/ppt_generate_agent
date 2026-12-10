@@ -1,0 +1,27 @@
+# Secrets, private material and runtime output must not enter build contexts.
+.env
+.env.*
+!.env.example
+!.env.*.example
+library/
+var/
+.git/
+.idea/
+.vscode/
+**/.venv/
+**/venv/
+**/node_modules/
+**/__pycache__/
+**/.pytest_cache/
+**/.mypy_cache/
+**/.ruff_cache/
+**/.cache/
+**/.vite/
+**/dist/
+**/build/
+**/coverage/
+**/playwright-report/
+**/test-results/
+**/*.pyc
+**/*.log
+**/*.tmp
