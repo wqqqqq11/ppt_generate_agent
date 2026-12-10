@@ -74,3 +74,5 @@ Desktop.ini
 # backend/pyproject.toml, backend/uv.lock, backend/.python-version,
 # frontend/package.json, frontend/pnpm-lock.yaml, requirements.txt,
 # config/base.toml, config/profiles/*.toml, definitions/ and contracts/.
+/.agents
+/AGENTS.md
