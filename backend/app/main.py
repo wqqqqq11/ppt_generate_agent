@@ -13,6 +13,7 @@ from app.core.errors import AppError
 from app.core.settings import Settings, get_settings
 from app.core.storage import LocalStorage
 from app.core.time import now
+from app.generation_api import generation_router
 from app.repositories.database import make_engine, make_sessions
 from app.repositories.models import (
     Asset,
@@ -59,6 +60,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         redoc_url=None,
     )
     app.state.settings, app.state.engine, app.state.sessions = settings, engine, sessions
+    app.include_router(generation_router(settings, sessions))
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=settings.allowed_hosts)
 
     @app.middleware("http")
@@ -89,9 +91,14 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             body = bytearray()
             async for chunk in request.stream():
                 body.extend(chunk)
-                if len(body) > 1_000_000:
+                limit = (
+                    settings.material_max_bytes + 65536
+                    if request.url.path == "/api/materials"
+                    else 1_000_000
+                )
+                if len(body) > limit:
                     return JSONResponse(
-                        {"code": "request_too_large", "message": "请求内容超过 1 MB"},
+                        {"code": "request_too_large", "message": "请求内容超过大小上限"},
                         status_code=413,
                     )
             request._body = bytes(body)

@@ -45,8 +45,9 @@ export function renderSlide(host: HTMLElement, page: Page, doc: Doc, catalog: Ca
     box.style.cssText = `left:${px(slot.frame.x)};top:${px(slot.frame.y)};width:${px(slot.frame.w)};height:${px(slot.frame.h)};font-size:${slot.fontSizePt}pt;line-height:${slot.lineHeight};`
     const content = node('div', 'cw-content')
     if (element.type === 'text') {
-      for (const block of element.blocks) {
+      for (const [blockIndex, block] of element.blocks.entries()) {
         const p = node('p', 'cw-paragraph')
+        p.style.marginBottom = px(blockIndex === element.blocks.length - 1 ? 0 : (slot.paragraphAfterPx ?? 16))
         p.dataset.blockId = block.id
         for (const run of block.runs) {
           const span = node('span')
@@ -81,6 +82,7 @@ export function renderSlide(host: HTMLElement, page: Page, doc: Doc, catalog: Ca
         tbody.append(tr)
       }
       table.append(tbody); content.append(table)
+      if (slot.cellPaddingPx !== undefined) for (const cell of table.querySelectorAll<HTMLElement>('th,td')) cell.style.padding = px(slot.cellPaddingPx)
       for (const tr of table.rows) tr.style.height = px(slot.frame.h / (element.rows.length + 1))
     } else {
       content.textContent = element.label
@@ -141,15 +143,15 @@ export function measureSlide(slide: HTMLElement, page: Page, doc: Doc, catalog: 
     const box = slide.querySelector<HTMLElement>(`[data-element-id="${CSS.escape(element.id)}"]`)!
     const content = box.querySelector<HTMLElement>('.cw-content')!
     const contentWidth = content.scrollWidth, contentHeight = content.scrollHeight
-    const issue = (code: string, message: string) => diagnostics.push({ code, message, elementId: element.id, pageId: page.id, severity: 'error' })
+    const issue = (code: string, message: string, measuredWidthPx = contentWidth, measuredHeightPx = contentHeight, allowedWidthPx = slot.frame.w, allowedHeightPx = slot.frame.h) => diagnostics.push({ code, message, elementId: element.id, pageId: page.id, severity: 'error', measuredWidthPx, measuredHeightPx, allowedWidthPx, allowedHeightPx })
     if (contentHeight > slot.frame.h + 2 || contentWidth > slot.frame.w + 2) issue('text_overflow', '内容超出页面槽位，请缩短内容或调整版式')
     if (slot.frame.x + slot.frame.w > 1280 || slot.frame.y + slot.frame.h > 720) issue('page_overflow', '元素超出页面')
     if (box.dataset.invalid) issue(box.dataset.invalid, '公式无法排版')
     if (element.type === 'table') for (const cell of box.querySelectorAll('td,th')) {
-      if (cell.scrollWidth > cell.clientWidth + 2 || cell.scrollHeight > cell.clientHeight + 2) issue('table_overflow', '表格单元格超出可用空间')
+      if (cell.scrollWidth > cell.clientWidth + 2 || cell.scrollHeight > cell.clientHeight + 2) issue('table_overflow', '表格单元格超出可用空间', cell.scrollWidth, cell.scrollHeight, cell.clientWidth, cell.clientHeight)
     }
-    const blocks = element.type === 'text' ? Array.from(content.children).map((p, index) => ({ lines: measuredLines(p as HTMLElement, element.blocks[index]!.runs, element.role === 'title'), paragraphAfterPx: index === element.blocks.length - 1 ? 0 : 16 })) : []
-    return { id: element.id, frame: slot.frame, fontSizePt: slot.fontSizePt, lineHeightPx: slot.fontSizePt * 4 / 3 * slot.lineHeight, color: element.role === 'caption' ? theme.muted : theme.text, contentWidth, contentHeight, blocks }
+    const blocks = element.type === 'text' ? Array.from(content.children).map((p, index) => ({ lines: measuredLines(p as HTMLElement, element.blocks[index]!.runs, element.role === 'title'), paragraphAfterPx: index === element.blocks.length - 1 ? 0 : (slot.paragraphAfterPx ?? 16) })) : []
+    return { id: element.id, frame: slot.frame, fontSizePt: slot.fontSizePt, lineHeightPx: slot.fontSizePt * 4 / 3 * slot.lineHeight, color: element.role === 'caption' ? theme.muted : theme.text, contentWidth, contentHeight, blocks, ...(slot.cellPaddingPx === undefined ? {} : { cellPaddingPx: slot.cellPaddingPx }) }
   })
   return { pageId: page.id, elements, diagnostics }
 }

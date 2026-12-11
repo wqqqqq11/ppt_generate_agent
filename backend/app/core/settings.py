@@ -2,7 +2,7 @@ import os
 from functools import lru_cache
 from pathlib import Path
 
-from pydantic import AliasChoices, Field, model_validator
+from pydantic import AliasChoices, Field, SecretStr, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from sqlalchemy.engine import make_url
 
@@ -16,6 +16,16 @@ class Settings(BaseSettings):
     redis_url: str = "redis://localhost:6379/0"
     data_root: Path = APP_ROOT / "var"
     frontend_dist: Path = APP_ROOT / "frontend" / "dist"
+    llm_provider: str = "openai_compatible"
+    llm_api_key: SecretStr = SecretStr("")
+    llm_base_url: str = ""
+    llm_model: str = ""
+    llm_timeout_seconds: int = Field(default=90, ge=5, le=180)
+    llm_json_mode: bool = False
+    generation_lease_seconds: int = Field(default=900, ge=600, le=1800)
+    max_active_generations: int = Field(default=2, ge=1, le=10)
+    material_max_bytes: int = Field(default=10 * 1024 * 1024, ge=1024, le=20 * 1024 * 1024)
+    material_parse_timeout_seconds: int = Field(default=45, ge=5, le=90)
     allowed_origins: list[str] = [
         "http://localhost:5173",
         "http://127.0.0.1:5173",

@@ -1,0 +1,90 @@
+.generation-main {
+  max-width: 1440px;
+  margin: 0 auto;
+  padding: 28px 40px 64px;
+}
+.project-create-actions { display: flex; flex-wrap: wrap; gap: 12px; }
+.source-evidence { margin-top: 18px; }
+.teacher-notes > div { min-width: 0; flex: 1; }
+.source-evidence strong { overflow-wrap: anywhere; }
+.source-evidence summary { cursor: pointer; min-height: 44px; padding-top: 10px; color: var(--accent); }
+.source-evidence > div { margin-top: 12px; padding: 10px; background: #fff; border: 1px solid var(--line); }
+.generation-header {
+  display: flex;
+  align-items: center;
+  gap: 32px;
+  margin-bottom: 30px;
+}
+.generation-header h1 { font-size: 26px; font-weight: 600; }
+.generation-grid { display: grid; grid-template-columns: minmax(320px, 440px) minmax(0, 1fr); gap: 40px; }
+.generation-input, .generation-result { min-width: 0; }
+.generation-input h2, .generation-result h2 { font-size: 18px; font-weight: 600; margin-bottom: 22px; }
+.generation-input form { background: white; padding: 24px; border: 1px solid var(--line); border-radius: 10px; }
+.generation-input label:not(.checkbox-label) { margin: 20px 0 9px; }
+.generation-input form > label:first-child { margin-top: 0; }
+.generation-input textarea { width: 100%; resize: vertical; min-height: 165px; font-size: 14px; line-height: 1.8; }
+.example-request { margin-top: 8px; font-size: 12px; text-align: left; }
+.generation-options { display: grid; grid-template-columns: 1fr 1fr; gap: 0 16px; }
+.generation-options > div:last-child { grid-column: 1 / -1; }
+.generation-input input:not([type=checkbox]):not([type=file]), .generation-input select { width: 100%; min-height: 44px; }
+.field-help { font-size: 12px; line-height: 1.8; color: var(--muted); margin-top: 10px; overflow-wrap: anywhere; }
+.material-upload { display: flex; align-items: center; gap: 10px; min-height: 52px; padding: 10px; border: 1px dashed #a9c5b6; border-radius: 6px; }
+.material-upload svg { flex-shrink: 0; color: var(--accent); }
+.material-upload input { width: 100%; min-width: 0; font-size: 12px; }
+.material-upload input::file-selector-button { padding: 8px 10px; border: 0; border-radius: 4px; background: var(--surface); color: var(--ink); cursor: pointer; }
+.material-entry { padding: 12px 0; border-bottom: 1px solid var(--line); font-size: 12px; }
+.material-heading { display: flex; align-items: center; gap: 8px; }
+.material-heading strong { min-width: 0; flex: 1; overflow-wrap: anywhere; }
+.material-heading .icon-button { width: 44px; height: 44px; }
+.material-entry summary { cursor: pointer; padding: 10px 0; min-height: 44px; color: var(--accent); }
+.material-issues { padding-left: 20px; line-height: 1.8; color: #8a4c18; }
+.material-preview { max-height: 270px; overflow: auto; padding: 10px; background: #f6f8f6; }
+.material-preview > div { margin-bottom: 12px; }
+.material-preview small { color: var(--muted); }
+.material-preview p { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.7; }
+.material-preview img { display: block; max-width: 100%; height: auto; margin-top: 8px; }
+.generation-submit { margin-top: 24px; }
+.generation-result { padding: 24px 28px; background: #fff; border: 1px solid var(--line); border-radius: 10px; align-self: start; }
+.generation-result-heading { display: flex; justify-content: space-between; gap: 12px; align-items: baseline; }
+.generation-result-heading > span { overflow-wrap: anywhere; }
+.generation-placeholder { padding: 90px 12px; text-align: center; color: var(--muted); }
+.generation-placeholder svg { margin: 0 auto 20px; }
+.generation-placeholder h3 { color: var(--ink); font-size: 17px; margin-bottom: 14px; font-weight: 500; }
+.generation-placeholder p { max-width: 340px; margin: auto; font-size: 13px; line-height: 1.9; }
+.generation-status, .generation-processing { display: flex; align-items: center; gap: 10px; color: var(--accent); font-size: 14px; }
+.generation-warning { padding: 14px 18px; background: #fff5dd; color: #78511a; margin-bottom: 24px; font-size: 13px; line-height: 1.8; }
+.teaching-outline { margin-top: 24px; }
+.teaching-outline > h3 { font-size: 22px; font-weight: 600; overflow-wrap: anywhere; }
+.teaching-outline h4 { font-size: 14px; font-weight: 600; margin: 28px 0 14px; }
+.teaching-outline ul, .teaching-outline ol { padding-left: 22px; font-size: 13px; }
+.teaching-outline li { padding-left: 4px; margin-bottom: 16px; overflow-wrap: anywhere; }
+.teaching-outline li strong { font-weight: 500; }
+.teaching-outline li p { color: var(--muted); line-height: 1.9; margin-top: 6px; overflow-wrap: anywhere; }
+.teaching-stages li > div { display: flex; justify-content: space-between; gap: 15px; }
+.teaching-stages span { white-space: nowrap; color: var(--muted); font-size: 12px; }
+.generation-actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 28px; }
+.generation-layout-issues { max-height: 320px; overflow-y: auto; padding: 12px 12px 12px 30px; background: #fff5e8; font-size: 12px; color: #80501c; }
+.generation-layout-issues li { margin: 10px 0; overflow-wrap: anywhere; }
+.generation-layout-issues p { margin: 5px 0; }
+.recent-generations { margin-top: 28px; }
+.recent-generations h3 { font-size: 13px; font-weight: 500; margin-bottom: 8px; }
+.recent-generation { display: flex; gap: 12px; justify-content: space-between; text-align: left; width: 100%; padding: 12px 0; background: transparent; border-bottom: 1px solid var(--line); font-size: 12px; color: var(--ink); min-height: 44px; }
+.recent-generation > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.recent-generation > small { flex-shrink: 0; color: var(--muted); }
+.spin-icon { animation: spin 1s linear infinite; flex-shrink: 0; }
+@media (max-width: 900px) {
+  .generation-main { padding: 22px 24px 48px; }
+  .generation-grid { grid-template-columns: 1fr; gap: 26px; }
+  .generation-header { gap: 20px; }
+  .generation-header h1 { font-size: 22px; }
+}
+@media (max-width: 450px) {
+  .project-create-actions { width: 100%; }
+  .project-create-actions > * { width: 100%; }
+  .generation-main { padding: 18px 16px 40px; }
+  .generation-header { flex-wrap: wrap; gap: 12px; margin-bottom: 22px; }
+  .generation-header h1 { width: 100%; }
+  .generation-input form, .generation-result { padding: 18px; }
+  .generation-actions > * { width: 100%; }
+}
+@media (prefers-reduced-motion: reduce) { .spin-icon { animation: none; } }

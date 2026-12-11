@@ -12,6 +12,12 @@ x-application: &application
     APP_PROFILE: ${APP_PROFILE:-local}
     DATABASE_URL: ${DATABASE_URL_DOCKER:?Set DATABASE_URL_DOCKER in .env}
     REDIS_URL: ${REDIS_URL_DOCKER:?Set REDIS_URL_DOCKER in .env}
+    LLM_PROVIDER: ${LLM_PROVIDER:-openai_compatible}
+    LLM_API_KEY: ${LLM_API_KEY:-}
+    LLM_BASE_URL: ${LLM_BASE_URL:-}
+    LLM_MODEL: ${LLM_MODEL:-}
+    LLM_TIMEOUT_SECONDS: ${LLM_TIMEOUT_SECONDS:-90}
+    LLM_JSON_MODE: ${LLM_JSON_MODE:-false}
     ALLOWED_ORIGINS: '${ALLOWED_ORIGINS:-["http://localhost:8000","http://127.0.0.1:8000"]}'
     ALLOWED_HOSTS: '${ALLOWED_HOSTS:-["localhost","127.0.0.1","testserver"]}'
   networks: [backend]
@@ -55,7 +61,7 @@ services:
 
   worker:
     <<: *runtime
-    command: ["celery", "-A", "app.worker:celery_app", "worker", "-Q", "export", "--concurrency=2", "--loglevel=WARNING"]
+    command: ["celery", "-A", "app.worker:celery_app", "worker", "-Q", "export,generation", "--concurrency=2", "--loglevel=WARNING"]
     shm_size: 256mb
     mem_limit: 2g
 

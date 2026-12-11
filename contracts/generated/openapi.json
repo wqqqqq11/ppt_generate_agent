@@ -5,6 +5,323 @@
     "version": "0.1.0"
   },
   "paths": {
+    "/api/generation/config": {
+      "get": {
+        "summary": "Config",
+        "operationId": "config_api_generation_config_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/materials": {
+      "post": {
+        "summary": "Upload",
+        "operationId": "upload_api_materials_post",
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_upload_api_materials_post"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MaterialView"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/materials/{material_id}": {
+      "get": {
+        "summary": "Material",
+        "operationId": "material_api_materials__material_id__get",
+        "parameters": [
+          {
+            "name": "material_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Material Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MaterialView"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/generations": {
+      "get": {
+        "summary": "Jobs",
+        "operationId": "jobs_api_generations_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/GenerationView"
+                  },
+                  "type": "array",
+                  "title": "Response Jobs Api Generations Get"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "summary": "Create",
+        "operationId": "create_api_generations_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GenerationRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GenerationView"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/generations/{job_id}": {
+      "get": {
+        "summary": "Job",
+        "operationId": "job_api_generations__job_id__get",
+        "parameters": [
+          {
+            "name": "job_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Job Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GenerationView"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/generations/{job_id}/confirm": {
+      "post": {
+        "summary": "Confirm",
+        "operationId": "confirm_api_generations__job_id__confirm_post",
+        "parameters": [
+          {
+            "name": "job_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Job Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConfirmOutline"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GenerationView"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/generations/{job_id}/cancel": {
+      "post": {
+        "summary": "Cancel",
+        "operationId": "cancel_api_generations__job_id__cancel_post",
+        "parameters": [
+          {
+            "name": "job_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Job Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GenerationView"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/generations/{job_id}/retry": {
+      "post": {
+        "summary": "Retry",
+        "operationId": "retry_api_generations__job_id__retry_post",
+        "parameters": [
+          {
+            "name": "job_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Job Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GenerationView"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/health/live": {
       "get": {
         "summary": "Live",
@@ -588,6 +905,21 @@
         ],
         "title": "Block"
       },
+      "Body_upload_api_materials_post": {
+        "properties": {
+          "file": {
+            "type": "string",
+            "format": "binary",
+            "contentMediaType": "application/octet-stream",
+            "title": "File"
+          }
+        },
+        "type": "object",
+        "required": [
+          "file"
+        ],
+        "title": "Body_upload_api_materials_post"
+      },
       "Canvas": {
         "properties": {
           "widthPx": {
@@ -761,6 +1093,21 @@
           "operations"
         ],
         "title": "CommandRequest"
+      },
+      "ConfirmOutline": {
+        "properties": {
+          "planHash": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$",
+            "title": "Planhash"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "planHash"
+        ],
+        "title": "ConfirmOutline"
       },
       "ContentPlan": {
         "properties": {
@@ -1237,6 +1584,177 @@
         ],
         "title": "FormulaElement"
       },
+      "GenerationRequest": {
+        "properties": {
+          "idempotencyKey": {
+            "type": "string",
+            "pattern": "^[a-zA-Z0-9_-]{1,80}$",
+            "title": "Idempotencykey"
+          },
+          "prompt": {
+            "type": "string",
+            "maxLength": 12000,
+            "minLength": 8,
+            "title": "Prompt"
+          },
+          "pageCount": {
+            "type": "integer",
+            "maximum": 20.0,
+            "minimum": 4.0,
+            "title": "Pagecount",
+            "default": 8
+          },
+          "durationMin": {
+            "type": "integer",
+            "maximum": 120.0,
+            "minimum": 10.0,
+            "title": "Durationmin",
+            "default": 40
+          },
+          "themeId": {
+            "type": "string",
+            "enum": [
+              "jade",
+              "navy"
+            ],
+            "title": "Themeid",
+            "default": "jade"
+          },
+          "materialIds": {
+            "items": {
+              "type": "string",
+              "pattern": "^[a-zA-Z0-9_-]{1,80}$"
+            },
+            "type": "array",
+            "maxItems": 3,
+            "title": "Materialids"
+          },
+          "sourceMode": {
+            "type": "string",
+            "enum": [
+              "strict",
+              "supplemented"
+            ],
+            "title": "Sourcemode",
+            "default": "supplemented"
+          },
+          "acceptPartial": {
+            "type": "boolean",
+            "title": "Acceptpartial",
+            "default": false
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "idempotencyKey",
+          "prompt"
+        ],
+        "title": "GenerationRequest"
+      },
+      "GenerationView": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "stage": {
+            "type": "string",
+            "title": "Stage"
+          },
+          "attempt": {
+            "type": "integer",
+            "title": "Attempt"
+          },
+          "prompt": {
+            "type": "string",
+            "title": "Prompt"
+          },
+          "request": {
+            "$ref": "#/components/schemas/GenerationRequest"
+          },
+          "model": {
+            "type": "string",
+            "title": "Model"
+          },
+          "plan": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TeachingOutline"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "planHash": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Planhash"
+          },
+          "deckId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Deckid"
+          },
+          "errorCode": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Errorcode"
+          },
+          "report": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Report"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "status",
+          "stage",
+          "attempt",
+          "prompt",
+          "request",
+          "model",
+          "plan",
+          "planHash",
+          "deckId",
+          "errorCode",
+          "report"
+        ],
+        "title": "GenerationView"
+      },
       "HTTPValidationError": {
         "properties": {
           "detail": {
@@ -1408,6 +1926,192 @@
         ],
         "title": "LessonPlan"
       },
+      "MaterialBlock": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-zA-Z0-9_-]{1,80}$",
+            "title": "Id"
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "text",
+              "table",
+              "image"
+            ],
+            "title": "Type"
+          },
+          "text": {
+            "type": "string",
+            "title": "Text"
+          },
+          "location": {
+            "type": "string",
+            "title": "Location"
+          },
+          "rows": {
+            "anyOf": [
+              {
+                "items": {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rows"
+          },
+          "bbox": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "number"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bbox"
+          },
+          "assetId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Assetid"
+          },
+          "sha256": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sha256"
+          },
+          "mediaType": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mediatype"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "type",
+          "text",
+          "location"
+        ],
+        "title": "MaterialBlock"
+      },
+      "MaterialIssue": {
+        "properties": {
+          "location": {
+            "type": "string",
+            "title": "Location"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "location",
+          "message"
+        ],
+        "title": "MaterialIssue"
+      },
+      "MaterialReport": {
+        "properties": {
+          "parserVersion": {
+            "type": "string",
+            "title": "Parserversion"
+          },
+          "blockCount": {
+            "type": "integer",
+            "title": "Blockcount"
+          },
+          "textLength": {
+            "type": "integer",
+            "title": "Textlength"
+          },
+          "issues": {
+            "items": {
+              "$ref": "#/components/schemas/MaterialIssue"
+            },
+            "type": "array",
+            "title": "Issues"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "parserVersion",
+          "blockCount",
+          "textLength",
+          "issues"
+        ],
+        "title": "MaterialReport"
+      },
+      "MaterialView": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "filename": {
+            "type": "string",
+            "title": "Filename"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "report": {
+            "$ref": "#/components/schemas/MaterialReport"
+          },
+          "blocks": {
+            "items": {
+              "$ref": "#/components/schemas/MaterialBlock"
+            },
+            "type": "array",
+            "title": "Blocks"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "filename",
+          "status",
+          "report",
+          "blocks"
+        ],
+        "title": "MaterialView"
+      },
       "Objective": {
         "properties": {
           "id": {
@@ -1434,6 +2138,50 @@
           "assessment"
         ],
         "title": "Objective"
+      },
+      "OutlinePage": {
+        "properties": {
+          "title": {
+            "type": "string",
+            "maxLength": 56,
+            "minLength": 1,
+            "title": "Title"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "cover",
+              "scene",
+              "teaching",
+              "examples",
+              "dialogue",
+              "practice",
+              "assessment",
+              "summary"
+            ],
+            "title": "Kind"
+          },
+          "stageIndex": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Stageindex"
+          },
+          "summary": {
+            "type": "string",
+            "maxLength": 160,
+            "minLength": 1,
+            "title": "Summary"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "title",
+          "kind",
+          "stageIndex",
+          "summary"
+        ],
+        "title": "OutlinePage"
       },
       "Page": {
         "properties": {
@@ -1475,6 +2223,15 @@
               "formula"
             ],
             "title": "Layoutid"
+          },
+          "layoutVariant": {
+            "type": "string",
+            "enum": [
+              "default",
+              "compact"
+            ],
+            "title": "Layoutvariant",
+            "default": "default"
           },
           "elements": {
             "items": {
@@ -1527,6 +2284,29 @@
           "elements"
         ],
         "title": "Page"
+      },
+      "PlannedObjective": {
+        "properties": {
+          "description": {
+            "type": "string",
+            "maxLength": 160,
+            "minLength": 1,
+            "title": "Description"
+          },
+          "assessment": {
+            "type": "string",
+            "maxLength": 160,
+            "minLength": 1,
+            "title": "Assessment"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "description",
+          "assessment"
+        ],
+        "title": "PlannedObjective"
       },
       "PlannedPage": {
         "properties": {
@@ -1581,6 +2361,48 @@
           "summary"
         ],
         "title": "PlannedPage"
+      },
+      "PlannedStage": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 160,
+            "minLength": 1,
+            "title": "Name"
+          },
+          "durationMin": {
+            "type": "integer",
+            "maximum": 120.0,
+            "minimum": 1.0,
+            "title": "Durationmin"
+          },
+          "activities": {
+            "items": {
+              "type": "string",
+              "maxLength": 160,
+              "minLength": 1
+            },
+            "type": "array",
+            "maxItems": 6,
+            "minItems": 1,
+            "title": "Activities"
+          },
+          "assessment": {
+            "type": "string",
+            "maxLength": 160,
+            "minLength": 1,
+            "title": "Assessment"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "name",
+          "durationMin",
+          "activities",
+          "assessment"
+        ],
+        "title": "PlannedStage"
       },
       "Rename": {
         "properties": {
@@ -2073,6 +2895,73 @@
           "rows"
         ],
         "title": "TableElement"
+      },
+      "TeachingOutline": {
+        "properties": {
+          "title": {
+            "type": "string",
+            "maxLength": 160,
+            "minLength": 1,
+            "title": "Title"
+          },
+          "topic": {
+            "type": "string",
+            "maxLength": 160,
+            "minLength": 1,
+            "title": "Topic"
+          },
+          "subject": {
+            "type": "string",
+            "maxLength": 160,
+            "minLength": 1,
+            "title": "Subject"
+          },
+          "grade": {
+            "type": "string",
+            "maxLength": 160,
+            "minLength": 1,
+            "title": "Grade"
+          },
+          "objectives": {
+            "items": {
+              "$ref": "#/components/schemas/PlannedObjective"
+            },
+            "type": "array",
+            "maxItems": 5,
+            "minItems": 1,
+            "title": "Objectives"
+          },
+          "stages": {
+            "items": {
+              "$ref": "#/components/schemas/PlannedStage"
+            },
+            "type": "array",
+            "maxItems": 8,
+            "minItems": 2,
+            "title": "Stages"
+          },
+          "pages": {
+            "items": {
+              "$ref": "#/components/schemas/OutlinePage"
+            },
+            "type": "array",
+            "maxItems": 20,
+            "minItems": 4,
+            "title": "Pages"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "title",
+          "topic",
+          "subject",
+          "grade",
+          "objectives",
+          "stages",
+          "pages"
+        ],
+        "title": "TeachingOutline"
       },
       "TextElement": {
         "properties": {

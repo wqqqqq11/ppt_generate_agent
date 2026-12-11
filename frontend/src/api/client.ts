@@ -3,7 +3,7 @@ export class ApiError extends Error {
 }
 export async function api<T>(path: string, options: RequestInit = {}): Promise<T> {
   const headers = new Headers(options.headers)
-  if (options.body) headers.set('Content-Type', 'application/json')
+  if (options.body && !(options.body instanceof FormData)) headers.set('Content-Type', 'application/json')
   let response: Response
   try { response = await fetch(`/api${path}`, { ...options, headers, credentials: 'omit' }) }
   catch { throw new ApiError('network_error', '连接中断。当前输入已保留，请检查网络后重试。', 0) }

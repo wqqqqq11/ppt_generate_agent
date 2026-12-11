@@ -221,7 +221,9 @@ def verify():
             (EVIDENCE / "ui-evidence.json").write_text(
                 json.dumps(report, ensure_ascii=False, indent=2), "utf-8"
             )
-            print("UI verification passed; screenshots and sample PPTX saved to outputs/verification")
+            print(
+                "UI verification passed; screenshots and sample PPTX saved to outputs/verification"
+            )
         finally:
             server.terminate()
             try:

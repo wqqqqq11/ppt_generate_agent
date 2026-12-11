@@ -11,16 +11,18 @@ export type ExportJob = components['schemas']['ExportView']
 export type DeckSummary = components['schemas']['DeckSummary']
 export type HistoryEntry = components['schemas']['HistoryEntry']
 export interface Frame { x: number; y: number; w: number; h: number }
-export interface Slot { frame: Frame; fontSizePt: number; lineHeight: number }
+export interface Slot { frame: Frame; fontSizePt: number; lineHeight: number; paragraphAfterPx?: number; cellPaddingPx?: number }
 export interface Theme { name: string; background: string; text: string; accent: string; muted: string; surface: string }
 export interface Catalog {
   version: string; engineVersion: string; fingerprint: string; fontFamily: string
   themes: Record<string, Theme>; layouts: Record<string, Record<string, Slot>>
+  compactStyles?: Record<string, Omit<Slot, 'frame'>>
 }
-export interface Diagnostic { code: string; elementId: string; pageId: string; message: string; severity: 'error' | 'warning' }
+export interface Diagnostic { code: string; elementId: string; pageId: string; message: string; severity: 'error' | 'warning'; measuredWidthPx?: number; measuredHeightPx?: number; allowedWidthPx?: number; allowedHeightPx?: number }
 export interface MeasuredElement {
   id: string; frame: Frame; fontSizePt: number; lineHeightPx: number
   color: string; contentWidth: number; contentHeight: number
   blocks: { lines: Run[][]; paragraphAfterPx: number }[]
+  cellPaddingPx?: number
 }
 export interface PageSnapshot { pageId: string; elements: MeasuredElement[]; diagnostics: Diagnostic[] }

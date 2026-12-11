@@ -16,6 +16,10 @@ def main():
         "export-worker", help="本地串行执行器，复用正式导出服务；生产使用 Celery"
     )
     worker.add_argument("--once", action="store_true")
+    generation_worker = sub.add_parser(
+        "generation-worker", help="本地课件生成执行器，生产使用 Celery"
+    )
+    generation_worker.add_argument("--once", action="store_true")
     sub.add_parser("outbox-dispatch")
     sub.add_parser("doctor")
     args = parser.parse_args()
@@ -30,7 +34,37 @@ def main():
         return
     engine = make_engine(settings)
     sessions = make_sessions(engine)
-    if args.command == "export-worker":
+    if args.command == "generation-worker":
+        if settings.app_profile == "production":
+            sys.exit("生产环境使用 Celery Worker 与 outbox-dispatch")
+        from sqlalchemy import or_, select
+
+        from app.core.time import now
+        from app.repositories.models import GenerationJob
+        from app.services.generation import run_generation
+
+        try:
+            while True:
+                with sessions() as db:
+                    ids = db.scalars(
+                        select(GenerationJob.id)
+                        .where(
+                            or_(
+                                GenerationJob.status == "queued",
+                                (GenerationJob.status == "running")
+                                & (GenerationJob.lease_until < now()),
+                            )
+                        )
+                        .order_by(GenerationJob.created_at)
+                    ).all()
+                for job_id in ids:
+                    run_generation(job_id, settings, sessions)
+                if args.once:
+                    break
+                time.sleep(1)
+        except KeyboardInterrupt:
+            pass
+    elif args.command == "export-worker":
         if settings.app_profile == "production":
             sys.exit("生产环境使用 Celery Worker 与 outbox-dispatch")
         from app.services.exports import pending_jobs, run_export

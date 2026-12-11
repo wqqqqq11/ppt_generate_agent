@@ -4,6 +4,143 @@
  */
 
 export interface paths {
+    "/api/generation/config": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Config */
+        get: operations["config_api_generation_config_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/materials": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Upload */
+        post: operations["upload_api_materials_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/materials/{material_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Material */
+        get: operations["material_api_materials__material_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/generations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Jobs */
+        get: operations["jobs_api_generations_get"];
+        put?: never;
+        /** Create */
+        post: operations["create_api_generations_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/generations/{job_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Job */
+        get: operations["job_api_generations__job_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/generations/{job_id}/confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Confirm */
+        post: operations["confirm_api_generations__job_id__confirm_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/generations/{job_id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Cancel */
+        post: operations["cancel_api_generations__job_id__cancel_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/generations/{job_id}/retry": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Retry */
+        post: operations["retry_api_generations__job_id__retry_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/health/live": {
         parameters: {
             query?: never;
@@ -242,6 +379,14 @@ export interface components {
             /** Runs */
             runs: components["schemas"]["Run"][];
         };
+        /** Body_upload_api_materials_post */
+        Body_upload_api_materials_post: {
+            /**
+             * File
+             * Format: binary
+             */
+            file: string;
+        };
         /** Canvas */
         Canvas: {
             /**
@@ -306,6 +451,11 @@ export interface components {
             reason: string;
             /** Operations */
             operations: (components["schemas"]["ReplaceText"] | components["schemas"]["SetNotes"] | components["schemas"]["Rename"] | components["schemas"]["ChangeTheme"] | components["schemas"]["Restore"])[];
+        };
+        /** ConfirmOutline */
+        ConfirmOutline: {
+            /** Planhash */
+            planHash: string;
         };
         /** ContentPlan */
         ContentPlan: {
@@ -500,6 +650,69 @@ export interface components {
             /** Description */
             description: string;
         };
+        /** GenerationRequest */
+        GenerationRequest: {
+            /** Idempotencykey */
+            idempotencyKey: string;
+            /** Prompt */
+            prompt: string;
+            /**
+             * Pagecount
+             * @default 8
+             */
+            pageCount: number;
+            /**
+             * Durationmin
+             * @default 40
+             */
+            durationMin: number;
+            /**
+             * Themeid
+             * @default jade
+             * @enum {string}
+             */
+            themeId: "jade" | "navy";
+            /** Materialids */
+            materialIds?: string[];
+            /**
+             * Sourcemode
+             * @default supplemented
+             * @enum {string}
+             */
+            sourceMode: "strict" | "supplemented";
+            /**
+             * Acceptpartial
+             * @default false
+             */
+            acceptPartial: boolean;
+        };
+        /** GenerationView */
+        GenerationView: {
+            /** Id */
+            id: string;
+            /** Status */
+            status: string;
+            /** Stage */
+            stage: string;
+            /** Attempt */
+            attempt: number;
+            /** Prompt */
+            prompt: string;
+            request: components["schemas"]["GenerationRequest"];
+            /** Model */
+            model: string;
+            plan: components["schemas"]["TeachingOutline"] | null;
+            /** Planhash */
+            planHash: string | null;
+            /** Deckid */
+            deckId: string | null;
+            /** Errorcode */
+            errorCode: string | null;
+            /** Report */
+            report: {
+                [key: string]: unknown;
+            } | null;
+        };
         /** HTTPValidationError */
         HTTPValidationError: {
             /** Detail */
@@ -574,6 +787,60 @@ export interface components {
             /** Stages */
             stages: components["schemas"]["Stage"][];
         };
+        /** MaterialBlock */
+        MaterialBlock: {
+            /** Id */
+            id: string;
+            /**
+             * Type
+             * @enum {string}
+             */
+            type: "text" | "table" | "image";
+            /** Text */
+            text: string;
+            /** Location */
+            location: string;
+            /** Rows */
+            rows?: string[][] | null;
+            /** Bbox */
+            bbox?: number[] | null;
+            /** Assetid */
+            assetId?: string | null;
+            /** Sha256 */
+            sha256?: string | null;
+            /** Mediatype */
+            mediaType?: string | null;
+        };
+        /** MaterialIssue */
+        MaterialIssue: {
+            /** Location */
+            location: string;
+            /** Message */
+            message: string;
+        };
+        /** MaterialReport */
+        MaterialReport: {
+            /** Parserversion */
+            parserVersion: string;
+            /** Blockcount */
+            blockCount: number;
+            /** Textlength */
+            textLength: number;
+            /** Issues */
+            issues: components["schemas"]["MaterialIssue"][];
+        };
+        /** MaterialView */
+        MaterialView: {
+            /** Id */
+            id: string;
+            /** Filename */
+            filename: string;
+            /** Status */
+            status: string;
+            report: components["schemas"]["MaterialReport"];
+            /** Blocks */
+            blocks: components["schemas"]["MaterialBlock"][];
+        };
         /** Objective */
         Objective: {
             /** Id */
@@ -582,6 +849,20 @@ export interface components {
             description: string;
             /** Assessment */
             assessment: string;
+        };
+        /** OutlinePage */
+        OutlinePage: {
+            /** Title */
+            title: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "cover" | "scene" | "teaching" | "examples" | "dialogue" | "practice" | "assessment" | "summary";
+            /** Stageindex */
+            stageIndex: number;
+            /** Summary */
+            summary: string;
         };
         /** Page */
         Page: {
@@ -604,6 +885,12 @@ export interface components {
              * @enum {string}
              */
             layoutId: "cover" | "text" | "image-text" | "table" | "formula";
+            /**
+             * Layoutvariant
+             * @default default
+             * @enum {string}
+             */
+            layoutVariant: "default" | "compact";
             /** Elements */
             elements: (components["schemas"]["TextElement"] | components["schemas"]["ImageElement"] | components["schemas"]["ShapeElement"] | components["schemas"]["TableElement"] | components["schemas"]["FormulaElement"])[];
             /**
@@ -611,6 +898,13 @@ export interface components {
              * @default
              */
             notes: string;
+        };
+        /** PlannedObjective */
+        PlannedObjective: {
+            /** Description */
+            description: string;
+            /** Assessment */
+            assessment: string;
         };
         /** PlannedPage */
         PlannedPage: {
@@ -629,6 +923,17 @@ export interface components {
              * @default []
              */
             dependsOnPageIds: string[];
+        };
+        /** PlannedStage */
+        PlannedStage: {
+            /** Name */
+            name: string;
+            /** Durationmin */
+            durationMin: number;
+            /** Activities */
+            activities: string[];
+            /** Assessment */
+            assessment: string;
         };
         /** Rename */
         Rename: {
@@ -855,6 +1160,23 @@ export interface components {
             /** Rows */
             rows: string[][];
         };
+        /** TeachingOutline */
+        TeachingOutline: {
+            /** Title */
+            title: string;
+            /** Topic */
+            topic: string;
+            /** Subject */
+            subject: string;
+            /** Grade */
+            grade: string;
+            /** Objectives */
+            objectives: components["schemas"]["PlannedObjective"][];
+            /** Stages */
+            stages: components["schemas"]["PlannedStage"][];
+            /** Pages */
+            pages: components["schemas"]["OutlinePage"][];
+        };
         /** TextElement */
         TextElement: {
             /** Id */
@@ -937,6 +1259,271 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    config_api_generation_config_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+        };
+    };
+    upload_api_materials_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_upload_api_materials_post"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MaterialView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    material_api_materials__material_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                material_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MaterialView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    jobs_api_generations_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GenerationView"][];
+                };
+            };
+        };
+    };
+    create_api_generations_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GenerationRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GenerationView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    job_api_generations__job_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                job_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GenerationView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    confirm_api_generations__job_id__confirm_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                job_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConfirmOutline"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GenerationView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    cancel_api_generations__job_id__cancel_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                job_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GenerationView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    retry_api_generations__job_id__retry_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                job_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GenerationView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     live_api_health_live_get: {
         parameters: {
             query?: never;

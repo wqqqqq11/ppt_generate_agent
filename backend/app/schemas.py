@@ -97,6 +97,7 @@ class Page(Model):
     stageIds: list[Id] = []
     objectiveIds: list[Id] = []
     layoutId: Literal["cover", "text", "image-text", "table", "formula"]
+    layoutVariant: Literal["default", "compact"] = "default"
     elements: list[Element] = Field(min_length=1, max_length=8)
     notes: Text = ""
 

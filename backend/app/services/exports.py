@@ -159,7 +159,14 @@ def render_document(
                 if issue["severity"] == "error"
             ]
             if issues:
-                raise AppError(422, "layout_invalid", "排版检查未通过", diagnostics=issues)
+                raise AppError(
+                    422,
+                    "layout_invalid",
+                    "排版检查未通过",
+                    diagnostics=issues,
+                    definitionsFingerprint=catalog["fingerprint"],
+                    inputHash=doc_hash,
+                )
             rasters = {}
             for doc_page in doc.pages:
                 for element in doc_page.elements:
@@ -299,8 +306,12 @@ def build_pptx(doc: Doc, snapshot: dict, rasters: dict[str, bytes]) -> tuple[byt
                     table.rows[row_index].height = Emu(round(h / (len(element.rows) + 1)))
                     for column_index, value in enumerate(values):
                         cell = table.cell(row_index, column_index)
-                        cell.margin_left = cell.margin_right = Emu(px_to_emu(16))
-                        cell.margin_top = cell.margin_bottom = Emu(px_to_emu(10))
+                        cell.margin_left = cell.margin_right = Emu(
+                            px_to_emu(measured.get("cellPaddingPx", 16))
+                        )
+                        cell.margin_top = cell.margin_bottom = Emu(
+                            px_to_emu(measured.get("cellPaddingPx", 10))
+                        )
                         cell.vertical_anchor = MSO_ANCHOR.MIDDLE
                         cell.fill.solid()
                         cell.fill.fore_color.rgb = rgb(

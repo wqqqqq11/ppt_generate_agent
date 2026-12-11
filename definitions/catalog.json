@@ -2,6 +2,13 @@
   "version": "1.0.0",
   "engineVersion": "0.1.0",
   "fontFamily": "Noto Sans SC",
+  "compactStyles": {
+    "title": {"fontSizePt":28,"lineHeight":1.2,"paragraphAfterPx":4},
+    "subtitle": {"fontSizePt":20,"lineHeight":1.4,"paragraphAfterPx":4},
+    "body": {"fontSizePt":20,"lineHeight":1.4,"paragraphAfterPx":4},
+    "caption": {"fontSizePt":18,"lineHeight":1.4,"paragraphAfterPx":4},
+    "table": {"fontSizePt":20,"lineHeight":1.2,"cellPaddingPx":8}
+  },
   "themes": {
     "jade": {"name":"青绿课堂","background":"#ffffff","text":"#163b35","accent":"#166b5c","muted":"#526a64","surface":"#edf6f3"},
     "navy": {"name":"深蓝讲义","background":"#ffffff","text":"#172e4a","accent":"#244d82","muted":"#53677e","surface":"#eef3fa"}

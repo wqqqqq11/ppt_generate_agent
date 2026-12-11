@@ -23,4 +23,13 @@ describe('versioned layout contract', () => {
   it('rejects a missing slot rather than using guessed geometry', () => {
     expect(() => resolveSlot({ layoutId:'cover' } as Page, {slotId:'not-registered'} as Element, catalog)).toThrow('没有槽位')
   })
+  it('applies bounded compact styles without changing slot geometry or default pages', () => {
+    const page = { layoutId: 'text', layoutVariant: 'compact' } as Page
+    const element = { slotId: 'main', role: 'body' } as Element
+    const compact = resolveSlot(page, element, catalog)
+    expect(compact.fontSizePt).toBe(20)
+    expect(compact.paragraphAfterPx).toBe(4)
+    expect(compact.frame).toEqual(catalog.layouts.text!.main!.frame)
+    expect(resolveSlot({ layoutId: 'text' } as Page, element, catalog).fontSizePt).toBe(26)
+  })
 })
