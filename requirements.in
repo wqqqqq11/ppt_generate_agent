@@ -1,5 +1,6 @@
+# Legacy reference only. Edit backend/pyproject.toml; export from backend/uv.lock.
 # Runtime direct dependencies. Python baseline: 3.12.
-# Edit this file, then regenerate requirements.txt with uv pip compile.
+# Historical direct dependency list retained for reference; do not compile or edit it.
 # Frontend packages are managed separately with pnpm.
 
 # HTTP API, request validation and environment configuration

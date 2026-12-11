@@ -1,0 +1,73 @@
+import os
+from functools import lru_cache
+from pathlib import Path
+
+from pydantic import AliasChoices, Field, model_validator
+from pydantic_settings import BaseSettings, SettingsConfigDict
+from sqlalchemy.engine import make_url
+
+APP_ROOT = Path(os.environ.get("APP_ROOT", Path(__file__).resolve().parents[3])).resolve()
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(env_file=APP_ROOT / ".env", extra="ignore")
+    app_profile: str = "local"
+    database_url: str = "postgresql+psycopg://localhost/ppt_agent"
+    redis_url: str = "redis://localhost:6379/0"
+    data_root: Path = APP_ROOT / "var"
+    frontend_dist: Path = APP_ROOT / "frontend" / "dist"
+    allowed_origins: list[str] = [
+        "http://localhost:5173",
+        "http://127.0.0.1:5173",
+        "http://127.0.0.1:8000",
+        "http://localhost:8000",
+    ]
+    allowed_hosts: list[str] = ["localhost", "127.0.0.1", "testserver"]
+    render_timeout_seconds: int = Field(default=45, ge=5, le=120)
+    export_lease_seconds: int = Field(default=180, ge=60, le=600)
+    max_active_exports: int = Field(
+        default=2,
+        ge=1,
+        le=10,
+        validation_alias=AliasChoices("max_active_exports", "max_active_exports_per_user"),
+    )
+    max_decks: int = Field(
+        default=100,
+        ge=1,
+        le=10000,
+        validation_alias=AliasChoices("max_decks", "max_decks_per_user"),
+    )
+
+    @model_validator(mode="after")
+    def validate_deployment(self):
+        if self.database_url.startswith("sqlite"):
+            url = make_url(self.database_url)
+            if url.database and url.database != ":memory:" and not Path(url.database).is_absolute():
+                self.database_url = str(url.set(database=str((APP_ROOT / url.database).resolve())))
+        self.data_root = (
+            self.data_root.resolve()
+            if self.data_root.is_absolute()
+            else (APP_ROOT / self.data_root).resolve()
+        )
+        self.frontend_dist = (
+            self.frontend_dist.resolve()
+            if self.frontend_dist.is_absolute()
+            else (APP_ROOT / self.frontend_dist).resolve()
+        )
+        if self.app_profile not in {"local", "test", "production"}:
+            raise ValueError("APP_PROFILE must be local, test or production")
+        if self.app_profile == "production":
+            if not self.database_url.startswith("postgresql"):
+                raise ValueError("Production requires PostgreSQL")
+            if not self.allowed_origins or any(
+                not x.startswith("https://") for x in self.allowed_origins
+            ):
+                raise ValueError("Production requires explicit HTTPS ALLOWED_ORIGINS")
+            if "*" in self.allowed_hosts or "testserver" in self.allowed_hosts:
+                raise ValueError("Production requires explicit ALLOWED_HOSTS")
+        return self
+
+
+@lru_cache
+def get_settings() -> Settings:
+    return Settings()

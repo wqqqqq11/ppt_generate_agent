@@ -1,0 +1,2252 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Teaching Courseware API",
+    "version": "0.1.0"
+  },
+  "paths": {
+    "/api/health/live": {
+      "get": {
+        "summary": "Live",
+        "operationId": "live_api_health_live_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/health/ready": {
+      "get": {
+        "summary": "Ready",
+        "operationId": "ready_api_health_ready_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/definitions": {
+      "get": {
+        "summary": "Definitions",
+        "operationId": "definitions_api_definitions_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/decks": {
+      "get": {
+        "summary": "List Decks",
+        "operationId": "list_decks_api_decks_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/DeckSummary"
+                  },
+                  "type": "array",
+                  "title": "Response List Decks Api Decks Get"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "summary": "New Deck",
+        "operationId": "new_deck_api_decks_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateDeck"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Doc"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/decks/{deck_id}": {
+      "get": {
+        "summary": "Get Deck",
+        "operationId": "get_deck_api_decks__deck_id__get",
+        "parameters": [
+          {
+            "name": "deck_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Deck Id"
+            }
+          },
+          {
+            "name": "revision",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Revision"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Doc"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/decks/{deck_id}/commands": {
+      "post": {
+        "summary": "Change Deck",
+        "operationId": "change_deck_api_decks__deck_id__commands_post",
+        "parameters": [
+          {
+            "name": "deck_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Deck Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CommandRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Doc"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/decks/{deck_id}/history": {
+      "get": {
+        "summary": "History",
+        "operationId": "history_api_decks__deck_id__history_get",
+        "parameters": [
+          {
+            "name": "deck_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Deck Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/HistoryEntry"
+                  },
+                  "title": "Response History Api Decks  Deck Id  History Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/assets/{asset_id}": {
+      "get": {
+        "summary": "Get Asset",
+        "operationId": "get_asset_api_assets__asset_id__get",
+        "parameters": [
+          {
+            "name": "asset_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Asset Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/decks/{deck_id}/exports": {
+      "post": {
+        "summary": "Request Export",
+        "operationId": "request_export_api_decks__deck_id__exports_post",
+        "parameters": [
+          {
+            "name": "deck_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Deck Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ExportRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExportView"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "summary": "List Exports",
+        "operationId": "list_exports_api_decks__deck_id__exports_get",
+        "parameters": [
+          {
+            "name": "deck_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Deck Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ExportView"
+                  },
+                  "title": "Response List Exports Api Decks  Deck Id  Exports Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/exports/{export_id}": {
+      "get": {
+        "summary": "Get Export",
+        "operationId": "get_export_api_exports__export_id__get",
+        "parameters": [
+          {
+            "name": "export_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Export Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExportView"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/exports/{export_id}/cancel": {
+      "post": {
+        "summary": "Cancel Export",
+        "operationId": "cancel_export_api_exports__export_id__cancel_post",
+        "parameters": [
+          {
+            "name": "export_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Export Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExportView"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/exports/{export_id}/download": {
+      "get": {
+        "summary": "Download",
+        "operationId": "download_api_exports__export_id__download_get",
+        "parameters": [
+          {
+            "name": "export_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Export Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "AssetRef": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-zA-Z0-9_-]{1,80}$",
+            "title": "Id"
+          },
+          "sha256": {
+            "type": "string",
+            "title": "Sha256"
+          },
+          "mediaType": {
+            "type": "string",
+            "title": "Mediatype"
+          },
+          "source": {
+            "type": "string",
+            "maxLength": 160,
+            "title": "Source"
+          },
+          "license": {
+            "type": "string",
+            "maxLength": 160,
+            "title": "License"
+          },
+          "allowedUses": {
+            "items": {
+              "type": "string",
+              "enum": [
+                "display",
+                "export"
+              ]
+            },
+            "type": "array",
+            "title": "Alloweduses"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "sha256",
+          "mediaType",
+          "source",
+          "license",
+          "allowedUses"
+        ],
+        "title": "AssetRef"
+      },
+      "Block": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-zA-Z0-9_-]{1,80}$",
+            "title": "Id"
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "paragraph",
+              "heading",
+              "quote",
+              "code"
+            ],
+            "title": "Type",
+            "default": "paragraph"
+          },
+          "runs": {
+            "items": {
+              "$ref": "#/components/schemas/Run"
+            },
+            "type": "array",
+            "maxItems": 64,
+            "minItems": 1,
+            "title": "Runs"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "runs"
+        ],
+        "title": "Block"
+      },
+      "Canvas": {
+        "properties": {
+          "widthPx": {
+            "type": "integer",
+            "const": 1280,
+            "title": "Widthpx",
+            "default": 1280
+          },
+          "heightPx": {
+            "type": "integer",
+            "const": 720,
+            "title": "Heightpx",
+            "default": 720
+          },
+          "cssPxPerInch": {
+            "type": "integer",
+            "const": 96,
+            "title": "Csspxperinch",
+            "default": 96
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "Canvas"
+      },
+      "ChangeTheme": {
+        "properties": {
+          "op": {
+            "type": "string",
+            "const": "changeTheme",
+            "title": "Op"
+          },
+          "themeId": {
+            "type": "string",
+            "enum": [
+              "jade",
+              "navy"
+            ],
+            "title": "Themeid"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "op",
+          "themeId"
+        ],
+        "title": "ChangeTheme"
+      },
+      "Citation": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-zA-Z0-9_-]{1,80}$",
+            "title": "Id"
+          },
+          "claimId": {
+            "type": "string",
+            "pattern": "^[a-zA-Z0-9_-]{1,80}$",
+            "title": "Claimid"
+          },
+          "elementId": {
+            "type": "string",
+            "pattern": "^[a-zA-Z0-9_-]{1,80}$",
+            "title": "Elementid"
+          },
+          "blockId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[a-zA-Z0-9_-]{1,80}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Blockid"
+          },
+          "evidenceId": {
+            "type": "string",
+            "pattern": "^[a-zA-Z0-9_-]{1,80}$",
+            "title": "Evidenceid"
+          },
+          "quote": {
+            "type": "string",
+            "maxLength": 12000,
+            "title": "Quote"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "supported",
+              "unsupported",
+              "conflicting",
+              "needs-review"
+            ],
+            "title": "Status"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "claimId",
+          "elementId",
+          "evidenceId",
+          "quote",
+          "status"
+        ],
+        "title": "Citation"
+      },
+      "CommandRequest": {
+        "properties": {
+          "baseRevision": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Baserevision"
+          },
+          "idempotencyKey": {
+            "type": "string",
+            "pattern": "^[a-zA-Z0-9_-]{1,80}$",
+            "title": "Idempotencykey"
+          },
+          "reason": {
+            "type": "string",
+            "maxLength": 160,
+            "title": "Reason"
+          },
+          "operations": {
+            "items": {
+              "oneOf": [
+                {
+                  "$ref": "#/components/schemas/ReplaceText"
+                },
+                {
+                  "$ref": "#/components/schemas/SetNotes"
+                },
+                {
+                  "$ref": "#/components/schemas/Rename"
+                },
+                {
+                  "$ref": "#/components/schemas/ChangeTheme"
+                },
+                {
+                  "$ref": "#/components/schemas/Restore"
+                }
+              ],
+              "discriminator": {
+                "propertyName": "op",
+                "mapping": {
+                  "changeTheme": "#/components/schemas/ChangeTheme",
+                  "renameDeck": "#/components/schemas/Rename",
+                  "replaceText": "#/components/schemas/ReplaceText",
+                  "restoreRevision": "#/components/schemas/Restore",
+                  "setNotes": "#/components/schemas/SetNotes"
+                }
+              }
+            },
+            "type": "array",
+            "maxItems": 40,
+            "minItems": 1,
+            "title": "Operations"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "baseRevision",
+          "idempotencyKey",
+          "reason",
+          "operations"
+        ],
+        "title": "CommandRequest"
+      },
+      "ContentPlan": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-zA-Z0-9_-]{1,80}$",
+            "title": "Id"
+          },
+          "pages": {
+            "items": {
+              "$ref": "#/components/schemas/PlannedPage"
+            },
+            "type": "array",
+            "title": "Pages"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "pages"
+        ],
+        "title": "ContentPlan"
+      },
+      "CreateDeck": {
+        "properties": {
+          "idempotencyKey": {
+            "type": "string",
+            "pattern": "^[a-zA-Z0-9_-]{1,80}$",
+            "title": "Idempotencykey"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "idempotencyKey"
+        ],
+        "title": "CreateDeck"
+      },
+      "DeckSpec": {
+        "properties": {
+          "topic": {
+            "type": "string",
+            "maxLength": 160,
+            "title": "Topic"
+          },
+          "subject": {
+            "type": "string",
+            "maxLength": 160,
+            "title": "Subject"
+          },
+          "grade": {
+            "type": "string",
+            "maxLength": 160,
+            "title": "Grade"
+          },
+          "textbook": {
+            "$ref": "#/components/schemas/TextbookRef"
+          },
+          "lessonKind": {
+            "type": "string",
+            "enum": [
+              "new",
+              "review",
+              "exercise",
+              "other"
+            ],
+            "title": "Lessonkind",
+            "default": "new"
+          },
+          "durationMin": {
+            "type": "integer",
+            "maximum": 240.0,
+            "minimum": 1.0,
+            "title": "Durationmin"
+          },
+          "audience": {
+            "type": "string",
+            "maxLength": 160,
+            "title": "Audience"
+          },
+          "themeRef": {
+            "$ref": "#/components/schemas/VersionRef"
+          },
+          "layoutSetRef": {
+            "$ref": "#/components/schemas/VersionRef"
+          },
+          "assumptions": {
+            "items": {
+              "type": "string",
+              "maxLength": 160
+            },
+            "type": "array",
+            "title": "Assumptions",
+            "default": []
+          },
+          "sourcePolicy": {
+            "$ref": "#/components/schemas/SourcePolicy"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "topic",
+          "subject",
+          "grade",
+          "textbook",
+          "durationMin",
+          "audience",
+          "themeRef",
+          "layoutSetRef",
+          "sourcePolicy"
+        ],
+        "title": "DeckSpec"
+      },
+      "DeckSummary": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "revision": {
+            "type": "integer",
+            "title": "Revision"
+          },
+          "subject": {
+            "type": "string",
+            "title": "Subject"
+          },
+          "grade": {
+            "type": "string",
+            "title": "Grade"
+          },
+          "pageCount": {
+            "type": "integer",
+            "title": "Pagecount"
+          },
+          "updatedAt": {
+            "type": "string",
+            "title": "Updatedat"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "title",
+          "revision",
+          "subject",
+          "grade",
+          "pageCount",
+          "updatedAt"
+        ],
+        "title": "DeckSummary"
+      },
+      "Doc": {
+        "properties": {
+          "schemaVersion": {
+            "type": "string",
+            "const": "0.1.0",
+            "title": "Schemaversion",
+            "default": "0.1.0"
+          },
+          "docId": {
+            "type": "string",
+            "pattern": "^[a-zA-Z0-9_-]{1,80}$",
+            "title": "Docid"
+          },
+          "revision": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Revision"
+          },
+          "title": {
+            "type": "string",
+            "maxLength": 160,
+            "minLength": 1,
+            "title": "Title"
+          },
+          "spec": {
+            "$ref": "#/components/schemas/DeckSpec"
+          },
+          "lessonPlan": {
+            "$ref": "#/components/schemas/LessonPlan"
+          },
+          "contentPlan": {
+            "$ref": "#/components/schemas/ContentPlan"
+          },
+          "canvas": {
+            "$ref": "#/components/schemas/Canvas",
+            "default": {
+              "widthPx": 1280,
+              "heightPx": 720,
+              "cssPxPerInch": 96
+            }
+          },
+          "styleSetRef": {
+            "$ref": "#/components/schemas/VersionRef"
+          },
+          "fontManifestRef": {
+            "$ref": "#/components/schemas/VersionRef"
+          },
+          "pages": {
+            "items": {
+              "$ref": "#/components/schemas/Page"
+            },
+            "type": "array",
+            "maxItems": 40,
+            "minItems": 1,
+            "title": "Pages"
+          },
+          "evidence": {
+            "items": {
+              "$ref": "#/components/schemas/Evidence"
+            },
+            "type": "array",
+            "title": "Evidence",
+            "default": []
+          },
+          "citations": {
+            "items": {
+              "$ref": "#/components/schemas/Citation"
+            },
+            "type": "array",
+            "title": "Citations",
+            "default": []
+          },
+          "assets": {
+            "items": {
+              "$ref": "#/components/schemas/AssetRef"
+            },
+            "type": "array",
+            "title": "Assets",
+            "default": []
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "docId",
+          "revision",
+          "title",
+          "spec",
+          "lessonPlan",
+          "contentPlan",
+          "styleSetRef",
+          "fontManifestRef",
+          "pages"
+        ],
+        "title": "Doc"
+      },
+      "Evidence": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-zA-Z0-9_-]{1,80}$",
+            "title": "Id"
+          },
+          "sourceId": {
+            "type": "string",
+            "pattern": "^[a-zA-Z0-9_-]{1,80}$",
+            "title": "Sourceid"
+          },
+          "sourceVersion": {
+            "type": "string",
+            "title": "Sourceversion"
+          },
+          "title": {
+            "type": "string",
+            "maxLength": 160,
+            "title": "Title"
+          },
+          "excerpt": {
+            "type": "string",
+            "maxLength": 12000,
+            "title": "Excerpt"
+          },
+          "blockId": {
+            "type": "string",
+            "pattern": "^[a-zA-Z0-9_-]{1,80}$",
+            "title": "Blockid"
+          },
+          "contentHash": {
+            "type": "string",
+            "title": "Contenthash"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "sourceId",
+          "sourceVersion",
+          "title",
+          "excerpt",
+          "blockId",
+          "contentHash"
+        ],
+        "title": "Evidence"
+      },
+      "ExportRequest": {
+        "properties": {
+          "revision": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Revision"
+          },
+          "idempotencyKey": {
+            "type": "string",
+            "pattern": "^[a-zA-Z0-9_-]{1,80}$",
+            "title": "Idempotencykey"
+          },
+          "acceptLossy": {
+            "type": "boolean",
+            "title": "Acceptlossy",
+            "default": false
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "revision",
+          "idempotencyKey"
+        ],
+        "title": "ExportRequest"
+      },
+      "ExportView": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "deckId": {
+            "type": "string",
+            "title": "Deckid"
+          },
+          "revision": {
+            "type": "integer",
+            "title": "Revision"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "attempt": {
+            "type": "integer",
+            "title": "Attempt"
+          },
+          "errorCode": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Errorcode"
+          },
+          "report": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Report"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "deckId",
+          "revision",
+          "status",
+          "attempt"
+        ],
+        "title": "ExportView"
+      },
+      "FormulaElement": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-zA-Z0-9_-]{1,80}$",
+            "title": "Id"
+          },
+          "slotId": {
+            "type": "string",
+            "pattern": "^[a-zA-Z0-9_-]{1,80}$",
+            "title": "Slotid"
+          },
+          "role": {
+            "type": "string",
+            "enum": [
+              "title",
+              "subtitle",
+              "body",
+              "caption",
+              "image",
+              "formula",
+              "table",
+              "decoration"
+            ],
+            "title": "Role"
+          },
+          "locked": {
+            "type": "boolean",
+            "title": "Locked",
+            "default": false
+          },
+          "origin": {
+            "type": "string",
+            "enum": [
+              "generated",
+              "manual",
+              "imported"
+            ],
+            "title": "Origin",
+            "default": "manual"
+          },
+          "lastEditedBy": {
+            "type": "string",
+            "enum": [
+              "user",
+              "agent",
+              "importer"
+            ],
+            "title": "Lasteditedby",
+            "default": "user"
+          },
+          "citationIds": {
+            "items": {
+              "type": "string",
+              "pattern": "^[a-zA-Z0-9_-]{1,80}$"
+            },
+            "type": "array",
+            "title": "Citationids",
+            "default": []
+          },
+          "type": {
+            "type": "string",
+            "const": "formula",
+            "title": "Type",
+            "default": "formula"
+          },
+          "latex": {
+            "type": "string",
+            "maxLength": 1000,
+            "minLength": 1,
+            "title": "Latex"
+          },
+          "description": {
+            "type": "string",
+            "maxLength": 160,
+            "title": "Description"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "slotId",
+          "role",
+          "latex",
+          "description"
+        ],
+        "title": "FormulaElement"
+      },
+      "HTTPValidationError": {
+        "properties": {
+          "detail": {
+            "items": {
+              "$ref": "#/components/schemas/ValidationError"
+            },
+            "type": "array",
+            "title": "Detail"
+          }
+        },
+        "type": "object",
+        "title": "HTTPValidationError"
+      },
+      "HistoryEntry": {
+        "properties": {
+          "revision": {
+            "type": "integer",
+            "title": "Revision"
+          },
+          "reason": {
+            "type": "string",
+            "title": "Reason"
+          },
+          "createdAt": {
+            "type": "string",
+            "title": "Createdat"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "revision",
+          "reason",
+          "createdAt"
+        ],
+        "title": "HistoryEntry"
+      },
+      "ImageElement": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-zA-Z0-9_-]{1,80}$",
+            "title": "Id"
+          },
+          "slotId": {
+            "type": "string",
+            "pattern": "^[a-zA-Z0-9_-]{1,80}$",
+            "title": "Slotid"
+          },
+          "role": {
+            "type": "string",
+            "enum": [
+              "title",
+              "subtitle",
+              "body",
+              "caption",
+              "image",
+              "formula",
+              "table",
+              "decoration"
+            ],
+            "title": "Role"
+          },
+          "locked": {
+            "type": "boolean",
+            "title": "Locked",
+            "default": false
+          },
+          "origin": {
+            "type": "string",
+            "enum": [
+              "generated",
+              "manual",
+              "imported"
+            ],
+            "title": "Origin",
+            "default": "manual"
+          },
+          "lastEditedBy": {
+            "type": "string",
+            "enum": [
+              "user",
+              "agent",
+              "importer"
+            ],
+            "title": "Lasteditedby",
+            "default": "user"
+          },
+          "citationIds": {
+            "items": {
+              "type": "string",
+              "pattern": "^[a-zA-Z0-9_-]{1,80}$"
+            },
+            "type": "array",
+            "title": "Citationids",
+            "default": []
+          },
+          "type": {
+            "type": "string",
+            "const": "image",
+            "title": "Type",
+            "default": "image"
+          },
+          "assetId": {
+            "type": "string",
+            "pattern": "^[a-zA-Z0-9_-]{1,80}$",
+            "title": "Assetid"
+          },
+          "purpose": {
+            "type": "string",
+            "enum": [
+              "decorative",
+              "instructional"
+            ],
+            "title": "Purpose",
+            "default": "instructional"
+          },
+          "alt": {
+            "type": "string",
+            "maxLength": 160,
+            "title": "Alt"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "slotId",
+          "role",
+          "assetId",
+          "alt"
+        ],
+        "title": "ImageElement"
+      },
+      "LessonPlan": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-zA-Z0-9_-]{1,80}$",
+            "title": "Id"
+          },
+          "revision": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Revision"
+          },
+          "objectives": {
+            "items": {
+              "$ref": "#/components/schemas/Objective"
+            },
+            "type": "array",
+            "title": "Objectives"
+          },
+          "stages": {
+            "items": {
+              "$ref": "#/components/schemas/Stage"
+            },
+            "type": "array",
+            "title": "Stages"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "revision",
+          "objectives",
+          "stages"
+        ],
+        "title": "LessonPlan"
+      },
+      "Objective": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-zA-Z0-9_-]{1,80}$",
+            "title": "Id"
+          },
+          "description": {
+            "type": "string",
+            "maxLength": 160,
+            "title": "Description"
+          },
+          "assessment": {
+            "type": "string",
+            "maxLength": 160,
+            "title": "Assessment"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "description",
+          "assessment"
+        ],
+        "title": "Objective"
+      },
+      "Page": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-zA-Z0-9_-]{1,80}$",
+            "title": "Id"
+          },
+          "title": {
+            "type": "string",
+            "maxLength": 160,
+            "title": "Title"
+          },
+          "stageIds": {
+            "items": {
+              "type": "string",
+              "pattern": "^[a-zA-Z0-9_-]{1,80}$"
+            },
+            "type": "array",
+            "title": "Stageids",
+            "default": []
+          },
+          "objectiveIds": {
+            "items": {
+              "type": "string",
+              "pattern": "^[a-zA-Z0-9_-]{1,80}$"
+            },
+            "type": "array",
+            "title": "Objectiveids",
+            "default": []
+          },
+          "layoutId": {
+            "type": "string",
+            "enum": [
+              "cover",
+              "text",
+              "image-text",
+              "table",
+              "formula"
+            ],
+            "title": "Layoutid"
+          },
+          "elements": {
+            "items": {
+              "oneOf": [
+                {
+                  "$ref": "#/components/schemas/TextElement"
+                },
+                {
+                  "$ref": "#/components/schemas/ImageElement"
+                },
+                {
+                  "$ref": "#/components/schemas/ShapeElement"
+                },
+                {
+                  "$ref": "#/components/schemas/TableElement"
+                },
+                {
+                  "$ref": "#/components/schemas/FormulaElement"
+                }
+              ],
+              "discriminator": {
+                "propertyName": "type",
+                "mapping": {
+                  "formula": "#/components/schemas/FormulaElement",
+                  "image": "#/components/schemas/ImageElement",
+                  "shape": "#/components/schemas/ShapeElement",
+                  "table": "#/components/schemas/TableElement",
+                  "text": "#/components/schemas/TextElement"
+                }
+              }
+            },
+            "type": "array",
+            "maxItems": 8,
+            "minItems": 1,
+            "title": "Elements"
+          },
+          "notes": {
+            "type": "string",
+            "maxLength": 12000,
+            "title": "Notes",
+            "default": ""
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "title",
+          "layoutId",
+          "elements"
+        ],
+        "title": "Page"
+      },
+      "PlannedPage": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-zA-Z0-9_-]{1,80}$",
+            "title": "Id"
+          },
+          "title": {
+            "type": "string",
+            "maxLength": 160,
+            "title": "Title"
+          },
+          "stageIds": {
+            "items": {
+              "type": "string",
+              "pattern": "^[a-zA-Z0-9_-]{1,80}$"
+            },
+            "type": "array",
+            "title": "Stageids"
+          },
+          "objectiveIds": {
+            "items": {
+              "type": "string",
+              "pattern": "^[a-zA-Z0-9_-]{1,80}$"
+            },
+            "type": "array",
+            "title": "Objectiveids"
+          },
+          "summary": {
+            "type": "string",
+            "maxLength": 160,
+            "title": "Summary"
+          },
+          "dependsOnPageIds": {
+            "items": {
+              "type": "string",
+              "pattern": "^[a-zA-Z0-9_-]{1,80}$"
+            },
+            "type": "array",
+            "title": "Dependsonpageids",
+            "default": []
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "title",
+          "stageIds",
+          "objectiveIds",
+          "summary"
+        ],
+        "title": "PlannedPage"
+      },
+      "Rename": {
+        "properties": {
+          "op": {
+            "type": "string",
+            "const": "renameDeck",
+            "title": "Op"
+          },
+          "title": {
+            "type": "string",
+            "maxLength": 160,
+            "minLength": 1,
+            "title": "Title"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "op",
+          "title"
+        ],
+        "title": "Rename"
+      },
+      "ReplaceText": {
+        "properties": {
+          "op": {
+            "type": "string",
+            "const": "replaceText",
+            "title": "Op"
+          },
+          "elementId": {
+            "type": "string",
+            "pattern": "^[a-zA-Z0-9_-]{1,80}$",
+            "title": "Elementid"
+          },
+          "blocks": {
+            "items": {
+              "$ref": "#/components/schemas/Block"
+            },
+            "type": "array",
+            "maxItems": 30,
+            "minItems": 1,
+            "title": "Blocks"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "op",
+          "elementId",
+          "blocks"
+        ],
+        "title": "ReplaceText"
+      },
+      "Restore": {
+        "properties": {
+          "op": {
+            "type": "string",
+            "const": "restoreRevision",
+            "title": "Op"
+          },
+          "revision": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Revision"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "op",
+          "revision"
+        ],
+        "title": "Restore"
+      },
+      "Run": {
+        "properties": {
+          "text": {
+            "type": "string",
+            "maxLength": 4000,
+            "title": "Text"
+          },
+          "bold": {
+            "type": "boolean",
+            "title": "Bold",
+            "default": false
+          },
+          "italic": {
+            "type": "boolean",
+            "title": "Italic",
+            "default": false
+          },
+          "underline": {
+            "type": "boolean",
+            "title": "Underline",
+            "default": false
+          },
+          "tone": {
+            "type": "string",
+            "enum": [
+              "default",
+              "accent",
+              "muted",
+              "highlight",
+              "success",
+              "warning"
+            ],
+            "title": "Tone",
+            "default": "default"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "text"
+        ],
+        "title": "Run"
+      },
+      "SetNotes": {
+        "properties": {
+          "op": {
+            "type": "string",
+            "const": "setNotes",
+            "title": "Op"
+          },
+          "pageId": {
+            "type": "string",
+            "pattern": "^[a-zA-Z0-9_-]{1,80}$",
+            "title": "Pageid"
+          },
+          "notes": {
+            "type": "string",
+            "maxLength": 12000,
+            "title": "Notes"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "op",
+          "pageId",
+          "notes"
+        ],
+        "title": "SetNotes"
+      },
+      "ShapeElement": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-zA-Z0-9_-]{1,80}$",
+            "title": "Id"
+          },
+          "slotId": {
+            "type": "string",
+            "pattern": "^[a-zA-Z0-9_-]{1,80}$",
+            "title": "Slotid"
+          },
+          "role": {
+            "type": "string",
+            "enum": [
+              "title",
+              "subtitle",
+              "body",
+              "caption",
+              "image",
+              "formula",
+              "table",
+              "decoration"
+            ],
+            "title": "Role"
+          },
+          "locked": {
+            "type": "boolean",
+            "title": "Locked",
+            "default": false
+          },
+          "origin": {
+            "type": "string",
+            "enum": [
+              "generated",
+              "manual",
+              "imported"
+            ],
+            "title": "Origin",
+            "default": "manual"
+          },
+          "lastEditedBy": {
+            "type": "string",
+            "enum": [
+              "user",
+              "agent",
+              "importer"
+            ],
+            "title": "Lasteditedby",
+            "default": "user"
+          },
+          "citationIds": {
+            "items": {
+              "type": "string",
+              "pattern": "^[a-zA-Z0-9_-]{1,80}$"
+            },
+            "type": "array",
+            "title": "Citationids",
+            "default": []
+          },
+          "type": {
+            "type": "string",
+            "const": "shape",
+            "title": "Type",
+            "default": "shape"
+          },
+          "preset": {
+            "type": "string",
+            "enum": [
+              "rect",
+              "line",
+              "arrow"
+            ],
+            "title": "Preset"
+          },
+          "label": {
+            "type": "string",
+            "maxLength": 160,
+            "title": "Label",
+            "default": ""
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "slotId",
+          "role",
+          "preset"
+        ],
+        "title": "ShapeElement"
+      },
+      "SourcePolicy": {
+        "properties": {
+          "mode": {
+            "type": "string",
+            "enum": [
+              "strict",
+              "supplemented"
+            ],
+            "title": "Mode",
+            "default": "strict"
+          },
+          "sourceRefs": {
+            "items": {
+              "$ref": "#/components/schemas/SourceSelection"
+            },
+            "type": "array",
+            "title": "Sourcerefs",
+            "default": []
+          },
+          "knowledgeScopeRefs": {
+            "items": {
+              "$ref": "#/components/schemas/VersionRef"
+            },
+            "type": "array",
+            "title": "Knowledgescoperefs",
+            "default": []
+          },
+          "assetLibraryRefs": {
+            "items": {
+              "$ref": "#/components/schemas/VersionRef"
+            },
+            "type": "array",
+            "title": "Assetlibraryrefs",
+            "default": []
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "SourcePolicy"
+      },
+      "SourceSelection": {
+        "properties": {
+          "sourceId": {
+            "type": "string",
+            "pattern": "^[a-zA-Z0-9_-]{1,80}$",
+            "title": "Sourceid"
+          },
+          "version": {
+            "type": "string",
+            "title": "Version"
+          },
+          "usage": {
+            "type": "string",
+            "enum": [
+              "evidence",
+              "rewrite",
+              "asset",
+              "template"
+            ],
+            "title": "Usage"
+          },
+          "includedBlockIds": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string",
+                  "pattern": "^[a-zA-Z0-9_-]{1,80}$"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Includedblockids"
+          },
+          "excludedBlockIds": {
+            "items": {
+              "type": "string",
+              "pattern": "^[a-zA-Z0-9_-]{1,80}$"
+            },
+            "type": "array",
+            "title": "Excludedblockids",
+            "default": []
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "sourceId",
+          "version",
+          "usage"
+        ],
+        "title": "SourceSelection"
+      },
+      "Stage": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-zA-Z0-9_-]{1,80}$",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 160,
+            "title": "Name"
+          },
+          "durationMin": {
+            "type": "integer",
+            "maximum": 240.0,
+            "minimum": 1.0,
+            "title": "Durationmin"
+          },
+          "objectiveIds": {
+            "items": {
+              "type": "string",
+              "pattern": "^[a-zA-Z0-9_-]{1,80}$"
+            },
+            "type": "array",
+            "title": "Objectiveids"
+          },
+          "activities": {
+            "items": {
+              "type": "string",
+              "maxLength": 160
+            },
+            "type": "array",
+            "title": "Activities"
+          },
+          "assessment": {
+            "type": "string",
+            "maxLength": 160,
+            "title": "Assessment"
+          },
+          "evidenceIds": {
+            "items": {
+              "type": "string",
+              "pattern": "^[a-zA-Z0-9_-]{1,80}$"
+            },
+            "type": "array",
+            "title": "Evidenceids",
+            "default": []
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "durationMin",
+          "objectiveIds",
+          "activities",
+          "assessment"
+        ],
+        "title": "Stage"
+      },
+      "TableElement": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-zA-Z0-9_-]{1,80}$",
+            "title": "Id"
+          },
+          "slotId": {
+            "type": "string",
+            "pattern": "^[a-zA-Z0-9_-]{1,80}$",
+            "title": "Slotid"
+          },
+          "role": {
+            "type": "string",
+            "enum": [
+              "title",
+              "subtitle",
+              "body",
+              "caption",
+              "image",
+              "formula",
+              "table",
+              "decoration"
+            ],
+            "title": "Role"
+          },
+          "locked": {
+            "type": "boolean",
+            "title": "Locked",
+            "default": false
+          },
+          "origin": {
+            "type": "string",
+            "enum": [
+              "generated",
+              "manual",
+              "imported"
+            ],
+            "title": "Origin",
+            "default": "manual"
+          },
+          "lastEditedBy": {
+            "type": "string",
+            "enum": [
+              "user",
+              "agent",
+              "importer"
+            ],
+            "title": "Lasteditedby",
+            "default": "user"
+          },
+          "citationIds": {
+            "items": {
+              "type": "string",
+              "pattern": "^[a-zA-Z0-9_-]{1,80}$"
+            },
+            "type": "array",
+            "title": "Citationids",
+            "default": []
+          },
+          "type": {
+            "type": "string",
+            "const": "table",
+            "title": "Type",
+            "default": "table"
+          },
+          "columns": {
+            "items": {
+              "type": "string",
+              "maxLength": 160
+            },
+            "type": "array",
+            "maxItems": 6,
+            "minItems": 1,
+            "title": "Columns"
+          },
+          "rows": {
+            "items": {
+              "items": {
+                "type": "string",
+                "maxLength": 160
+              },
+              "type": "array"
+            },
+            "type": "array",
+            "maxItems": 12,
+            "title": "Rows"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "slotId",
+          "role",
+          "columns",
+          "rows"
+        ],
+        "title": "TableElement"
+      },
+      "TextElement": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-zA-Z0-9_-]{1,80}$",
+            "title": "Id"
+          },
+          "slotId": {
+            "type": "string",
+            "pattern": "^[a-zA-Z0-9_-]{1,80}$",
+            "title": "Slotid"
+          },
+          "role": {
+            "type": "string",
+            "enum": [
+              "title",
+              "subtitle",
+              "body",
+              "caption",
+              "image",
+              "formula",
+              "table",
+              "decoration"
+            ],
+            "title": "Role"
+          },
+          "locked": {
+            "type": "boolean",
+            "title": "Locked",
+            "default": false
+          },
+          "origin": {
+            "type": "string",
+            "enum": [
+              "generated",
+              "manual",
+              "imported"
+            ],
+            "title": "Origin",
+            "default": "manual"
+          },
+          "lastEditedBy": {
+            "type": "string",
+            "enum": [
+              "user",
+              "agent",
+              "importer"
+            ],
+            "title": "Lasteditedby",
+            "default": "user"
+          },
+          "citationIds": {
+            "items": {
+              "type": "string",
+              "pattern": "^[a-zA-Z0-9_-]{1,80}$"
+            },
+            "type": "array",
+            "title": "Citationids",
+            "default": []
+          },
+          "type": {
+            "type": "string",
+            "const": "text",
+            "title": "Type",
+            "default": "text"
+          },
+          "blocks": {
+            "items": {
+              "$ref": "#/components/schemas/Block"
+            },
+            "type": "array",
+            "maxItems": 30,
+            "minItems": 1,
+            "title": "Blocks"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "slotId",
+          "role",
+          "blocks"
+        ],
+        "title": "TextElement"
+      },
+      "TextbookRef": {
+        "properties": {
+          "publisher": {
+            "type": "string",
+            "maxLength": 160,
+            "title": "Publisher"
+          },
+          "edition": {
+            "type": "string",
+            "maxLength": 160,
+            "title": "Edition"
+          },
+          "volume": {
+            "type": "string",
+            "maxLength": 160,
+            "title": "Volume"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "publisher",
+          "edition",
+          "volume"
+        ],
+        "title": "TextbookRef"
+      },
+      "ValidationError": {
+        "properties": {
+          "loc": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                }
+              ]
+            },
+            "type": "array",
+            "title": "Location"
+          },
+          "msg": {
+            "type": "string",
+            "title": "Message"
+          },
+          "type": {
+            "type": "string",
+            "title": "Error Type"
+          },
+          "input": {
+            "title": "Input"
+          },
+          "ctx": {
+            "type": "object",
+            "title": "Context"
+          }
+        },
+        "type": "object",
+        "required": [
+          "loc",
+          "msg",
+          "type"
+        ],
+        "title": "ValidationError"
+      },
+      "VersionRef": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-zA-Z0-9_-]{1,80}$",
+            "title": "Id"
+          },
+          "version": {
+            "type": "string",
+            "title": "Version",
+            "default": "1.0.0"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id"
+        ],
+        "title": "VersionRef"
+      }
+    }
+  }
+}

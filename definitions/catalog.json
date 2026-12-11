@@ -1,0 +1,35 @@
+{
+  "version": "1.0.0",
+  "engineVersion": "0.1.0",
+  "fontFamily": "Noto Sans SC",
+  "themes": {
+    "jade": {"name":"青绿课堂","background":"#ffffff","text":"#163b35","accent":"#166b5c","muted":"#526a64","surface":"#edf6f3"},
+    "navy": {"name":"深蓝讲义","background":"#ffffff","text":"#172e4a","accent":"#244d82","muted":"#53677e","surface":"#eef3fa"}
+  },
+  "layouts": {
+    "cover": {
+      "title":{"frame":{"x":76,"y":150,"w":736,"h":150},"fontSizePt":48,"lineHeight":1.2},
+      "subtitle":{"frame":{"x":80,"y":350,"w":690,"h":150},"fontSizePt":24,"lineHeight":1.5},
+      "visual":{"frame":{"x":850,"y":170,"w":360,"h":330},"fontSizePt":24,"lineHeight":1.3}
+    },
+    "text": {
+      "title":{"frame":{"x":64,"y":52,"w":1152,"h":96},"fontSizePt":32,"lineHeight":1.2},
+      "main":{"frame":{"x":76,"y":208,"w":1110,"h":392},"fontSizePt":26,"lineHeight":1.55}
+    },
+    "image-text": {
+      "title":{"frame":{"x":64,"y":52,"w":1152,"h":96},"fontSizePt":32,"lineHeight":1.2},
+      "main":{"frame":{"x":76,"y":204,"w":520,"h":390},"fontSizePt":24,"lineHeight":1.5},
+      "visual":{"frame":{"x":650,"y":192,"w":550,"h":420},"fontSizePt":24,"lineHeight":1.3}
+    },
+    "formula": {
+      "title":{"frame":{"x":64,"y":52,"w":1152,"h":96},"fontSizePt":32,"lineHeight":1.2},
+      "formula":{"frame":{"x":130,"y":195,"w":1020,"h":160},"fontSizePt":38,"lineHeight":1.3},
+      "main":{"frame":{"x":100,"y":405,"w":1080,"h":185},"fontSizePt":24,"lineHeight":1.5}
+    },
+    "table": {
+      "title":{"frame":{"x":64,"y":52,"w":1152,"h":96},"fontSizePt":32,"lineHeight":1.2},
+      "main":{"frame":{"x":76,"y":210,"w":1128,"h":330},"fontSizePt":22,"lineHeight":1.4},
+      "caption":{"frame":{"x":76,"y":574,"w":1128,"h":70},"fontSizePt":18,"lineHeight":1.4}
+    }
+  }
+}

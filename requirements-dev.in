@@ -1,3 +1,4 @@
+# Legacy reference only. Current development dependencies live in backend/pyproject.toml.
 # Development tools extend the exact runtime dependency set.
 -r requirements.txt
 

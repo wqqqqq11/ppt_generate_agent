@@ -1,8 +1,68 @@
 # Run from the repository root:
-# docker compose --env-file .env -f docker/compose.yaml up -d --wait
+# docker compose --env-file .env -f docker/compose.yaml --profile app up -d --build --wait
 name: ppt-generate-agent
 
+x-application: &application
+  image: ppt-agent:local
+  build:
+    context: ..
+    dockerfile: docker/Dockerfile
+  profiles: [app]
+  environment:
+    APP_PROFILE: ${APP_PROFILE:-local}
+    DATABASE_URL: ${DATABASE_URL_DOCKER:?Set DATABASE_URL_DOCKER in .env}
+    REDIS_URL: ${REDIS_URL_DOCKER:?Set REDIS_URL_DOCKER in .env}
+    ALLOWED_ORIGINS: '${ALLOWED_ORIGINS:-["http://localhost:8000","http://127.0.0.1:8000"]}'
+    ALLOWED_HOSTS: '${ALLOWED_HOSTS:-["localhost","127.0.0.1","testserver"]}'
+  networks: [backend]
+  init: true
+  stop_grace_period: 30s
+  logging:
+    driver: json-file
+    options:
+      max-size: "10m"
+      max-file: "3"
+
+x-runtime: &runtime
+  <<: *application
+  restart: unless-stopped
+  volumes:
+    - app_data:/app/var
+  depends_on:
+    migrate:
+      condition: service_completed_successfully
+    redis:
+      condition: service_healthy
+
 services:
+  migrate:
+    <<: *application
+    command: ["alembic", "upgrade", "head"]
+    restart: "no"
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  api:
+    <<: *runtime
+    ports: ["127.0.0.1:8000:8000"]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/health/ready', timeout=3)"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+
+  worker:
+    <<: *runtime
+    command: ["celery", "-A", "app.worker:celery_app", "worker", "-Q", "export", "--concurrency=2", "--loglevel=WARNING"]
+    shm_size: 256mb
+    mem_limit: 2g
+
+  outbox:
+    <<: *runtime
+    command: ["python", "-m", "app.cli", "outbox-dispatch"]
+
   postgres:
     image: postgres:17.12-bookworm@sha256:1eff563f6c868b9b433566e9f3cf6e5c79fbd3b95bf70ec7277d376cdbfc50d7
     restart: unless-stopped
@@ -18,7 +78,7 @@ services:
       - postgres_data:/var/lib/postgresql/data
     shm_size: 128mb
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
       interval: 10s
       timeout: 5s
       retries: 10
@@ -78,6 +138,7 @@ services:
         max-file: "3"
 
 volumes:
+  app_data:
   postgres_data:
   redis_data:
 

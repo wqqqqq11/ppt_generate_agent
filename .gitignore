@@ -76,3 +76,4 @@ Desktop.ini
 # config/base.toml, config/profiles/*.toml, definitions/ and contracts/.
 /.agents
 /AGENTS.md
+/outputs/

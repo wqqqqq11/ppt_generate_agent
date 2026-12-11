@@ -1,0 +1,218 @@
+import hashlib
+import json
+import uuid
+from typing import cast
+
+from pydantic import ValidationError
+from sqlalchemy import func, select, update
+from sqlalchemy.engine import CursorResult
+from sqlalchemy.orm import Session
+
+from app.core.errors import AppError
+from app.core.settings import Settings
+from app.core.storage import LocalStorage
+from app.core.time import now
+from app.repositories.models import Asset, Command, Deck, Revision, Workspace
+from app.schemas import CommandRequest, Doc
+
+
+def new_id() -> str:
+    return uuid.uuid4().hex
+
+
+def fingerprint(value: dict) -> str:
+    return hashlib.sha256(
+        json.dumps(value, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode()
+    ).hexdigest()
+
+
+def lock_workspace(db: Session) -> None:
+    # Serialize quota and idempotency checks on both PostgreSQL and local SQLite.
+    locked = db.execute(update(Workspace).where(Workspace.id == 1).values(id=1))
+    if cast(CursorResult, locked).rowcount != 1:
+        raise AppError(503, "workspace_unavailable", "工作空间数据库尚未就绪")
+
+
+def get_deck(db: Session, deck_id: str) -> Deck:
+    deck = db.get(Deck, deck_id)
+    if deck is None:
+        raise AppError(404, "not_found", "课件不存在")
+    return deck
+
+
+def read_document(db: Session, deck_id: str, revision: int | None = None) -> Doc:
+    deck = get_deck(db, deck_id)
+    saved = db.get(Revision, (deck_id, revision or deck.revision))
+    if saved is None:
+        raise AppError(404, "revision_not_found", "该修订不存在")
+    return Doc.model_validate(saved.document)
+
+
+def create_sample(db: Session, key: str, storage: LocalStorage, settings: Settings) -> Doc:
+    from app.services.sample import make_sample
+
+    lock_workspace(db)
+    sample_hash = fingerprint({"sample": "pythagoras-v1"})
+    previous = db.scalar(
+        select(Command)
+        .where(
+            Command.idempotency_key.in_([f"create:{key}", f"create_{key}"]),
+            Command.payload_hash == sample_hash,
+        )
+        .order_by(Command.created_at, Command.id)
+        .limit(1)
+    )
+    if previous:
+        return read_document(db, previous.deck_id, previous.result_revision)
+    if (db.scalar(select(func.count()).select_from(Deck)) or 0) >= settings.max_decks:
+        raise AppError(429, "deck_quota", "课件数量已达当前工作空间上限")
+    doc, image = make_sample()
+    asset = doc.assets[0]
+    storage_key = f"data/assets/workspace/{asset.id}/original.svg"
+    storage.publish(storage_key, image)
+    db.add(
+        Asset(
+            id=asset.id,
+            storage_key=storage_key,
+            sha256=asset.sha256,
+            media_type="image/svg+xml",
+        )
+    )
+    db.add(Deck(id=doc.docId, title=doc.title, revision=1))
+    db.flush()
+    payload = doc.model_dump(mode="json")
+    db.add(
+        Revision(
+            deck_id=doc.docId,
+            revision=1,
+            document=payload,
+            input_hash=fingerprint(payload),
+            reason="创建教学样本",
+        )
+    )
+    db.add(
+        Command(
+            id=new_id(),
+            deck_id=doc.docId,
+            idempotency_key=f"create:{key}",
+            payload_hash=sample_hash,
+            result_revision=1,
+            payload={"op": "createSample"},
+        )
+    )
+    db.commit()
+    return doc
+
+
+def commit_command(db: Session, deck_id: str, request: CommandRequest) -> Doc:
+    deck = get_deck(db, deck_id)
+    body = request.model_dump(mode="json")
+    digest = fingerprint(body)
+    previous = db.scalar(
+        select(Command).where(
+            Command.deck_id == deck_id, Command.idempotency_key == request.idempotencyKey
+        )
+    )
+    if previous:
+        if previous.payload_hash != digest:
+            raise AppError(409, "idempotency_conflict", "同一个请求标识不能用于不同修改")
+        return read_document(db, deck_id, previous.result_revision)
+    if deck.revision != request.baseRevision:
+        raise AppError(
+            409,
+            "revision_conflict",
+            "课件已被更新，请保留当前输入并重新载入最新版本",
+            latestRevision=deck.revision,
+        )
+    data = read_document(db, deck_id).model_dump(mode="json")
+    if any(o.op == "restoreRevision" for o in request.operations) and len(request.operations) != 1:
+        raise AppError(422, "invalid_command", "恢复修订必须单独提交")
+    for operation in request.operations:
+        match operation.op:
+            case "replaceText":
+                element = next(
+                    (
+                        e
+                        for p in data["pages"]
+                        for e in p["elements"]
+                        if e["id"] == operation.elementId
+                    ),
+                    None,
+                )
+                if element is None or element["type"] != "text":
+                    raise AppError(422, "invalid_element", "只能编辑存在的文本元素")
+                if element["locked"]:
+                    raise AppError(409, "element_locked", "该元素已锁定")
+                element["blocks"] = [b.model_dump() for b in operation.blocks]
+                element["lastEditedBy"] = "user"
+                if element["role"] == "title":
+                    title = " ".join(
+                        "".join(r["text"] for r in b["runs"]) for b in element["blocks"]
+                    ).strip()
+                    if not title or len(title) > 160:
+                        raise AppError(422, "invalid_page_title", "页面标题长度必须为 1–160 个字符")
+                    page = next(p for p in data["pages"] if element in p["elements"])
+                    page["title"] = title
+                    next(p for p in data["contentPlan"]["pages"] if p["id"] == page["id"])[
+                        "title"
+                    ] = title
+                for citation in data["citations"]:
+                    if citation["elementId"] == element["id"]:
+                        citation["status"] = "needs-review"
+                        citation["blockId"] = None
+            case "setNotes":
+                page = next((p for p in data["pages"] if p["id"] == operation.pageId), None)
+                if page is None:
+                    raise AppError(422, "invalid_page", "页面不存在")
+                page["notes"] = operation.notes
+            case "renameDeck":
+                if not operation.title.strip():
+                    raise AppError(422, "invalid_title", "课件名称不能为空")
+                data["title"] = operation.title.strip()
+            case "changeTheme":
+                data["spec"]["themeRef"] = {"id": operation.themeId, "version": "1.0.0"}
+            case "restoreRevision":
+                data = read_document(db, deck_id, operation.revision).model_dump(mode="json")
+    data["revision"] = request.baseRevision + 1
+    try:
+        validated = Doc.model_validate(data)
+    except ValidationError:
+        raise AppError(422, "document_invalid", "修改违反文档结构或引用规则，请检查内容") from None
+    # Compare-and-swap protects PostgreSQL and SQLite, independently of in-memory reads.
+    changed = db.execute(
+        update(Deck)
+        .where(Deck.id == deck_id, Deck.revision == request.baseRevision)
+        .values(revision=validated.revision, title=validated.title, updated_at=now())
+    )
+    if cast(CursorResult, changed).rowcount != 1:
+        db.rollback()
+        # A concurrent identical request may already have committed; let callers safely replay.
+        previous = db.scalar(
+            select(Command).where(
+                Command.deck_id == deck_id, Command.idempotency_key == request.idempotencyKey
+            )
+        )
+        if previous and previous.payload_hash == digest:
+            return read_document(db, deck_id, previous.result_revision)
+        raise AppError(409, "revision_conflict", "课件已被更新，当前输入尚未覆盖服务器版本")
+    db.add(
+        Revision(
+            deck_id=deck_id,
+            revision=validated.revision,
+            document=validated.model_dump(mode="json"),
+            input_hash=fingerprint(validated.model_dump(mode="json")),
+            reason=request.reason,
+        )
+    )
+    db.add(
+        Command(
+            id=new_id(),
+            deck_id=deck_id,
+            idempotency_key=request.idempotencyKey,
+            payload_hash=digest,
+            result_revision=validated.revision,
+            payload=body,
+        )
+    )
+    db.commit()
+    return validated

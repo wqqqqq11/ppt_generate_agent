@@ -1,0 +1,155 @@
+import katex from 'katex'
+import 'katex/dist/katex.min.css'
+import '@fontsource/noto-sans-sc/400.css'
+import '@fontsource/noto-sans-sc/600.css'
+import './slides.css'
+import type { Catalog, Doc, Element, Page, PageSnapshot, Run, Slot, Theme } from './types'
+import { resolveSlot } from './layout'
+
+const px = (n: number) => `${n}px`
+const node = <K extends keyof HTMLElementTagNameMap>(tag: K, className = '') => {
+  const value = document.createElement(tag)
+  value.className = className
+  return value
+}
+function runColor(run: Run, theme: Theme) {
+  if (run.tone === 'accent' || run.tone === 'success') return theme.accent
+  if (run.tone === 'muted') return theme.muted
+  if (run.tone === 'warning') return '#9b410d'
+  return theme.text
+}
+function applyRun(span: HTMLElement, run: Run, theme: Theme) {
+  span.textContent = run.text
+  span.style.fontWeight = run.bold ? '600' : '400'
+  span.style.fontStyle = run.italic ? 'italic' : 'normal'
+  span.style.textDecoration = run.underline ? 'underline' : 'none'
+  span.style.color = runColor(run, theme)
+  if (run.tone === 'highlight') span.style.background = '#fff0b3'
+}
+export function renderSlide(host: HTMLElement, page: Page, doc: Doc, catalog: Catalog, assets: Record<string, string> = {}): HTMLElement {
+  const theme = catalog.themes[doc.spec.themeRef.id]
+  if (!theme) throw new Error('主题版本不可用')
+  const slide = node('article', `cw-slide cw-${page.layoutId}`)
+  slide.dataset.pageId = page.id
+  slide.setAttribute('aria-label', page.title)
+  slide.style.background = theme.background
+  slide.style.color = theme.text
+  slide.style.fontFamily = `"${catalog.fontFamily}", sans-serif`
+  const accent = node('div', 'cw-accent')
+  accent.style.background = theme.accent
+  slide.append(accent)
+  for (const element of page.elements) {
+    const slot = resolveSlot(page, element, catalog)
+    const box = node('div', `cw-element cw-${element.type} cw-role-${element.role}`)
+    box.dataset.elementId = element.id
+    box.style.cssText = `left:${px(slot.frame.x)};top:${px(slot.frame.y)};width:${px(slot.frame.w)};height:${px(slot.frame.h)};font-size:${slot.fontSizePt}pt;line-height:${slot.lineHeight};`
+    const content = node('div', 'cw-content')
+    if (element.type === 'text') {
+      for (const block of element.blocks) {
+        const p = node('p', 'cw-paragraph')
+        p.dataset.blockId = block.id
+        for (const run of block.runs) {
+          const span = node('span')
+          applyRun(span, run, theme)
+          if (element.role === 'caption' && run.tone === 'default') span.style.color = theme.muted
+          if (element.role === 'title') span.style.fontWeight = '600'
+          p.append(span)
+        }
+        content.append(p)
+      }
+    } else if (element.type === 'image') {
+      const img = node('img')
+      img.src = assets[element.assetId] || `/api/assets/${encodeURIComponent(element.assetId)}`
+      img.alt = element.alt
+      content.append(img)
+    } else if (element.type === 'formula') {
+      content.classList.add('cw-formula-content')
+      content.setAttribute('aria-label', element.description)
+      // KaTeX's trust=false rejects links, HTML extensions and external resources.
+      try { katex.render(element.latex, content, { displayMode: true, throwOnError: true, trust: false, strict: 'error', maxExpand: 200, maxSize: 20 }) }
+      catch { content.textContent = '公式无法排版，请检查 LaTeX'; box.dataset.invalid = 'formula_invalid' }
+    } else if (element.type === 'table') {
+      const table = node('table')
+      table.style.background = theme.background
+      const header = node('thead'), headerRow = node('tr')
+      for (const label of element.columns) { const th = node('th'); th.textContent = label; th.style.background = theme.accent; headerRow.append(th) }
+      header.append(headerRow); table.append(header)
+      const tbody = node('tbody')
+      for (const row of element.rows) {
+        const tr = node('tr')
+        for (const text of row) { const td = node('td'); td.textContent = text; tr.append(td) }
+        tbody.append(tr)
+      }
+      table.append(tbody); content.append(table)
+      for (const tr of table.rows) tr.style.height = px(slot.frame.h / (element.rows.length + 1))
+    } else {
+      content.textContent = element.label
+      content.style.background = element.preset === 'rect' ? theme.surface : 'transparent'
+      content.style.borderBottom = element.preset === 'rect' ? 'none' : `4px solid ${theme.accent}`
+    }
+    box.append(content); slide.append(box)
+  }
+  const footer = node('div', 'cw-footer')
+  footer.textContent = `${doc.spec.subject}  /  ${doc.spec.grade}`
+  footer.style.color = theme.muted
+  const number = node('span'); number.textContent = String(doc.pages.findIndex(p => p.id === page.id) + 1).padStart(2, '0'); footer.append(number)
+  slide.append(footer)
+  host.replaceChildren(slide)
+  return slide
+}
+
+export async function waitForSlide(slide: HTMLElement) {
+  const text = slide.textContent || '教学课件'
+  await Promise.all([
+    document.fonts.load('400 24px "Noto Sans SC"', text),
+    document.fonts.load('600 24px "Noto Sans SC"', text),
+  ])
+  await document.fonts.ready
+  if (!document.fonts.check('400 24px "Noto Sans SC"', text) || !document.fonts.check('600 24px "Noto Sans SC"', text)) throw new Error('课件字体未加载')
+  await Promise.all(Array.from(slide.querySelectorAll('img')).map(async img => { await img.decode() }))
+  await new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())))
+}
+
+// Measure actual browser glyph positions, preserving rich runs across line breaks.
+function measuredLines(p: HTMLElement, runs: Run[], title: boolean): Run[][] {
+  const lines: Run[][] = []
+  let lastY = -Infinity
+  Array.from(p.children).forEach((span, index) => {
+    const textNode = span.firstChild
+    if (!textNode) return
+    const run = { ...runs[index], bold: title || runs[index]?.bold }
+    let offset = 0
+    for (const char of Array.from(textNode.textContent || '')) {
+      const range = document.createRange()
+      range.setStart(textNode, offset); offset += char.length; range.setEnd(textNode, offset)
+      const rect = range.getBoundingClientRect()
+      if (!lines.length || Math.abs(rect.top - lastY) > 2) { lines.push([]); lastY = rect.top }
+      const current = lines[lines.length - 1]!
+      const previous = current[current.length - 1]
+      if (previous && previous.bold === run.bold && previous.italic === run.italic && previous.underline === run.underline && previous.tone === run.tone) previous.text += char
+      else current.push({ ...run, text: char })
+    }
+  })
+  return lines.length ? lines : [[{ text: '', tone: 'default', bold: title, italic: false, underline: false }]]
+}
+
+export function measureSlide(slide: HTMLElement, page: Page, doc: Doc, catalog: Catalog): PageSnapshot {
+  const theme = catalog.themes[doc.spec.themeRef.id]!
+  const diagnostics: PageSnapshot['diagnostics'] = []
+  const elements = page.elements.map(element => {
+    const slot = resolveSlot(page, element, catalog)
+    const box = slide.querySelector<HTMLElement>(`[data-element-id="${CSS.escape(element.id)}"]`)!
+    const content = box.querySelector<HTMLElement>('.cw-content')!
+    const contentWidth = content.scrollWidth, contentHeight = content.scrollHeight
+    const issue = (code: string, message: string) => diagnostics.push({ code, message, elementId: element.id, pageId: page.id, severity: 'error' })
+    if (contentHeight > slot.frame.h + 2 || contentWidth > slot.frame.w + 2) issue('text_overflow', '内容超出页面槽位，请缩短内容或调整版式')
+    if (slot.frame.x + slot.frame.w > 1280 || slot.frame.y + slot.frame.h > 720) issue('page_overflow', '元素超出页面')
+    if (box.dataset.invalid) issue(box.dataset.invalid, '公式无法排版')
+    if (element.type === 'table') for (const cell of box.querySelectorAll('td,th')) {
+      if (cell.scrollWidth > cell.clientWidth + 2 || cell.scrollHeight > cell.clientHeight + 2) issue('table_overflow', '表格单元格超出可用空间')
+    }
+    const blocks = element.type === 'text' ? Array.from(content.children).map((p, index) => ({ lines: measuredLines(p as HTMLElement, element.blocks[index]!.runs, element.role === 'title'), paragraphAfterPx: index === element.blocks.length - 1 ? 0 : 16 })) : []
+    return { id: element.id, frame: slot.frame, fontSizePt: slot.fontSizePt, lineHeightPx: slot.fontSizePt * 4 / 3 * slot.lineHeight, color: element.role === 'caption' ? theme.muted : theme.text, contentWidth, contentHeight, blocks }
+  })
+  return { pageId: page.id, elements, diagnostics }
+}
