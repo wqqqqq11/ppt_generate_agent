@@ -63,6 +63,21 @@ FastAPI 将导出任务和 outbox 消息写入同一事务。独立投递器发 
 
 本地可在 backend 目录运行 `uv run --locked python -m app.cli generation-worker --once`。`scripts/verify_generation.py --live-model` 显式调用运行实例的模型服务并创建真实课件，附加 `--with-material` 验证 DOCX 路径，产物位于 `outputs/verification/generation/`。
 
+## 生成与导出日志
+
+在项目根目录运行 `docker compose --env-file .env -f docker/compose.yaml logs -f --tail 100 api worker outbox`，查看三个服务各自最近 100 行并持续跟随。Ctrl+C 退出日志查看，服务继续运行。代码与日志配置修改后需要先重新构建镜像并更新容器。
+
+应用日志以 INFO 输出到控制台，包含时间、级别、logger、`job_id`、`attempt` 和 `stage`。API 记录接收、确认、重试和取消；outbox 记录成功投递；worker 记录执行过程。生成任务和导出任务使用各自的任务 ID，生成成功记录 `deck_id`，导出日志通过该字段关联课件。
+
+- `outline_started` → `outline_validated` → `outline_awaiting_confirmation`：大纲完成并等待教师确认，确认之前不生成页面内容。
+- `content_started` → `content_received` → `document_built`：内容返回并构建课件文档。
+- `layout_check_started` → `layout_check_passed`：实际排版校验；紧凑排版记录 `layout_compact_started`，内容修复记录 `content_repair_requested`。
+- `courseware_save_started` → `generation_succeeded`：课件保存成功，记录页数及总耗时。
+- `export_layout_started` → `export_layout_passed` → `pptx_build_started` → `pptx_build_completed` → `export_succeeded`：生成 PPTX 文件并发布结果。
+- `model_request_started`、`model_response_received`、`model_output_validated`：模型调用与结构校验，记录调用耗时、结束原因及服务返回的 token 用量；服务未返回用量时显示 None。`schema_attempt` 区分结构修复请求，SDK 网络重试最多一次，耗时包含 SDK 内部重试。
+
+失败记录错误码、阶段、总耗时；排版失败附带最多 20 条元素诊断。取消或失去租约的迟到结果记录 discarded。日志不打印密钥、完整请求/响应、模型思考内容或上传资料正文。Docker 日志沿用每个服务 10 MB × 3 文件轮转，不替代数据库任务状态与数据卷中的草稿存档。
+
 ## 验证与未验证项
 
 - 本地执行结果、截图和样本 PPTX 位于根目录 outputs/verification。UI 验证使用独立临时数据库和浏览器上下文，结束后停止服务并清理临时数据。

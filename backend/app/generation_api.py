@@ -1,3 +1,5 @@
+import logging
+
 from fastapi import APIRouter, Depends, File, UploadFile
 from sqlalchemy import func, select, update
 
@@ -9,6 +11,8 @@ from app.services.documents import fingerprint, lock_workspace
 from app.services.generation import create_generation
 from app.services.llm import require_model
 from app.services.materials import import_material
+
+logger = logging.getLogger("ppt_agent.generation.api")
 
 
 def generation_view(job):
@@ -113,6 +117,9 @@ def generation_router(settings, sessions):
             db.commit()
             if changed.rowcount != 1:
                 raise AppError(409, "generation_changed", "任务状态已变化，请刷新")
+            logger.info(
+                "outline_confirmed status=queued", extra={"job_id": job_id, "stage": "drafting"}
+            )
         elif job.status not in {"queued", "running", "succeeded"}:
             raise AppError(409, "generation_state", "当前任务无法确认大纲")
         db.expire_all()
@@ -121,7 +128,7 @@ def generation_router(settings, sessions):
     @router.post("/generations/{job_id}/cancel", response_model=GenerationView)
     def cancel(job_id: str, db=Depends(session)):
         require_job(db, job_id)
-        db.execute(
+        changed = db.execute(
             update(GenerationJob)
             .where(
                 GenerationJob.id == job_id,
@@ -130,6 +137,8 @@ def generation_router(settings, sessions):
             .values(status="cancelled", lease_until=None, updated_at=now())
         )
         db.commit()
+        if changed.rowcount == 1:
+            logger.info("generation_cancelled", extra={"job_id": job_id})
         db.expire_all()
         return generation_view(require_job(db, job_id))
 
@@ -158,6 +167,13 @@ def generation_router(settings, sessions):
             )
         )
         db.commit()
+        logger.info(
+            "generation_retry_queued job_id=%s stage=%s previous_attempt=%s",
+            job_id,
+            job.stage,
+            job.attempt,
+            extra={"job_id": job_id, "stage": job.stage, "job_attempt": job.attempt},
+        )
         db.expire_all()
         return generation_view(require_job(db, job_id))
 

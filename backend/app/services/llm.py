@@ -1,5 +1,6 @@
 import json
 import logging
+from time import perf_counter
 from urllib.parse import urlsplit
 
 from openai import APIConnectionError, APIStatusError, APITimeoutError, OpenAI, omit
@@ -36,6 +37,26 @@ def require_model(settings):
 
 
 def generate_json(settings, contract, system, user, *, model, endpoint):
+    started = perf_counter()
+    try:
+        result = _generate_json(settings, contract, system, user, model=model, endpoint=endpoint)
+        logger.info(
+            "model_output_validated contract=%s duration_ms=%s",
+            contract.__name__,
+            round((perf_counter() - started) * 1000),
+        )
+        return result
+    except AppError as error:
+        logger.error(
+            "model_call_failed contract=%s code=%s duration_ms=%s",
+            contract.__name__,
+            error.code,
+            round((perf_counter() - started) * 1000),
+        )
+        raise
+
+
+def _generate_json(settings, contract, system, user, *, model, endpoint):
     require_model(settings)
     schema = json.dumps(contract.model_json_schema(), ensure_ascii=False)
     messages: list[ChatCompletionMessageParam] = [
@@ -56,6 +77,14 @@ def generate_json(settings, contract, system, user, *, model, endpoint):
         max_retries=1,
     ) as client:
         for attempt in range(2):
+            started = perf_counter()
+            logger.info(
+                "model_request_started contract=%s model=%r schema_attempt=%s timeout_seconds=%s sdk_max_retries=1",
+                contract.__name__,
+                model,
+                attempt + 1,
+                settings.llm_timeout_seconds,
+            )
             try:
                 response = client.chat.completions.create(
                     model=model,
@@ -75,6 +104,19 @@ def generate_json(settings, contract, system, user, *, model, endpoint):
                 raise AppError(
                     503, code, "模型服务拒绝请求，请检查模型名称、密钥、额度及服务兼容性"
                 ) from None
+            usage = response.usage
+            details = usage.completion_tokens_details if usage else None
+            logger.info(
+                "model_response_received contract=%s schema_attempt=%s duration_ms=%s finish_reason=%r prompt_tokens=%s completion_tokens=%s total_tokens=%s reasoning_tokens=%s",
+                contract.__name__,
+                attempt + 1,
+                round((perf_counter() - started) * 1000),
+                response.choices[0].finish_reason if response.choices else None,
+                usage.prompt_tokens if usage else None,
+                usage.completion_tokens if usage else None,
+                usage.total_tokens if usage else None,
+                details.reasoning_tokens if details else None,
+            )
             if not response.choices:
                 raise AppError(502, "model_empty", "模型未返回内容")
             choice = response.choices[0]
@@ -86,6 +128,13 @@ def generate_json(settings, contract, system, user, *, model, endpoint):
             try:
                 return contract.model_validate_json(content)
             except ValidationError as error:
+                logger.warning(
+                    "model_schema_invalid contract=%s schema_attempt=%s issue_count=%s repair_next=%s",
+                    contract.__name__,
+                    attempt + 1,
+                    error.error_count(),
+                    not bool(attempt),
+                )
                 if attempt:
                     raise AppError(
                         502, "model_schema", "模型输出格式未通过校验，可重试生成"

@@ -5,6 +5,7 @@ import json
 import logging
 import mimetypes
 from datetime import timedelta
+from time import perf_counter
 from urllib.parse import unquote, urlsplit
 
 from playwright.sync_api import sync_playwright
@@ -17,6 +18,7 @@ from pptx.util import Emu, Pt
 from sqlalchemy import and_, or_, select, update
 
 from app.core.errors import AppError
+from app.core.logging import log_job, update_log_context
 from app.core.settings import Settings
 from app.core.storage import LocalStorage
 from app.core.time import now
@@ -395,10 +397,15 @@ def build_pptx(doc: Doc, snapshot: dict, rasters: dict[str, bytes]) -> tuple[byt
     return data, report
 
 
+@log_job
 def run_export(job_id: str, settings: Settings, sessions) -> bool:
+    started = perf_counter()
     attempt = claim_export(job_id, settings, sessions)
     if attempt is None:
+        logger.info("export_skipped reason=not_claimed")
         return False
+    update_log_context(attempt=attempt, stage="export_loading")
+    logger.info("export_started")
     storage = LocalStorage(settings.data_root)
     try:
         with sessions() as db:
@@ -417,14 +424,32 @@ def run_export(job_id: str, settings: Settings, sessions) -> bool:
                     f"data:{asset.media_type};base64,{base64.b64encode(payload).decode()}"
                 )
             deck_id, revision_number = job.deck_id, job.revision
+        update_log_context(stage="export_layout")
+        logger.info(
+            "export_layout_started deck_id=%s revision=%s page_count=%s",
+            deck_id,
+            revision_number,
+            len(doc.pages),
+        )
         snapshot, rasters = render_document(doc, assets, settings)
+        logger.info("export_layout_passed")
+        update_log_context(stage="pptx_building")
+        logger.info("pptx_build_started")
         payload, report = build_pptx(doc, snapshot, rasters)
+        logger.info(
+            "pptx_build_completed byte_length=%s package_check=%s",
+            len(payload),
+            report["packageCheck"],
+        )
         key = f"data/artifacts/workspace/{deck_id}/{revision_number}/{job_id}/attempt-{attempt}/deck.pptx"
         # Late/cancelled workers must not register or expose an artifact.
         with sessions() as db:
             job = db.get(ExportJob, job_id)
             if job.status != "running" or job.attempt != attempt or job.lease_until < now():
+                logger.info("export_discarded reason=cancelled_or_lease_lost")
                 return False
+        update_log_context(stage="export_saving")
+        logger.info("export_save_started")
         digest = storage.publish(key, payload)
         prefix = key.rsplit("/", 1)[0]
         storage.publish(
@@ -464,6 +489,15 @@ def run_export(job_id: str, settings: Settings, sessions) -> bool:
                 )
             )
             db.commit()
+            logger.info(
+                "export_succeeded deck_id=%s revision=%s byte_length=%s duration_ms=%s"
+                if changed.rowcount == 1
+                else "export_discarded deck_id=%s revision=%s byte_length=%s duration_ms=%s",
+                deck_id,
+                revision_number,
+                len(payload),
+                round((perf_counter() - started) * 1000),
+            )
             return changed.rowcount == 1
     except Exception as error:
         code = error.code if isinstance(error, AppError) else "render_failed"
@@ -473,11 +507,12 @@ def run_export(job_id: str, settings: Settings, sessions) -> bool:
             else {"status": "failed", "message": "排版或导出失败，请检查浏览器、字体和文件依赖"}
         )
         logger.error(
-            "export_failed task_id=%s attempt=%s code=%s error_type=%s",
+            "export_failed task_id=%s attempt=%s code=%s error_type=%s duration_ms=%s",
             job_id,
             attempt,
             code,
             type(error).__name__,
+            round((perf_counter() - started) * 1000),
         )
         with sessions() as db:
             db.execute(

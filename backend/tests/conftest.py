@@ -1,10 +1,27 @@
+import logging
+
 import pytest
 from fastapi.testclient import TestClient
 
+from app.core.logging import TaskContextFilter
 from app.core.settings import Settings
 from app.main import create_app
 from app.repositories.database import Base
 from app.repositories.models import Workspace
+
+
+@pytest.fixture
+def application_logs(caplog):
+    logger = logging.getLogger("ppt_agent")
+    context_filter = TaskContextFilter()
+    caplog.set_level(logging.INFO, logger="ppt_agent")
+    caplog.handler.addFilter(context_filter)
+    logger.addHandler(caplog.handler)
+    try:
+        yield caplog
+    finally:
+        logger.removeHandler(caplog.handler)
+        caplog.handler.removeFilter(context_filter)
 
 
 @pytest.fixture

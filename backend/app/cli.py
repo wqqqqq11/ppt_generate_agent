@@ -1,14 +1,17 @@
 import argparse
 import json
+import logging
 import sys
 import time
 
+from app.core.logging import configure_logging
 from app.core.settings import APP_ROOT, get_settings
 from app.repositories.database import make_engine, make_sessions
 from app.repositories.models import Workspace
 
 
 def main():
+    configure_logging()
     parser = argparse.ArgumentParser(description="课件服务管理入口")
     sub = parser.add_subparsers(dest="command", required=True)
     sub.add_parser("contracts")
@@ -23,6 +26,9 @@ def main():
     sub.add_parser("outbox-dispatch")
     sub.add_parser("doctor")
     args = parser.parse_args()
+    logging.getLogger("ppt_agent.cli").info(
+        "service_logging_ready service=%s level=INFO", args.command
+    )
     settings = get_settings()
     if args.command == "contracts":
         from app.main import app

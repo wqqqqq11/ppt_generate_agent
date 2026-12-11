@@ -61,7 +61,7 @@ services:
 
   worker:
     <<: *runtime
-    command: ["celery", "-A", "app.worker:celery_app", "worker", "-Q", "export,generation", "--concurrency=2", "--loglevel=WARNING"]
+    command: ["celery", "-A", "app.worker:celery_app", "worker", "-Q", "export,generation", "--concurrency=2", "--loglevel=INFO"]
     shm_size: 256mb
     mem_limit: 2g
 

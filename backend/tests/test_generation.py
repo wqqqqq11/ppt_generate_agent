@@ -90,7 +90,9 @@ def generation_environment(environment, monkeypatch):
     return app, settings, outline, draft
 
 
-def test_generation_outline_confirmation_and_rendered_document(client, generation_environment):
+def test_generation_outline_confirmation_and_rendered_document(
+    client, generation_environment, application_logs
+):
     app, settings, _, _ = generation_environment
     request = {
         "idempotencyKey": "english-lesson",
@@ -129,6 +131,29 @@ def test_generation_outline_confirmation_and_rendered_document(client, generatio
     assert len(document["pages"]) == 4
     assert "My name is Amy" in str(document)
     assert document["evidence"] == []
+    events = [record.getMessage().split()[0] for record in application_logs.records]
+    expected = [
+        "generation_queued",
+        "outline_started",
+        "outline_awaiting_confirmation",
+        "outline_confirmed",
+        "content_started",
+        "document_built",
+        "layout_check_started",
+        "layout_check_passed",
+        "courseware_save_started",
+        "generation_succeeded",
+    ]
+    assert all(event in events for event in expected)
+    assert [events.index(event) for event in expected] == sorted(
+        events.index(event) for event in expected
+    )
+    assert all(
+        record.job_id == job_id
+        for record in application_logs.records
+        if record.name.startswith("ppt_agent")
+    )
+    assert request["prompt"] not in application_logs.text
 
 
 def test_cancelled_model_result_cannot_publish(client, generation_environment, monkeypatch):

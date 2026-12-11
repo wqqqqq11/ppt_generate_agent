@@ -10,6 +10,7 @@ from sqlalchemy.exc import IntegrityError
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from app.core.errors import AppError
+from app.core.logging import configure_logging
 from app.core.settings import Settings, get_settings
 from app.core.storage import LocalStorage
 from app.core.time import now
@@ -49,6 +50,7 @@ logger = logging.getLogger("ppt_agent")
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
+    configure_logging()
     settings = settings or get_settings()
     engine = make_engine(settings)
     sessions = make_sessions(engine)
@@ -60,6 +62,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         redoc_url=None,
     )
     app.state.settings, app.state.engine, app.state.sessions = settings, engine, sessions
+    logger.info("service_logging_ready service=api level=INFO")
     app.include_router(generation_router(settings, sessions))
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=settings.allowed_hosts)
 
@@ -299,6 +302,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         db.flush()
         db.add(Outbox(id=new_id(), export_id=job.id))
         db.commit()
+        logger.info(
+            "export_queued deck_id=%s revision=%s", deck_id, job.revision, extra={"job_id": job.id}
+        )
         return export_view(job)
 
     def require_export(db, export_id):

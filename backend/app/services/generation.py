@@ -3,10 +3,12 @@ import hashlib
 import json
 import logging
 from datetime import timedelta
+from time import perf_counter
 
 from sqlalchemy import and_, func, or_, select, update
 
 from app.core.errors import AppError
+from app.core.logging import log_job, update_log_context
 from app.core.storage import LocalStorage
 from app.core.time import now
 from app.generation_schemas import CourseDraft, GenerationRequest, TeachingOutline
@@ -97,6 +99,14 @@ def create_generation(db, request, settings):
     )
     db.add(job)
     db.commit()
+    logger.info(
+        "generation_queued job_id=%s stage=planning model=%r page_count=%s material_count=%s",
+        job.id,
+        job.model,
+        request.pageCount,
+        len(request.materialIds),
+        extra={"job_id": job.id, "stage": "planning"},
+    )
     return job
 
 
@@ -113,13 +123,25 @@ def source_context(materials):
 
 def fit_document(document, assets, settings):
     """Keep default pages unchanged; compact only measured overflow pages within readable bounds."""
+    started = perf_counter()
+    logger.info("layout_check_started variant=default page_count=%s", len(document.pages))
     try:
         render_document(document, assets, settings)
+        logger.info(
+            "layout_check_passed variant=default duration_ms=%s",
+            round((perf_counter() - started) * 1000),
+        )
         return document, False
     except AppError as error:
         if error.code != "layout_invalid":
             raise
         initial = error.details.get("diagnostics", [])
+        logger.warning(
+            "layout_check_failed variant=default code=%s issue_count=%s diagnostics=%s",
+            error.code,
+            len(initial),
+            json.dumps(initial[:20], ensure_ascii=False),
+        )
         affected = {
             issue["pageId"]
             for issue in initial
@@ -128,15 +150,26 @@ def fit_document(document, assets, settings):
         if not affected:
             raise
     fitted = document.model_copy(deep=True)
+    logger.info("layout_compact_started page_ids=%s", ",".join(sorted(affected)))
     for page in fitted.pages:
         if page.id in affected:
             page.layoutVariant = "compact"
     try:
         render_document(fitted, assets, settings)
     except AppError as error:
+        logger.warning(
+            "layout_check_failed variant=compact code=%s duration_ms=%s diagnostics=%s",
+            error.code,
+            round((perf_counter() - started) * 1000),
+            json.dumps(error.details.get("diagnostics", [])[:20], ensure_ascii=False),
+        )
         error.details["initialDiagnostics"] = initial
         error.details["compactPageIds"] = sorted(affected)
         raise
+    logger.info(
+        "layout_check_passed variant=compact duration_ms=%s",
+        round((perf_counter() - started) * 1000),
+    )
     return fitted, True
 
 
@@ -344,14 +377,19 @@ def build_document(job, request, outline, draft, materials):
     )
 
 
+@log_job
 def run_generation(job_id, settings, sessions):
+    started = perf_counter()
     with sessions() as db:
         job = db.get(GenerationJob, job_id)
         if not job or job.status not in {"queued", "running"}:
+            logger.info("generation_skipped reason=not_runnable")
             return False
         if job.status == "running" and job.lease_until and job.lease_until > now():
+            logger.info("generation_skipped reason=lease_active")
             return False
         if job.attempt >= 6:
+            logger.warning("generation_stopped reason=attempt_limit")
             db.execute(
                 update(GenerationJob)
                 .where(
@@ -389,7 +427,10 @@ def run_generation(job_id, settings, sessions):
         )
         db.commit()
         if claimed.rowcount != 1:
+            logger.info("generation_skipped reason=claim_lost")
             return False
+    update_log_context(attempt=attempt, stage="planning" if job.plan is None else "drafting")
+    logger.info("generation_started model=%r", job.model)
     draft_key = None
     document_key = None
     compacted = False
@@ -397,6 +438,7 @@ def run_generation(job_id, settings, sessions):
         with sessions() as db:
             job = db.get(GenerationJob, job_id)
             if job.status != "running" or job.attempt != attempt or job.lease_until < now():
+                logger.info("generation_discarded reason=cancelled_or_lease_lost")
                 return False
             request = GenerationRequest.model_validate(job.request)
             if job.endpoint.rstrip("/") != settings.llm_base_url.rstrip("/"):
@@ -407,6 +449,11 @@ def run_generation(job_id, settings, sessions):
                 "materials": source_context(materials),
             }
         if job.plan is None:
+            logger.info(
+                "outline_started page_count=%s duration_min=%s",
+                request.pageCount,
+                request.durationMin,
+            )
             outline = generate_json(
                 settings, TeachingOutline, PLANNER, context, model=job.model, endpoint=job.endpoint
             )
@@ -415,6 +462,11 @@ def run_generation(job_id, settings, sessions):
                 or sum(stage.durationMin for stage in outline.stages) != request.durationMin
             ):
                 raise AppError(422, "plan_budget", "模型大纲的页数或时间预算不匹配，请重试")
+            logger.info(
+                "outline_validated page_count=%s stage_count=%s",
+                len(outline.pages),
+                len(outline.stages),
+            )
             with sessions() as db:
                 changed = db.execute(
                     update(GenerationJob)
@@ -434,6 +486,12 @@ def run_generation(job_id, settings, sessions):
                     )
                 )
                 db.commit()
+                logger.info(
+                    "outline_awaiting_confirmation duration_ms=%s"
+                    if changed.rowcount == 1
+                    else "generation_discarded reason=cancelled_or_lease_lost duration_ms=%s",
+                    round((perf_counter() - started) * 1000),
+                )
                 return changed.rowcount == 1
         outline = TeachingOutline.model_validate(job.plan)
         context["outline"] = outline.model_dump(mode="json")
@@ -458,7 +516,10 @@ def run_generation(job_id, settings, sessions):
                     or current.attempt != attempt
                     or current.lease_until < now()
                 ):
+                    logger.info("generation_discarded reason=cancelled_or_lease_lost")
                     return False
+            update_log_context(stage="drafting")
+            logger.info("content_started repair=%s page_count=%s", repair, request.pageCount)
             draft = generate_json(
                 settings, CourseDraft, WRITER, context, model=job.model, endpoint=job.endpoint
             )
@@ -466,10 +527,23 @@ def run_generation(job_id, settings, sessions):
             draft_key = f"{prefix}/content.json"
             document_key = None
             storage.publish(draft_key, draft.model_dump_json().encode())
+            logger.info(
+                "content_received repair=%s page_count=%s draft_key=%s",
+                repair,
+                len(draft.pages),
+                draft_key,
+            )
             try:
+                update_log_context(stage="building")
                 document = build_document(job, request, outline, draft, materials)
                 document_key = f"{prefix}/document.json"
                 storage.publish(document_key, document.model_dump_json().encode())
+                logger.info(
+                    "document_built page_count=%s document_key=%s",
+                    len(document.pages),
+                    document_key,
+                )
+                update_log_context(stage="layout")
                 document, compacted = fit_document(document, assets, settings)
                 break
             except AppError as error:
@@ -483,12 +557,19 @@ def run_generation(job_id, settings, sessions):
                     "image_reference",
                 }:
                     raise
+                logger.warning("content_repair_requested repair=1 code=%s", error.code)
                 context["previousDraft"] = draft.model_dump(mode="json")
                 context["repair"] = {
                     "code": error.code,
                     "message": error.message,
                     "details": error.details,
                 }
+        update_log_context(stage="saving")
+        logger.info(
+            "courseware_save_started page_count=%s compact_layout=%s",
+            len(document.pages),
+            compacted,
+        )
         with sessions() as db:
             lock_workspace(db)
             if (db.scalar(select(func.count()).select_from(Deck)) or 0) >= settings.max_decks:
@@ -523,6 +604,7 @@ def run_generation(job_id, settings, sessions):
             )
             if changed.rowcount != 1:
                 db.rollback()
+                logger.info("generation_discarded reason=cancelled_or_lease_lost")
                 return False
             payload = document.model_dump(mode="json")
             db.add(
@@ -535,12 +617,22 @@ def run_generation(job_id, settings, sessions):
                 )
             )
             db.commit()
+            logger.info(
+                "generation_succeeded deck_id=%s page_count=%s duration_ms=%s",
+                document.docId,
+                len(document.pages),
+                round((perf_counter() - started) * 1000),
+            )
             return True
     except Exception as error:
         code = error.code if isinstance(error, AppError) else "generation_failed"
         message = error.message if isinstance(error, AppError) else "课件生成失败，可重试或调整需求"
         logger.error(
-            "generation_failed job_id=%s code=%s error_type=%s", job_id, code, type(error).__name__
+            "generation_failed job_id=%s code=%s error_type=%s duration_ms=%s",
+            job_id,
+            code,
+            type(error).__name__,
+            round((perf_counter() - started) * 1000),
         )
         if isinstance(error, AppError) and code == "layout_invalid":
             logger.error(

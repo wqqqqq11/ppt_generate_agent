@@ -36,7 +36,7 @@ def test_lease_fencing_and_cancel(client, doc, environment):
     assert claim_export(job_id, settings, app.state.sessions) is None
 
 
-def test_real_browser_native_export(client, doc, environment):
+def test_real_browser_native_export(client, doc, environment, application_logs):
     app, settings = environment
     job_id = queue(client, doc)
     assert run_export(job_id, settings, app.state.sessions)
@@ -53,6 +53,22 @@ def test_real_browser_native_export(client, doc, environment):
     texts = [shape.text for slide in prs.slides for shape in slide.shapes if shape.has_text_frame]
     assert any("勾股定理" in text for text in texts)
     assert "参考解答" in prs.slides[4].notes_slide.notes_text_frame.text
+    events = [record.getMessage().split()[0] for record in application_logs.records]
+    assert all(
+        event in events
+        for event in [
+            "export_queued",
+            "export_started",
+            "export_layout_passed",
+            "pptx_build_completed",
+            "export_succeeded",
+        ]
+    )
+    assert all(
+        record.job_id == job_id
+        for record in application_logs.records
+        if record.name.startswith("ppt_agent")
+    )
 
 
 def test_overflow_blocks_artifact(client, doc, environment):

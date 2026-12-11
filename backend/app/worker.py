@@ -1,8 +1,11 @@
+import logging
 from datetime import timedelta
 
 from celery import Celery
+from celery.signals import worker_ready
 from sqlalchemy import and_, or_, select
 
+from app.core.logging import configure_logging
 from app.core.settings import get_settings
 from app.core.time import now
 from app.repositories.database import make_engine, make_sessions
@@ -11,6 +14,8 @@ from app.services.exports import run_export
 from app.services.generation import run_generation
 
 settings = get_settings()
+configure_logging()
+logger = logging.getLogger("ppt_agent.outbox")
 celery_app = Celery("courseware", broker=settings.redis_url)
 celery_app.conf.update(
     task_serializer="json",
@@ -28,6 +33,11 @@ celery_app.conf.update(
         "courseware.generate": {"queue": "generation"},
     },
 )
+
+
+@worker_ready.connect
+def log_worker_ready(**kwargs):
+    logging.getLogger("ppt_agent.worker").info("service_logging_ready service=worker level=INFO")
 
 
 @celery_app.task(name="courseware.export")
@@ -71,6 +81,7 @@ def dispatch_outbox(config, sessions):
         ).all()
         for message in messages:
             export_task.apply_async(args=[message.export_id], queue="export", retry=False)
+            logger.info("task_dispatched queue=export", extra={"job_id": message.export_id})
             message.sent_at = now()
         db.commit()
     # The persisted job is also its delivery record; claiming the lease makes duplicates safe.
@@ -95,5 +106,8 @@ def dispatch_outbox(config, sessions):
         ).all()
         for job in jobs:
             generation_task.apply_async(args=[job.id], queue="generation", retry=False)
+            logger.info(
+                "task_dispatched queue=generation", extra={"job_id": job.id, "stage": job.stage}
+            )
             job.dispatched_at = now()
         db.commit()
