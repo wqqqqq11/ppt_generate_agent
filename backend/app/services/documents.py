@@ -1,7 +1,7 @@
 import hashlib
 import json
 import uuid
-from typing import cast
+from typing import Any, cast
 
 from pydantic import ValidationError
 from sqlalchemy import func, select, update
@@ -104,7 +104,9 @@ def create_sample(db: Session, key: str, storage: LocalStorage, settings: Settin
     return doc
 
 
-def commit_command(db: Session, deck_id: str, request: CommandRequest) -> Doc:
+def commit_command(
+    db: Session, deck_id: str, request: CommandRequest, settings: Settings | None = None
+) -> Doc:
     deck = get_deck(db, deck_id)
     body = request.model_dump(mode="json")
     digest = fingerprint(body)
@@ -128,23 +130,33 @@ def commit_command(db: Session, deck_id: str, request: CommandRequest) -> Doc:
     if any(o.op == "restoreRevision" for o in request.operations) and len(request.operations) != 1:
         raise AppError(422, "invalid_command", "恢复修订必须单独提交")
     for operation in request.operations:
+        element: dict[str, Any] = {}
+        if hasattr(operation, "elementId"):
+            found = next(
+                (e for p in data["pages"] for e in p["elements"] if e["id"] == operation.elementId),
+                None,
+            )
+            if found is None:
+                raise AppError(422, "invalid_element", "元素不存在")
+            element = found
+            if element["locked"] and operation.op != "setElementProtection":
+                raise AppError(409, "element_locked", "该元素已锁定，请先解锁")
+
+        def protect(field, target=element):
+            target["lastEditedBy"] = "user"
+            target["aiProtectedFields"] = list(
+                dict.fromkeys([*target.get("aiProtectedFields", []), field])
+            )
+
         match operation.op:
             case "replaceText":
-                element = next(
-                    (
-                        e
-                        for p in data["pages"]
-                        for e in p["elements"]
-                        if e["id"] == operation.elementId
-                    ),
-                    None,
-                )
-                if element is None or element["type"] != "text":
+                if element["type"] != "text":
                     raise AppError(422, "invalid_element", "只能编辑存在的文本元素")
                 if element["locked"]:
                     raise AppError(409, "element_locked", "该元素已锁定")
                 element["blocks"] = [b.model_dump() for b in operation.blocks]
                 element["lastEditedBy"] = "user"
+                protect("content")
                 if element["role"] == "title":
                     title = " ".join(
                         "".join(r["text"] for r in b["runs"]) for b in element["blocks"]
@@ -160,6 +172,88 @@ def commit_command(db: Session, deck_id: str, request: CommandRequest) -> Doc:
                     if citation["elementId"] == element["id"]:
                         citation["status"] = "needs-review"
                         citation["blockId"] = None
+            case "setFrameOverride":
+                if operation.frame is None and element["slotId"] is None:
+                    raise AppError(422, "invalid_frame", "自由元素没有模板位置可恢复")
+                element["frameOverride"] = operation.frame.model_dump() if operation.frame else None
+                protect("geometry")
+            case "setVisualOverride":
+                element["visualOverride"] = (
+                    operation.visual.model_dump() if operation.visual else None
+                )
+                protect("appearance")
+            case "setImageCrop":
+                if element["type"] != "image":
+                    raise AppError(422, "invalid_element", "只能裁剪图片")
+                element["crop"] = operation.crop.model_dump() if operation.crop else None
+                protect("crop")
+            case "setElementProtection":
+                element["locked"] = operation.locked
+                element["lastEditedBy"] = "user"
+            case "replaceImage":
+                if element["type"] != "image" or settings is None:
+                    raise AppError(422, "invalid_element", "只能替换图片对象")
+                from app.services.asset_library import builtin_library, reference_asset
+
+                ref = reference_asset(db, operation.assetId, settings)
+                if ref["id"] not in {a["id"] for a in data["assets"]}:
+                    data["assets"].append(ref)
+                element.update(assetId=ref["id"], crop=None)
+                element["alt"] = next(
+                    (
+                        entry["label"]
+                        for entry in builtin_library()
+                        if entry["asset"].id == ref["id"]
+                    ),
+                    "上传的教学图片",
+                )
+                protect("asset")
+                protect("crop")
+            case "insertElement":
+                page = next((p for p in data["pages"] if p["id"] == operation.pageId), None)
+                added = operation.element.model_dump(mode="json")
+                if page is None or added["role"] == "title" or added["slotId"] is not None:
+                    raise AppError(422, "invalid_element", "新增对象应为有独立位置的非标题元素")
+                if added["type"] not in {"text", "image"}:
+                    raise AppError(422, "invalid_element", "当前支持新增文字与图片")
+                if added["type"] == "image":
+                    if settings is None:
+                        raise AppError(422, "asset_missing", "缺少素材上下文")
+                    from app.services.asset_library import reference_asset
+
+                    ref = reference_asset(db, added["assetId"], settings)
+                    if ref["id"] not in {a["id"] for a in data["assets"]}:
+                        data["assets"].append(ref)
+                added.update(
+                    origin="manual",
+                    lastEditedBy="user",
+                    citationIds=[],
+                    aiProtectedFields=["content", "geometry"],
+                )
+                page["elements"].append(added)
+            case "deleteElement":
+                if element["role"] == "title":
+                    raise AppError(422, "invalid_element", "页面标题请通过修改文字调整")
+                page = next(p for p in data["pages"] if element in p["elements"])
+                page["elements"].remove(element)
+                data["citations"] = [
+                    c for c in data["citations"] if c["elementId"] != operation.elementId
+                ]
+            case "reorderElements":
+                page = next((p for p in data["pages"] if p["id"] == operation.pageId), None)
+                if (
+                    page is None
+                    or len(operation.elementIds) != len(page["elements"])
+                    or set(operation.elementIds) != {e["id"] for e in page["elements"]}
+                ):
+                    raise AppError(422, "invalid_order", "层级顺序必须完整且不重复")
+                if any(
+                    e["locked"] and operation.elementIds.index(e["id"]) != i
+                    for i, e in enumerate(page["elements"])
+                ):
+                    raise AppError(409, "element_locked", "调整层级前请先解锁相关对象")
+                mapping = {e["id"]: e for e in page["elements"]}
+                page["elements"] = [mapping[i] for i in operation.elementIds]
             case "setNotes":
                 page = next((p for p in data["pages"] if p["id"] == operation.pageId), None)
                 if page is None:
@@ -174,6 +268,11 @@ def commit_command(db: Session, deck_id: str, request: CommandRequest) -> Doc:
             case "restoreRevision":
                 data = read_document(db, deck_id, operation.revision).model_dump(mode="json")
     data["revision"] = request.baseRevision + 1
+    used_assets = {
+        e["assetId"] for p in data["pages"] for e in p["elements"] if e["type"] == "image"
+    }
+    data["assets"] = [ref for ref in data["assets"] if ref["id"] in used_assets]
+    data["schemaVersion"] = "0.2.0"
     try:
         validated = Doc.model_validate(data)
     except ValidationError:

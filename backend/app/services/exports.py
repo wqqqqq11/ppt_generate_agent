@@ -12,7 +12,7 @@ from playwright.sync_api import sync_playwright
 from pptx import Presentation
 from pptx.dml.color import RGBColor
 from pptx.enum.shapes import MSO_AUTO_SHAPE_TYPE, MSO_CONNECTOR
-from pptx.enum.text import MSO_ANCHOR, MSO_AUTO_SIZE
+from pptx.enum.text import MSO_ANCHOR, MSO_AUTO_SIZE, PP_ALIGN
 from pptx.oxml.xmlchemy import OxmlElement
 from pptx.util import Emu, Pt
 from sqlalchemy import and_, or_, select, update
@@ -24,6 +24,8 @@ from app.core.storage import LocalStorage
 from app.core.time import now
 from app.repositories.models import Asset, ExportJob, Revision
 from app.schemas import Doc
+from app.services.asset_library import builtin_library
+from app.services.classroom import expanded_presentation
 from app.services.definitions import get_catalog
 from app.services.documents import fingerprint
 from app.services.fonts import font_manifest, validate_glyphs
@@ -97,6 +99,15 @@ def render_document(
     doc: Doc, assets: dict[str, str], settings: Settings
 ) -> tuple[dict, dict[str, bytes]]:
     catalog = get_catalog()
+    assets = dict(assets)
+    for item in builtin_library():
+        ref = next((ref for ref in doc.assets if ref.id == item["asset"].id), None)
+        if ref and ref.id not in assets:
+            if ref.sha256 != item["asset"].sha256:
+                raise AppError(409, "asset_hash_mismatch", "内置素材版本不匹配")
+            assets[ref.id] = (
+                "data:image/svg+xml;base64," + base64.b64encode(item["payload"]).decode()
+            )
     if not (settings.frontend_dist / "render.html").is_file():
         raise AppError(503, "frontend_not_built", "前端排版入口未构建")
     doc_hash = fingerprint(doc.model_dump(mode="json"))
@@ -170,11 +181,18 @@ def render_document(
                     inputHash=doc_hash,
                 )
             rasters = {}
+            # Rasterize one visual object at a time on transparency. Other page objects
+            # must never be baked into a picture when the teacher changes the layering.
+            page.add_style_tag(
+                content=".cw-slide{background:transparent!important}.cw-decoration,.cw-accent,.cw-footer,.cw-element{visibility:hidden!important}.cw-element[data-raster=true]{visibility:visible!important}"
+            )
             for doc_page in doc.pages:
                 for element in doc_page.elements:
                     if element.type in {"image", "formula"}:
                         locator = page.locator(f'[data-element-id="{element.id}"]')
+                        locator.evaluate("el => el.dataset.raster = 'true'")
                         rasters[element.id] = locator.screenshot(type="png", omit_background=True)
+                        locator.evaluate("el => delete el.dataset.raster")
             snapshot["browserVersion"] = browser.version
             snapshot["fontFiles"] = font_files
             snapshot["fontFingerprint"] = font_digest
@@ -238,6 +256,25 @@ def build_pptx(doc: Doc, snapshot: dict, rasters: dict[str, bytes]) -> tuple[byt
         accent.fill.solid()
         accent.fill.fore_color.rgb = rgb(theme["accent"])
         accent.line.fill.background()
+        for decoration in (
+            catalog.get("decorations", {})
+            .get(doc.spec.themeRef.id, {})
+            .get(source_page.layoutId, [])
+        ):
+            frame = decoration["frame"]
+            shape = slide.shapes.add_shape(
+                {
+                    "rect": MSO_AUTO_SHAPE_TYPE.RECTANGLE,
+                    "roundRect": MSO_AUTO_SHAPE_TYPE.ROUNDED_RECTANGLE,
+                    "ellipse": MSO_AUTO_SHAPE_TYPE.OVAL,
+                }[decoration["preset"]],
+                *[px_to_emu(frame[k]) for k in ("x", "y", "w", "h")],
+            )
+            if decoration["preset"] == "roundRect":
+                shape.adjustments[0] = min(0.5, 24 / min(frame["w"], frame["h"]))
+            shape.fill.solid()
+            shape.fill.fore_color.rgb = rgb(decoration["fill"])
+            shape.line.fill.background()
         for element, measured in zip(source_page.elements, measured_page["elements"], strict=True):
             if element.id != measured["id"]:
                 raise AppError(409, "snapshot_mismatch", "元素快照不一致")
@@ -262,6 +299,11 @@ def build_pptx(doc: Doc, snapshot: dict, rasters: dict[str, bytes]) -> tuple[byt
                     paragraph.line_spacing = Pt(measured["lineHeightPx"] * 72 / 96)
                     paragraph.space_before = Pt(0)
                     paragraph.space_after = Pt(block["paragraphAfterPx"] * 72 / 96)
+                    paragraph.alignment = {
+                        "left": PP_ALIGN.LEFT,
+                        "center": PP_ALIGN.CENTER,
+                        "right": PP_ALIGN.RIGHT,
+                    }[measured.get("align", "left")]
                     for line_index, line in enumerate(block["lines"]):
                         if line_index:
                             paragraph.add_line_break()
@@ -278,6 +320,14 @@ def build_pptx(doc: Doc, snapshot: dict, rasters: dict[str, bytes]) -> tuple[byt
                                 if tone == "warning"
                                 else measured["color"]
                             )
+                            tone_style = (
+                                catalog.get("tones", {}).get(doc.spec.themeRef.id, {}).get(tone, {})
+                            )
+                            color = (
+                                tone_style.get("color", color)
+                                if tone != "default" or element.role != "caption"
+                                else color
+                            )
                             set_font(
                                 run,
                                 measured["fontSizePt"],
@@ -289,7 +339,9 @@ def build_pptx(doc: Doc, snapshot: dict, rasters: dict[str, bytes]) -> tuple[byt
                             if tone == "highlight":
                                 highlight = OxmlElement("a:highlight")
                                 fill = OxmlElement("a:srgbClr")
-                                fill.set("val", "FFF0B3")
+                                fill.set(
+                                    "val", tone_style.get("backgroundColor", "#FFF0B3").lstrip("#")
+                                )
                                 highlight.append(fill)
                                 run._r.get_or_add_rPr().append(highlight)
             elif element.type in {"image", "formula"}:
@@ -367,7 +419,8 @@ def build_pptx(doc: Doc, snapshot: dict, rasters: dict[str, bytes]) -> tuple[byt
             run = shape.text_frame.paragraphs[0].add_run()
             run.text = label
             set_font(run, 10.5, theme["muted"])
-        slide.notes_slide.notes_text_frame.text = source_page.notes
+        if source_page.notes:
+            slide.notes_slide.notes_text_frame.text = source_page.notes
     output = io.BytesIO()
     prs.save(output)
     data = output.getvalue()
@@ -425,6 +478,9 @@ def run_export(job_id: str, settings: Settings, sessions) -> bool:
                 )
             deck_id, revision_number = job.deck_id, job.revision
         update_log_context(stage="export_layout")
+        source_page_count = len(doc.pages)
+        source_input_hash = fingerprint(doc.model_dump(mode="json"))
+        doc, step_mapping = expanded_presentation(doc)
         logger.info(
             "export_layout_started deck_id=%s revision=%s page_count=%s",
             deck_id,
@@ -436,6 +492,12 @@ def run_export(job_id: str, settings: Settings, sessions) -> bool:
         update_log_context(stage="pptx_building")
         logger.info("pptx_build_started")
         payload, report = build_pptx(doc, snapshot, rasters)
+        report.update(
+            sourcePageCount=source_page_count,
+            presentationSlideCount=len(doc.pages),
+            sourceInputHash=source_input_hash,
+            steps=step_mapping,
+        )
         logger.info(
             "pptx_build_completed byte_length=%s package_check=%s",
             len(payload),

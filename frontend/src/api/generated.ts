@@ -278,6 +278,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/asset-library": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Asset Library */
+        get: operations["asset_library_api_asset_library_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/images": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Image Upload */
+        post: operations["image_upload_api_images_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/decks/{deck_id}/exports": {
         parameters: {
             query?: never;
@@ -379,6 +413,14 @@ export interface components {
             /** Runs */
             runs: components["schemas"]["Run"][];
         };
+        /** Body_image_upload_api_images_post */
+        Body_image_upload_api_images_post: {
+            /**
+             * File
+             * Format: binary
+             */
+            file: string;
+        };
         /** Body_upload_api_materials_post */
         Body_upload_api_materials_post: {
             /**
@@ -441,6 +483,26 @@ export interface components {
              */
             status: "supported" | "unsupported" | "conflicting" | "needs-review";
         };
+        /** ClassroomPageInfo */
+        ClassroomPageInfo: {
+            /**
+             * Activity
+             * @enum {string}
+             */
+            activity: "cover" | "observe" | "model" | "guided-practice" | "pair-practice" | "check" | "explain" | "summary";
+            /** Studentaction */
+            studentAction: string;
+            /**
+             * Materialsubjects
+             * @default []
+             */
+            materialSubjects: string[];
+            /**
+             * Missingmaterials
+             * @default []
+             */
+            missingMaterials: string[];
+        };
         /** CommandRequest */
         CommandRequest: {
             /** Baserevision */
@@ -450,7 +512,7 @@ export interface components {
             /** Reason */
             reason: string;
             /** Operations */
-            operations: (components["schemas"]["ReplaceText"] | components["schemas"]["SetNotes"] | components["schemas"]["Rename"] | components["schemas"]["ChangeTheme"] | components["schemas"]["Restore"])[];
+            operations: (components["schemas"]["ReplaceText"] | components["schemas"]["SetNotes"] | components["schemas"]["Rename"] | components["schemas"]["ChangeTheme"] | components["schemas"]["Restore"] | components["schemas"]["SetFrame"] | components["schemas"]["SetVisual"] | components["schemas"]["SetCrop"] | components["schemas"]["SetProtection"] | components["schemas"]["InsertElement"] | components["schemas"]["DeleteElement"] | components["schemas"]["ReorderElements"] | components["schemas"]["ReplaceImage"])[];
         };
         /** ConfirmOutline */
         ConfirmOutline: {
@@ -468,6 +530,29 @@ export interface components {
         CreateDeck: {
             /** Idempotencykey */
             idempotencyKey: string;
+        };
+        /** Crop */
+        Crop: {
+            /**
+             * X
+             * @default 0
+             */
+            x: number;
+            /**
+             * Y
+             * @default 0
+             */
+            y: number;
+            /**
+             * W
+             * @default 1
+             */
+            w: number;
+            /**
+             * H
+             * @default 1
+             */
+            h: number;
         };
         /** DeckSpec */
         DeckSpec: {
@@ -514,14 +599,24 @@ export interface components {
             /** Updatedat */
             updatedAt: string;
         };
+        /** DeleteElement */
+        DeleteElement: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            op: "deleteElement";
+            /** Elementid */
+            elementId: string;
+        };
         /** Doc */
         Doc: {
             /**
              * Schemaversion
-             * @default 0.1.0
-             * @constant
+             * @default 0.2.0
+             * @enum {string}
              */
-            schemaVersion: "0.1.0";
+            schemaVersion: "0.1.0" | "0.2.0";
             /** Docid */
             docId: string;
             /** Revision */
@@ -612,7 +707,7 @@ export interface components {
             /** Id */
             id: string;
             /** Slotid */
-            slotId: string;
+            slotId?: string | null;
             /**
              * Role
              * @enum {string}
@@ -641,6 +736,16 @@ export interface components {
              */
             citationIds: string[];
             /**
+             * Visibility
+             * @default always
+             * @enum {string}
+             */
+            visibility: "always" | "question" | "answer";
+            frameOverride?: components["schemas"]["Frame"] | null;
+            visualOverride?: components["schemas"]["VisualOverride"] | null;
+            /** Aiprotectedfields */
+            aiProtectedFields?: ("content" | "geometry" | "appearance" | "asset" | "crop")[];
+            /**
              * @description discriminator enum property added by openapi-typescript
              * @enum {string}
              */
@@ -649,6 +754,17 @@ export interface components {
             latex: string;
             /** Description */
             description: string;
+        };
+        /** Frame */
+        Frame: {
+            /** X */
+            x: number;
+            /** Y */
+            y: number;
+            /** W */
+            w: number;
+            /** H */
+            h: number;
         };
         /** GenerationRequest */
         GenerationRequest: {
@@ -672,6 +788,12 @@ export interface components {
              * @enum {string}
              */
             themeId: "jade" | "navy";
+            /**
+             * Templateid
+             * @default auto
+             * @enum {string}
+             */
+            templateId: "auto" | "teaching-basic" | "english-studio";
             /** Materialids */
             materialIds?: string[];
             /**
@@ -727,12 +849,18 @@ export interface components {
             /** Createdat */
             createdAt: string;
         };
+        /** ImageAssetView */
+        ImageAssetView: {
+            asset: components["schemas"]["AssetRef"];
+            /** Label */
+            label: string;
+        };
         /** ImageElement */
         ImageElement: {
             /** Id */
             id: string;
             /** Slotid */
-            slotId: string;
+            slotId?: string | null;
             /**
              * Role
              * @enum {string}
@@ -761,6 +889,16 @@ export interface components {
              */
             citationIds: string[];
             /**
+             * Visibility
+             * @default always
+             * @enum {string}
+             */
+            visibility: "always" | "question" | "answer";
+            frameOverride?: components["schemas"]["Frame"] | null;
+            visualOverride?: components["schemas"]["VisualOverride"] | null;
+            /** Aiprotectedfields */
+            aiProtectedFields?: ("content" | "geometry" | "appearance" | "asset" | "crop")[];
+            /**
              * @description discriminator enum property added by openapi-typescript
              * @enum {string}
              */
@@ -775,6 +913,19 @@ export interface components {
             purpose: "decorative" | "instructional";
             /** Alt */
             alt: string;
+            crop?: components["schemas"]["Crop"] | null;
+        };
+        /** InsertElement */
+        InsertElement: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            op: "insertElement";
+            /** Pageid */
+            pageId: string;
+            /** Element */
+            element: components["schemas"]["TextElement"] | components["schemas"]["ImageElement"] | components["schemas"]["ShapeElement"] | components["schemas"]["TableElement"] | components["schemas"]["FormulaElement"];
         };
         /** LessonPlan */
         LessonPlan: {
@@ -863,6 +1014,17 @@ export interface components {
             stageIndex: number;
             /** Summary */
             summary: string;
+            /**
+             * Studentaction
+             * @default
+             */
+            studentAction: string;
+            /**
+             * Activitytype
+             * @default explain
+             * @enum {string}
+             */
+            activityType: "cover" | "observe" | "model" | "guided-practice" | "pair-practice" | "check" | "explain" | "summary";
         };
         /** Page */
         Page: {
@@ -884,7 +1046,7 @@ export interface components {
              * Layoutid
              * @enum {string}
              */
-            layoutId: "cover" | "text" | "image-text" | "table" | "formula";
+            layoutId: "cover" | "text" | "image-text" | "table" | "formula" | "english-cover" | "english-objectives" | "english-picture" | "english-dialogue" | "english-practice" | "english-summary" | "lesson-focus" | "lesson-model" | "lesson-board" | "lesson-gallery";
             /**
              * Layoutvariant
              * @default default
@@ -898,6 +1060,7 @@ export interface components {
              * @default
              */
             notes: string;
+            classroom?: components["schemas"]["ClassroomPageInfo"] | null;
         };
         /** PlannedObjective */
         PlannedObjective: {
@@ -944,6 +1107,30 @@ export interface components {
             op: "renameDeck";
             /** Title */
             title: string;
+        };
+        /** ReorderElements */
+        ReorderElements: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            op: "reorderElements";
+            /** Pageid */
+            pageId: string;
+            /** Elementids */
+            elementIds: string[];
+        };
+        /** ReplaceImage */
+        ReplaceImage: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            op: "replaceImage";
+            /** Elementid */
+            elementId: string;
+            /** Assetid */
+            assetId: string;
         };
         /** ReplaceText */
         ReplaceText: {
@@ -993,6 +1180,28 @@ export interface components {
              */
             tone: "default" | "accent" | "muted" | "highlight" | "success" | "warning";
         };
+        /** SetCrop */
+        SetCrop: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            op: "setImageCrop";
+            /** Elementid */
+            elementId: string;
+            crop: components["schemas"]["Crop"] | null;
+        };
+        /** SetFrame */
+        SetFrame: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            op: "setFrameOverride";
+            /** Elementid */
+            elementId: string;
+            frame: components["schemas"]["Frame"] | null;
+        };
         /** SetNotes */
         SetNotes: {
             /**
@@ -1005,12 +1214,35 @@ export interface components {
             /** Notes */
             notes: string;
         };
+        /** SetProtection */
+        SetProtection: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            op: "setElementProtection";
+            /** Elementid */
+            elementId: string;
+            /** Locked */
+            locked: boolean;
+        };
+        /** SetVisual */
+        SetVisual: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            op: "setVisualOverride";
+            /** Elementid */
+            elementId: string;
+            visual: components["schemas"]["VisualOverride"] | null;
+        };
         /** ShapeElement */
         ShapeElement: {
             /** Id */
             id: string;
             /** Slotid */
-            slotId: string;
+            slotId?: string | null;
             /**
              * Role
              * @enum {string}
@@ -1038,6 +1270,16 @@ export interface components {
              * @default []
              */
             citationIds: string[];
+            /**
+             * Visibility
+             * @default always
+             * @enum {string}
+             */
+            visibility: "always" | "question" | "answer";
+            frameOverride?: components["schemas"]["Frame"] | null;
+            visualOverride?: components["schemas"]["VisualOverride"] | null;
+            /** Aiprotectedfields */
+            aiProtectedFields?: ("content" | "geometry" | "appearance" | "asset" | "crop")[];
             /**
              * @description discriminator enum property added by openapi-typescript
              * @enum {string}
@@ -1122,7 +1364,7 @@ export interface components {
             /** Id */
             id: string;
             /** Slotid */
-            slotId: string;
+            slotId?: string | null;
             /**
              * Role
              * @enum {string}
@@ -1150,6 +1392,16 @@ export interface components {
              * @default []
              */
             citationIds: string[];
+            /**
+             * Visibility
+             * @default always
+             * @enum {string}
+             */
+            visibility: "always" | "question" | "answer";
+            frameOverride?: components["schemas"]["Frame"] | null;
+            visualOverride?: components["schemas"]["VisualOverride"] | null;
+            /** Aiprotectedfields */
+            aiProtectedFields?: ("content" | "geometry" | "appearance" | "asset" | "crop")[];
             /**
              * @description discriminator enum property added by openapi-typescript
              * @enum {string}
@@ -1182,7 +1434,7 @@ export interface components {
             /** Id */
             id: string;
             /** Slotid */
-            slotId: string;
+            slotId?: string | null;
             /**
              * Role
              * @enum {string}
@@ -1210,6 +1462,16 @@ export interface components {
              * @default []
              */
             citationIds: string[];
+            /**
+             * Visibility
+             * @default always
+             * @enum {string}
+             */
+            visibility: "always" | "question" | "answer";
+            frameOverride?: components["schemas"]["Frame"] | null;
+            visualOverride?: components["schemas"]["VisualOverride"] | null;
+            /** Aiprotectedfields */
+            aiProtectedFields?: ("content" | "geometry" | "appearance" | "asset" | "crop")[];
             /**
              * @description discriminator enum property added by openapi-typescript
              * @enum {string}
@@ -1249,6 +1511,13 @@ export interface components {
              * @default 1.0.0
              */
             version: string;
+        };
+        /** VisualOverride */
+        VisualOverride: {
+            /** Fontsizept */
+            fontSizePt?: number | null;
+            /** Align */
+            align?: ("left" | "center" | "right") | null;
         };
     };
     responses: never;
@@ -1754,6 +2023,59 @@ export interface operations {
                 };
                 content: {
                     "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    asset_library_api_asset_library_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImageAssetView"][];
+                };
+            };
+        };
+    };
+    image_upload_api_images_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_image_upload_api_images_post"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImageAssetView"];
                 };
             };
             /** @description Validation Error */

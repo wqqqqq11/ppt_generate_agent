@@ -612,6 +612,66 @@
         }
       }
     },
+    "/api/asset-library": {
+      "get": {
+        "summary": "Asset Library",
+        "operationId": "asset_library_api_asset_library_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ImageAssetView"
+                  },
+                  "type": "array",
+                  "title": "Response Asset Library Api Asset Library Get"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/images": {
+      "post": {
+        "summary": "Image Upload",
+        "operationId": "image_upload_api_images_post",
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_image_upload_api_images_post"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImageAssetView"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/decks/{deck_id}/exports": {
       "post": {
         "summary": "Request Export",
@@ -905,6 +965,21 @@
         ],
         "title": "Block"
       },
+      "Body_image_upload_api_images_post": {
+        "properties": {
+          "file": {
+            "type": "string",
+            "format": "binary",
+            "contentMediaType": "application/octet-stream",
+            "title": "File"
+          }
+        },
+        "type": "object",
+        "required": [
+          "file"
+        ],
+        "title": "Body_image_upload_api_images_post"
+      },
       "Body_upload_api_materials_post": {
         "properties": {
           "file": {
@@ -1031,6 +1106,54 @@
         ],
         "title": "Citation"
       },
+      "ClassroomPageInfo": {
+        "properties": {
+          "activity": {
+            "type": "string",
+            "enum": [
+              "cover",
+              "observe",
+              "model",
+              "guided-practice",
+              "pair-practice",
+              "check",
+              "explain",
+              "summary"
+            ],
+            "title": "Activity"
+          },
+          "studentAction": {
+            "type": "string",
+            "maxLength": 160,
+            "title": "Studentaction"
+          },
+          "materialSubjects": {
+            "items": {
+              "type": "string",
+              "maxLength": 160
+            },
+            "type": "array",
+            "title": "Materialsubjects",
+            "default": []
+          },
+          "missingMaterials": {
+            "items": {
+              "type": "string",
+              "maxLength": 160
+            },
+            "type": "array",
+            "title": "Missingmaterials",
+            "default": []
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "activity",
+          "studentAction"
+        ],
+        "title": "ClassroomPageInfo"
+      },
       "CommandRequest": {
         "properties": {
           "baseRevision": {
@@ -1065,21 +1188,53 @@
                 },
                 {
                   "$ref": "#/components/schemas/Restore"
+                },
+                {
+                  "$ref": "#/components/schemas/SetFrame"
+                },
+                {
+                  "$ref": "#/components/schemas/SetVisual"
+                },
+                {
+                  "$ref": "#/components/schemas/SetCrop"
+                },
+                {
+                  "$ref": "#/components/schemas/SetProtection"
+                },
+                {
+                  "$ref": "#/components/schemas/InsertElement"
+                },
+                {
+                  "$ref": "#/components/schemas/DeleteElement"
+                },
+                {
+                  "$ref": "#/components/schemas/ReorderElements"
+                },
+                {
+                  "$ref": "#/components/schemas/ReplaceImage"
                 }
               ],
               "discriminator": {
                 "propertyName": "op",
                 "mapping": {
                   "changeTheme": "#/components/schemas/ChangeTheme",
+                  "deleteElement": "#/components/schemas/DeleteElement",
+                  "insertElement": "#/components/schemas/InsertElement",
                   "renameDeck": "#/components/schemas/Rename",
+                  "reorderElements": "#/components/schemas/ReorderElements",
+                  "replaceImage": "#/components/schemas/ReplaceImage",
                   "replaceText": "#/components/schemas/ReplaceText",
                   "restoreRevision": "#/components/schemas/Restore",
-                  "setNotes": "#/components/schemas/SetNotes"
+                  "setElementProtection": "#/components/schemas/SetProtection",
+                  "setFrameOverride": "#/components/schemas/SetFrame",
+                  "setImageCrop": "#/components/schemas/SetCrop",
+                  "setNotes": "#/components/schemas/SetNotes",
+                  "setVisualOverride": "#/components/schemas/SetVisual"
                 }
               }
             },
             "type": "array",
-            "maxItems": 40,
+            "maxItems": 256,
             "minItems": 1,
             "title": "Operations"
           }
@@ -1146,6 +1301,41 @@
           "idempotencyKey"
         ],
         "title": "CreateDeck"
+      },
+      "Crop": {
+        "properties": {
+          "x": {
+            "type": "number",
+            "exclusiveMaximum": 1.0,
+            "minimum": 0.0,
+            "title": "X",
+            "default": 0
+          },
+          "y": {
+            "type": "number",
+            "exclusiveMaximum": 1.0,
+            "minimum": 0.0,
+            "title": "Y",
+            "default": 0
+          },
+          "w": {
+            "type": "number",
+            "maximum": 1.0,
+            "minimum": 0.01,
+            "title": "W",
+            "default": 1
+          },
+          "h": {
+            "type": "number",
+            "maximum": 1.0,
+            "minimum": 0.01,
+            "title": "H",
+            "default": 1
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "Crop"
       },
       "DeckSpec": {
         "properties": {
@@ -1267,13 +1457,37 @@
         ],
         "title": "DeckSummary"
       },
+      "DeleteElement": {
+        "properties": {
+          "op": {
+            "type": "string",
+            "const": "deleteElement",
+            "title": "Op"
+          },
+          "elementId": {
+            "type": "string",
+            "pattern": "^[a-zA-Z0-9_-]{1,80}$",
+            "title": "Elementid"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "op",
+          "elementId"
+        ],
+        "title": "DeleteElement"
+      },
       "Doc": {
         "properties": {
           "schemaVersion": {
             "type": "string",
-            "const": "0.1.0",
+            "enum": [
+              "0.1.0",
+              "0.2.0"
+            ],
             "title": "Schemaversion",
-            "default": "0.1.0"
+            "default": "0.2.0"
           },
           "docId": {
             "type": "string",
@@ -1503,8 +1717,15 @@
             "title": "Id"
           },
           "slotId": {
-            "type": "string",
-            "pattern": "^[a-zA-Z0-9_-]{1,80}$",
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[a-zA-Z0-9_-]{1,80}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Slotid"
           },
           "role": {
@@ -1555,6 +1776,51 @@
             "title": "Citationids",
             "default": []
           },
+          "visibility": {
+            "type": "string",
+            "enum": [
+              "always",
+              "question",
+              "answer"
+            ],
+            "title": "Visibility",
+            "default": "always"
+          },
+          "frameOverride": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Frame"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "visualOverride": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/VisualOverride"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "aiProtectedFields": {
+            "items": {
+              "type": "string",
+              "enum": [
+                "content",
+                "geometry",
+                "appearance",
+                "asset",
+                "crop"
+              ]
+            },
+            "type": "array",
+            "maxItems": 5,
+            "title": "Aiprotectedfields"
+          },
           "type": {
             "type": "string",
             "const": "formula",
@@ -1577,12 +1843,48 @@
         "type": "object",
         "required": [
           "id",
-          "slotId",
           "role",
           "latex",
           "description"
         ],
         "title": "FormulaElement"
+      },
+      "Frame": {
+        "properties": {
+          "x": {
+            "type": "number",
+            "maximum": 1280.0,
+            "minimum": 0.0,
+            "title": "X"
+          },
+          "y": {
+            "type": "number",
+            "maximum": 720.0,
+            "minimum": 0.0,
+            "title": "Y"
+          },
+          "w": {
+            "type": "number",
+            "maximum": 1280.0,
+            "exclusiveMinimum": 0.0,
+            "title": "W"
+          },
+          "h": {
+            "type": "number",
+            "maximum": 720.0,
+            "exclusiveMinimum": 0.0,
+            "title": "H"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "x",
+          "y",
+          "w",
+          "h"
+        ],
+        "title": "Frame"
       },
       "GenerationRequest": {
         "properties": {
@@ -1619,6 +1921,16 @@
             ],
             "title": "Themeid",
             "default": "jade"
+          },
+          "templateId": {
+            "type": "string",
+            "enum": [
+              "auto",
+              "teaching-basic",
+              "english-studio"
+            ],
+            "title": "Templateid",
+            "default": "auto"
           },
           "materialIds": {
             "items": {
@@ -1792,6 +2104,24 @@
         ],
         "title": "HistoryEntry"
       },
+      "ImageAssetView": {
+        "properties": {
+          "asset": {
+            "$ref": "#/components/schemas/AssetRef"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "asset",
+          "label"
+        ],
+        "title": "ImageAssetView"
+      },
       "ImageElement": {
         "properties": {
           "id": {
@@ -1800,8 +2130,15 @@
             "title": "Id"
           },
           "slotId": {
-            "type": "string",
-            "pattern": "^[a-zA-Z0-9_-]{1,80}$",
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[a-zA-Z0-9_-]{1,80}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Slotid"
           },
           "role": {
@@ -1852,6 +2189,51 @@
             "title": "Citationids",
             "default": []
           },
+          "visibility": {
+            "type": "string",
+            "enum": [
+              "always",
+              "question",
+              "answer"
+            ],
+            "title": "Visibility",
+            "default": "always"
+          },
+          "frameOverride": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Frame"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "visualOverride": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/VisualOverride"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "aiProtectedFields": {
+            "items": {
+              "type": "string",
+              "enum": [
+                "content",
+                "geometry",
+                "appearance",
+                "asset",
+                "crop"
+              ]
+            },
+            "type": "array",
+            "maxItems": 5,
+            "title": "Aiprotectedfields"
+          },
           "type": {
             "type": "string",
             "const": "image",
@@ -1876,18 +2258,79 @@
             "type": "string",
             "maxLength": 160,
             "title": "Alt"
+          },
+          "crop": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Crop"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "additionalProperties": false,
         "type": "object",
         "required": [
           "id",
-          "slotId",
           "role",
           "assetId",
           "alt"
         ],
         "title": "ImageElement"
+      },
+      "InsertElement": {
+        "properties": {
+          "op": {
+            "type": "string",
+            "const": "insertElement",
+            "title": "Op"
+          },
+          "pageId": {
+            "type": "string",
+            "pattern": "^[a-zA-Z0-9_-]{1,80}$",
+            "title": "Pageid"
+          },
+          "element": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/TextElement"
+              },
+              {
+                "$ref": "#/components/schemas/ImageElement"
+              },
+              {
+                "$ref": "#/components/schemas/ShapeElement"
+              },
+              {
+                "$ref": "#/components/schemas/TableElement"
+              },
+              {
+                "$ref": "#/components/schemas/FormulaElement"
+              }
+            ],
+            "title": "Element",
+            "discriminator": {
+              "propertyName": "type",
+              "mapping": {
+                "formula": "#/components/schemas/FormulaElement",
+                "image": "#/components/schemas/ImageElement",
+                "shape": "#/components/schemas/ShapeElement",
+                "table": "#/components/schemas/TableElement",
+                "text": "#/components/schemas/TextElement"
+              }
+            }
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "op",
+          "pageId",
+          "element"
+        ],
+        "title": "InsertElement"
       },
       "LessonPlan": {
         "properties": {
@@ -2171,6 +2614,26 @@
             "maxLength": 160,
             "minLength": 1,
             "title": "Summary"
+          },
+          "studentAction": {
+            "type": "string",
+            "title": "Studentaction",
+            "default": ""
+          },
+          "activityType": {
+            "type": "string",
+            "enum": [
+              "cover",
+              "observe",
+              "model",
+              "guided-practice",
+              "pair-practice",
+              "check",
+              "explain",
+              "summary"
+            ],
+            "title": "Activitytype",
+            "default": "explain"
           }
         },
         "additionalProperties": false,
@@ -2220,7 +2683,17 @@
               "text",
               "image-text",
               "table",
-              "formula"
+              "formula",
+              "english-cover",
+              "english-objectives",
+              "english-picture",
+              "english-dialogue",
+              "english-practice",
+              "english-summary",
+              "lesson-focus",
+              "lesson-model",
+              "lesson-board",
+              "lesson-gallery"
             ],
             "title": "Layoutid"
           },
@@ -2264,7 +2737,7 @@
               }
             },
             "type": "array",
-            "maxItems": 8,
+            "maxItems": 64,
             "minItems": 1,
             "title": "Elements"
           },
@@ -2273,6 +2746,16 @@
             "maxLength": 12000,
             "title": "Notes",
             "default": ""
+          },
+          "classroom": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ClassroomPageInfo"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "additionalProperties": false,
@@ -2426,6 +2909,65 @@
         ],
         "title": "Rename"
       },
+      "ReorderElements": {
+        "properties": {
+          "op": {
+            "type": "string",
+            "const": "reorderElements",
+            "title": "Op"
+          },
+          "pageId": {
+            "type": "string",
+            "pattern": "^[a-zA-Z0-9_-]{1,80}$",
+            "title": "Pageid"
+          },
+          "elementIds": {
+            "items": {
+              "type": "string",
+              "pattern": "^[a-zA-Z0-9_-]{1,80}$"
+            },
+            "type": "array",
+            "maxItems": 64,
+            "minItems": 1,
+            "title": "Elementids"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "op",
+          "pageId",
+          "elementIds"
+        ],
+        "title": "ReorderElements"
+      },
+      "ReplaceImage": {
+        "properties": {
+          "op": {
+            "type": "string",
+            "const": "replaceImage",
+            "title": "Op"
+          },
+          "elementId": {
+            "type": "string",
+            "pattern": "^[a-zA-Z0-9_-]{1,80}$",
+            "title": "Elementid"
+          },
+          "assetId": {
+            "type": "string",
+            "pattern": "^[a-zA-Z0-9_-]{1,80}$",
+            "title": "Assetid"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "op",
+          "elementId",
+          "assetId"
+        ],
+        "title": "ReplaceImage"
+      },
       "ReplaceText": {
         "properties": {
           "op": {
@@ -2521,6 +3063,70 @@
         ],
         "title": "Run"
       },
+      "SetCrop": {
+        "properties": {
+          "op": {
+            "type": "string",
+            "const": "setImageCrop",
+            "title": "Op"
+          },
+          "elementId": {
+            "type": "string",
+            "pattern": "^[a-zA-Z0-9_-]{1,80}$",
+            "title": "Elementid"
+          },
+          "crop": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Crop"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "op",
+          "elementId",
+          "crop"
+        ],
+        "title": "SetCrop"
+      },
+      "SetFrame": {
+        "properties": {
+          "op": {
+            "type": "string",
+            "const": "setFrameOverride",
+            "title": "Op"
+          },
+          "elementId": {
+            "type": "string",
+            "pattern": "^[a-zA-Z0-9_-]{1,80}$",
+            "title": "Elementid"
+          },
+          "frame": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Frame"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "op",
+          "elementId",
+          "frame"
+        ],
+        "title": "SetFrame"
+      },
       "SetNotes": {
         "properties": {
           "op": {
@@ -2548,6 +3154,64 @@
         ],
         "title": "SetNotes"
       },
+      "SetProtection": {
+        "properties": {
+          "op": {
+            "type": "string",
+            "const": "setElementProtection",
+            "title": "Op"
+          },
+          "elementId": {
+            "type": "string",
+            "pattern": "^[a-zA-Z0-9_-]{1,80}$",
+            "title": "Elementid"
+          },
+          "locked": {
+            "type": "boolean",
+            "title": "Locked"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "op",
+          "elementId",
+          "locked"
+        ],
+        "title": "SetProtection"
+      },
+      "SetVisual": {
+        "properties": {
+          "op": {
+            "type": "string",
+            "const": "setVisualOverride",
+            "title": "Op"
+          },
+          "elementId": {
+            "type": "string",
+            "pattern": "^[a-zA-Z0-9_-]{1,80}$",
+            "title": "Elementid"
+          },
+          "visual": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/VisualOverride"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "op",
+          "elementId",
+          "visual"
+        ],
+        "title": "SetVisual"
+      },
       "ShapeElement": {
         "properties": {
           "id": {
@@ -2556,8 +3220,15 @@
             "title": "Id"
           },
           "slotId": {
-            "type": "string",
-            "pattern": "^[a-zA-Z0-9_-]{1,80}$",
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[a-zA-Z0-9_-]{1,80}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Slotid"
           },
           "role": {
@@ -2608,6 +3279,51 @@
             "title": "Citationids",
             "default": []
           },
+          "visibility": {
+            "type": "string",
+            "enum": [
+              "always",
+              "question",
+              "answer"
+            ],
+            "title": "Visibility",
+            "default": "always"
+          },
+          "frameOverride": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Frame"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "visualOverride": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/VisualOverride"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "aiProtectedFields": {
+            "items": {
+              "type": "string",
+              "enum": [
+                "content",
+                "geometry",
+                "appearance",
+                "asset",
+                "crop"
+              ]
+            },
+            "type": "array",
+            "maxItems": 5,
+            "title": "Aiprotectedfields"
+          },
           "type": {
             "type": "string",
             "const": "shape",
@@ -2634,7 +3350,6 @@
         "type": "object",
         "required": [
           "id",
-          "slotId",
           "role",
           "preset"
         ],
@@ -2804,8 +3519,15 @@
             "title": "Id"
           },
           "slotId": {
-            "type": "string",
-            "pattern": "^[a-zA-Z0-9_-]{1,80}$",
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[a-zA-Z0-9_-]{1,80}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Slotid"
           },
           "role": {
@@ -2856,6 +3578,51 @@
             "title": "Citationids",
             "default": []
           },
+          "visibility": {
+            "type": "string",
+            "enum": [
+              "always",
+              "question",
+              "answer"
+            ],
+            "title": "Visibility",
+            "default": "always"
+          },
+          "frameOverride": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Frame"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "visualOverride": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/VisualOverride"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "aiProtectedFields": {
+            "items": {
+              "type": "string",
+              "enum": [
+                "content",
+                "geometry",
+                "appearance",
+                "asset",
+                "crop"
+              ]
+            },
+            "type": "array",
+            "maxItems": 5,
+            "title": "Aiprotectedfields"
+          },
           "type": {
             "type": "string",
             "const": "table",
@@ -2889,7 +3656,6 @@
         "type": "object",
         "required": [
           "id",
-          "slotId",
           "role",
           "columns",
           "rows"
@@ -2971,8 +3737,15 @@
             "title": "Id"
           },
           "slotId": {
-            "type": "string",
-            "pattern": "^[a-zA-Z0-9_-]{1,80}$",
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[a-zA-Z0-9_-]{1,80}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Slotid"
           },
           "role": {
@@ -3023,6 +3796,51 @@
             "title": "Citationids",
             "default": []
           },
+          "visibility": {
+            "type": "string",
+            "enum": [
+              "always",
+              "question",
+              "answer"
+            ],
+            "title": "Visibility",
+            "default": "always"
+          },
+          "frameOverride": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Frame"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "visualOverride": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/VisualOverride"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "aiProtectedFields": {
+            "items": {
+              "type": "string",
+              "enum": [
+                "content",
+                "geometry",
+                "appearance",
+                "asset",
+                "crop"
+              ]
+            },
+            "type": "array",
+            "maxItems": 5,
+            "title": "Aiprotectedfields"
+          },
           "type": {
             "type": "string",
             "const": "text",
@@ -3043,7 +3861,6 @@
         "type": "object",
         "required": [
           "id",
-          "slotId",
           "role",
           "blocks"
         ],
@@ -3135,6 +3952,42 @@
           "id"
         ],
         "title": "VersionRef"
+      },
+      "VisualOverride": {
+        "properties": {
+          "fontSizePt": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 72.0,
+                "minimum": 18.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fontsizept"
+          },
+          "align": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "left",
+                  "center",
+                  "right"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Align"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "VisualOverride"
       }
     }
   }

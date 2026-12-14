@@ -32,4 +32,16 @@ describe('versioned layout contract', () => {
     expect(compact.frame).toEqual(catalog.layouts.text!.main!.frame)
     expect(resolveSlot({ layoutId: 'text' } as Page, element, catalog).fontSizePt).toBe(26)
   })
+  it('keeps manual geometry and readable typography when a page is compacted', () => {
+    const element = { slotId: 'main', role: 'body', frameOverride: {x:100,y:240,w:500,h:200}, visualOverride: {fontSizePt:24,align:'center'} } as Element
+    const resolved = resolveSlot({layoutId:'text',layoutVariant:'compact'} as Page, element, catalog)
+    expect(resolved.frame).toEqual(element.frameOverride)
+    expect(resolved.fontSizePt).toBe(24)
+    expect(resolved.align).toBe('center')
+    expect(catalog.layouts.text!.main!.fontSizePt).toBe(26)
+  })
+  it('supports an independent text object without an invented template slot', () => {
+    const element = {slotId:null,role:'body',frameOverride:{x:100,y:240,w:500,h:200}} as Element
+    expect(resolveSlot({layoutId:'text'} as Page, element, catalog).frame).toEqual(element.frameOverride)
+  })
 })

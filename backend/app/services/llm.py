@@ -10,6 +10,8 @@ from pydantic import ValidationError
 from app.core.errors import AppError
 
 logger = logging.getLogger("ppt_agent.llm")
+# The locked SDK honors provider Retry-After delays of up to two minutes.
+SDK_RETRY_DELAY_BUDGET_SECONDS = 120
 
 
 def require_model(settings):
@@ -36,10 +38,12 @@ def require_model(settings):
         )
 
 
-def generate_json(settings, contract, system, user, *, model, endpoint):
+def generate_json(settings, contract, system, user, *, model, endpoint, deadline=None):
     started = perf_counter()
     try:
-        result = _generate_json(settings, contract, system, user, model=model, endpoint=endpoint)
+        result = _generate_json(
+            settings, contract, system, user, model=model, endpoint=endpoint, deadline=deadline
+        )
         logger.info(
             "model_output_validated contract=%s duration_ms=%s",
             contract.__name__,
@@ -56,7 +60,7 @@ def generate_json(settings, contract, system, user, *, model, endpoint):
         raise
 
 
-def _generate_json(settings, contract, system, user, *, model, endpoint):
+def _generate_json(settings, contract, system, user, *, model, endpoint, deadline=None):
     require_model(settings)
     schema = json.dumps(contract.model_json_schema(), ensure_ascii=False)
     messages: list[ChatCompletionMessageParam] = [
@@ -70,19 +74,39 @@ def _generate_json(settings, contract, system, user, *, model, endpoint):
     ]
     if len(schema.encode()) + len(json.dumps(user, ensure_ascii=False).encode()) > 100_000:
         raise AppError(422, "context_limit", "资料与需求超过本轮上下文预算，请拆分或缩小资料范围")
+    original_messages = messages.copy()
+    max_attempts = settings.llm_schema_retries + 1
     with OpenAI(
         api_key=settings.llm_api_key.get_secret_value(),
         base_url=endpoint,
         timeout=settings.llm_timeout_seconds,
         max_retries=1,
     ) as client:
-        for attempt in range(2):
+        for attempt in range(max_attempts):
+            # Reserve both SDK transport attempts and backoff before starting a request.
+            if (
+                deadline is not None
+                and deadline - perf_counter()
+                < 2 * settings.llm_timeout_seconds + SDK_RETRY_DELAY_BUDGET_SECONDS
+            ):
+                logger.warning(
+                    "model_retry_budget_exhausted contract=%s schema_attempt=%s max_attempts=%s",
+                    contract.__name__,
+                    attempt + 1,
+                    max_attempts,
+                )
+                raise AppError(
+                    504,
+                    "model_timeout",
+                    "模型生成时间预算不足，已停止自动重试，请重新生成或减少页数",
+                )
             started = perf_counter()
             logger.info(
-                "model_request_started contract=%s model=%r schema_attempt=%s timeout_seconds=%s sdk_max_retries=1",
+                "model_request_started contract=%s model=%r schema_attempt=%s max_attempts=%s timeout_seconds=%s sdk_max_retries=1",
                 contract.__name__,
                 model,
                 attempt + 1,
+                max_attempts,
                 settings.llm_timeout_seconds,
             )
             try:
@@ -129,27 +153,29 @@ def _generate_json(settings, contract, system, user, *, model, endpoint):
                 return contract.model_validate_json(content)
             except ValidationError as error:
                 logger.warning(
-                    "model_schema_invalid contract=%s schema_attempt=%s issue_count=%s repair_next=%s",
+                    "model_schema_invalid contract=%s schema_attempt=%s max_attempts=%s issue_count=%s repair_next=%s",
                     contract.__name__,
                     attempt + 1,
+                    max_attempts,
                     error.error_count(),
-                    not bool(attempt),
+                    attempt + 1 < max_attempts,
                 )
-                if attempt:
+                if attempt + 1 == max_attempts:
                     raise AppError(
-                        502, "model_schema", "模型输出格式未通过校验，可重试生成"
+                        502,
+                        "model_schema",
+                        f"模型输出格式经 {max_attempts} 次尝试仍未通过校验，可重试生成",
                     ) from None
                 issues = [
                     {"path": list(issue["loc"]), "message": issue["msg"]}
                     for issue in error.errors()[:10]
                 ]
-                messages.extend(
-                    [
-                        {"role": "assistant", "content": content[:50000]},
-                        {
-                            "role": "user",
-                            "content": "请纠正以下结构问题，重新输出完整 JSON："
-                            + json.dumps(issues, ensure_ascii=False),
-                        },
-                    ]
-                )
+                # Keep only the latest failed output; repeated repairs must not grow history.
+                messages = original_messages + [
+                    {"role": "assistant", "content": content[:50000]},
+                    {
+                        "role": "user",
+                        "content": "请纠正以下结构问题，重新输出完整 JSON："
+                        + json.dumps(issues, ensure_ascii=False),
+                    },
+                ]

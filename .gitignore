@@ -3,6 +3,9 @@
 /library/
 /var/
 
+# Local template, theme and illustration definitions
+/definitions/
+
 # Secrets and machine-specific configuration
 .env
 .env.*
@@ -73,7 +76,7 @@ Desktop.ini
 # Commit reproducible project files, including:
 # backend/pyproject.toml, backend/uv.lock, backend/.python-version,
 # frontend/package.json, frontend/pnpm-lock.yaml, requirements.txt,
-# config/base.toml, config/profiles/*.toml, definitions/ and contracts/.
+# config/base.toml, config/profiles/*.toml and contracts/.
 /.agents
 /AGENTS.md
 /outputs/

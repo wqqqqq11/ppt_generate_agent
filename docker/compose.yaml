@@ -17,6 +17,7 @@ x-application: &application
     LLM_BASE_URL: ${LLM_BASE_URL:-}
     LLM_MODEL: ${LLM_MODEL:-}
     LLM_TIMEOUT_SECONDS: ${LLM_TIMEOUT_SECONDS:-90}
+    LLM_SCHEMA_RETRIES: ${LLM_SCHEMA_RETRIES:-3}
     LLM_JSON_MODE: ${LLM_JSON_MODE:-false}
     ALLOWED_ORIGINS: '${ALLOWED_ORIGINS:-["http://localhost:8000","http://127.0.0.1:8000"]}'
     ALLOWED_HOSTS: '${ALLOWED_HOSTS:-["localhost","127.0.0.1","testserver"]}'

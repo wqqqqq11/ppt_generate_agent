@@ -84,7 +84,7 @@ def generation_environment(environment, monkeypatch):
     )
 
     def model(config, contract, system, user, **kwargs):
-        return outline if contract is TeachingOutline else draft
+        return outline if issubclass(contract, TeachingOutline) else draft
 
     monkeypatch.setattr(generation, "generate_json", model)
     return app, settings, outline, draft
@@ -131,6 +131,9 @@ def test_generation_outline_confirmation_and_rendered_document(
     assert len(document["pages"]) == 4
     assert "My name is Amy" in str(document)
     assert document["evidence"] == []
+    assert document["pages"][0]["layoutId"] == "english-cover"
+    assert any(element["type"] == "image" for element in document["pages"][0]["elements"])
+    assert document["spec"]["layoutSetRef"]["id"] == "english-studio"
     events = [record.getMessage().split()[0] for record in application_logs.records]
     expected = [
         "generation_queued",
@@ -330,7 +333,10 @@ def test_schema_valid_dense_pages_fit_without_losing_content(generation_environm
     draft.pages[1].columns = ["Name", "Question", "Answer"]
     draft.pages[1].rows = [["Amy", "Your name?", "Amy"] for _ in range(5)]
     request = GenerationRequest(
-        idempotencyKey="dense-layout", prompt="生成小学三年级英语教学课件", pageCount=4
+        idempotencyKey="dense-layout",
+        prompt="生成小学三年级英语教学课件",
+        pageCount=4,
+        templateId="teaching-basic",
     )
     document = generation.build_document(
         GenerationJob(id="dense-layout", model="fixture"), request, outline, draft, []

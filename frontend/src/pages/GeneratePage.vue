@@ -86,7 +86,7 @@ async function submit() {
   if (!canSubmit.value) return
   busy.value = true
   error.value = ''
-  const input = { prompt: prompt.value, pageCount: pageCount.value, durationMin: durationMin.value, themeId: themeId.value, sourceMode: sourceMode.value, materialIds: materials.value.map(item => item.id), acceptPartial: acceptPartial.value }
+  const input = { prompt: prompt.value, pageCount: pageCount.value, durationMin: durationMin.value, themeId: themeId.value, templateId: 'auto', sourceMode: sourceMode.value, materialIds: materials.value.map(item => item.id), acceptPartial: acceptPartial.value }
   if (previousInput !== JSON.stringify(input)) requestKey = crypto.randomUUID()
   previousInput = JSON.stringify(input)
   try {
@@ -164,6 +164,8 @@ onUnmounted(() => { disposed = true; clearTimeout(timer) })
             <div><label for="lesson-duration">课堂时长（分钟）</label><input id="lesson-duration" v-model.number="durationMin" type="number" min="10" max="120" :disabled="active || busy" required></div>
             <div><label for="generation-theme">课件配色</label><select id="generation-theme" v-model="themeId" :disabled="active || busy"><option value="jade">青绿课堂</option><option value="navy">深蓝讲义</option></select></div>
           </div>
+          <p class="field-help"><strong>课堂投屏</strong> · 根据学习任务自动选择版式，配色可调整。</p>
+          <p class="field-help">按学生的观察、示范、练习和检查任务生成课堂页面。答案等待教师揭示，导出时按分步页呈现；不生成备注。</p>
           <label for="material-upload">参考资料（可选）</label>
           <div class="material-upload"><Paperclip :size="18" aria-hidden="true" /><input id="material-upload" type="file" accept=".docx,.pdf,.txt,.md" multiple :disabled="active || uploading || busy" @change="upload"></div>
           <p class="field-help">DOCX、文本型 PDF、TXT 或 Markdown，最多 3 份，每份 10 MB。PDF 最多 30 页，扫描文字需先转换为可提取文本。</p>
@@ -202,7 +204,7 @@ onUnmounted(() => { disposed = true; clearTimeout(timer) })
             <h3>{{ job.plan.title }}</h3><p class="muted small">{{ job.plan.grade }} / {{ job.plan.subject }} / {{ job.plan.pages.length }} 页 / {{ job.request.durationMin }} 分钟</p>
             <h4>教学目标与评价</h4><ul><li v-for="(objective, index) in job.plan.objectives" :key="index"><strong>{{ objective.description }}</strong><p>{{ objective.assessment }}</p></li></ul>
             <h4>课堂过程</h4><ol class="teaching-stages"><li v-for="(stage, index) in job.plan.stages" :key="index"><div><strong>{{ stage.name }}</strong><span>{{ stage.durationMin }} 分钟</span></div><p>{{ stage.activities.join('；') }}</p></li></ol>
-            <h4>页面安排</h4><ol class="outline-pages"><li v-for="(page, index) in job.plan.pages" :key="index"><strong>{{ page.title }}</strong><p>{{ page.summary }}</p></li></ol>
+            <h4>页面安排</h4><ol class="outline-pages"><li v-for="(page, index) in job.plan.pages" :key="index"><strong>{{ page.title }}</strong><p>{{ page.studentAction ? '学生任务：' + page.studentAction : page.summary }}</p></li></ol>
           </div>
           <div class="generation-actions">
             <button v-if="job.status === 'awaiting_confirmation'" class="primary" :disabled="busy" @click="action('confirm')">确认大纲并生成课件</button>

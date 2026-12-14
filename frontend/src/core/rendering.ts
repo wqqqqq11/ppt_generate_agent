@@ -18,15 +18,18 @@ function runColor(run: Run, theme: Theme) {
   if (run.tone === 'warning') return '#9b410d'
   return theme.text
 }
-function applyRun(span: HTMLElement, run: Run, theme: Theme) {
+function applyRun(span: HTMLElement, run: Run, theme: Theme, tones?: Record<string, {color?: string; backgroundColor?: string}>) {
   span.textContent = run.text
   span.style.fontWeight = run.bold ? '600' : '400'
   span.style.fontStyle = run.italic ? 'italic' : 'normal'
   span.style.textDecoration = run.underline ? 'underline' : 'none'
   span.style.color = runColor(run, theme)
   if (run.tone === 'highlight') span.style.background = '#fff0b3'
+  const tone = tones?.[run.tone ?? 'default']
+  if (tone?.color) span.style.color = tone.color
+  if (tone?.backgroundColor) span.style.backgroundColor = tone.backgroundColor
 }
-export function renderSlide(host: HTMLElement, page: Page, doc: Doc, catalog: Catalog, assets: Record<string, string> = {}): HTMLElement {
+export function renderSlide(host: HTMLElement, page: Page, doc: Doc, catalog: Catalog, assets: Record<string, string> = {}, revealed = false): HTMLElement {
   const theme = catalog.themes[doc.spec.themeRef.id]
   if (!theme) throw new Error('主题版本不可用')
   const slide = node('article', `cw-slide cw-${page.layoutId}`)
@@ -38,11 +41,18 @@ export function renderSlide(host: HTMLElement, page: Page, doc: Doc, catalog: Ca
   const accent = node('div', 'cw-accent')
   accent.style.background = theme.accent
   slide.append(accent)
+  for (const spec of catalog.decorations?.[doc.spec.themeRef.id]?.[page.layoutId] ?? []) {
+    const decoration = node('div', 'cw-decoration')
+    decoration.style.cssText = `position:absolute;left:${px(spec.frame.x)};top:${px(spec.frame.y)};width:${px(spec.frame.w)};height:${px(spec.frame.h)};background:${spec.fill};border-radius:${spec.preset === 'ellipse' ? '50%' : spec.preset === 'roundRect' ? '24px' : '0'};`
+    slide.append(decoration)
+  }
   for (const element of page.elements) {
-    const slot = resolveSlot(page, element, catalog)
+    const slot = resolveSlot(page, element, catalog, doc.spec.themeRef.id)
     const box = node('div', `cw-element cw-${element.type} cw-role-${element.role}`)
     box.dataset.elementId = element.id
+    box.hidden = element.visibility === 'answer' && !revealed || element.visibility === 'question' && revealed
     box.style.cssText = `left:${px(slot.frame.x)};top:${px(slot.frame.y)};width:${px(slot.frame.w)};height:${px(slot.frame.h)};font-size:${slot.fontSizePt}pt;line-height:${slot.lineHeight};`
+    box.style.textAlign = slot.align ?? 'left'
     const content = node('div', 'cw-content')
     if (element.type === 'text') {
       for (const [blockIndex, block] of element.blocks.entries()) {
@@ -51,7 +61,7 @@ export function renderSlide(host: HTMLElement, page: Page, doc: Doc, catalog: Ca
         p.dataset.blockId = block.id
         for (const run of block.runs) {
           const span = node('span')
-          applyRun(span, run, theme)
+          applyRun(span, run, theme, catalog.tones?.[doc.spec.themeRef.id])
           if (element.role === 'caption' && run.tone === 'default') span.style.color = theme.muted
           if (element.role === 'title') span.style.fontWeight = '600'
           p.append(span)
@@ -62,7 +72,21 @@ export function renderSlide(host: HTMLElement, page: Page, doc: Doc, catalog: Ca
       const img = node('img')
       img.src = assets[element.assetId] || `/api/assets/${encodeURIComponent(element.assetId)}`
       img.alt = element.alt
-      content.append(img)
+      img.draggable = false
+      if (element.crop) {
+        const c = element.crop
+        content.style.cssText = 'height:100%;overflow:hidden;position:relative;'
+        const clip = node('div')
+        clip.style.cssText = 'position:absolute;overflow:hidden;'
+        img.addEventListener('load', () => {
+          const factor = Math.min(slot.frame.w / (img.naturalWidth*c.w), slot.frame.h / (img.naturalHeight*c.h))
+          const w = img.naturalWidth*c.w*factor, h = img.naturalHeight*c.h*factor
+          Object.assign(clip.style, { width:px(w), height:px(h), left:px((slot.frame.w-w)/2), top:px((slot.frame.h-h)/2) })
+          img.style.cssText = `position:absolute;max-width:none;width:${px(img.naturalWidth*factor)};height:${px(img.naturalHeight*factor)};left:${px(-c.x*img.naturalWidth*factor)};top:${px(-c.y*img.naturalHeight*factor)};`
+        }, {once:true})
+        clip.append(img); content.append(clip)
+      }
+      else content.append(img)
     } else if (element.type === 'formula') {
       content.classList.add('cw-formula-content')
       content.setAttribute('aria-label', element.description)
@@ -139,8 +163,10 @@ export function measureSlide(slide: HTMLElement, page: Page, doc: Doc, catalog: 
   const theme = catalog.themes[doc.spec.themeRef.id]!
   const diagnostics: PageSnapshot['diagnostics'] = []
   const elements = page.elements.map(element => {
-    const slot = resolveSlot(page, element, catalog)
+    const slot = resolveSlot(page, element, catalog, doc.spec.themeRef.id)
     const box = slide.querySelector<HTMLElement>(`[data-element-id="${CSS.escape(element.id)}"]`)!
+    const wasHidden = box.hidden
+    if (wasHidden) { box.hidden = false; box.style.visibility = 'hidden' }
     const content = box.querySelector<HTMLElement>('.cw-content')!
     const contentWidth = content.scrollWidth, contentHeight = content.scrollHeight
     const issue = (code: string, message: string, measuredWidthPx = contentWidth, measuredHeightPx = contentHeight, allowedWidthPx = slot.frame.w, allowedHeightPx = slot.frame.h) => diagnostics.push({ code, message, elementId: element.id, pageId: page.id, severity: 'error', measuredWidthPx, measuredHeightPx, allowedWidthPx, allowedHeightPx })
@@ -151,7 +177,9 @@ export function measureSlide(slide: HTMLElement, page: Page, doc: Doc, catalog: 
       if (cell.scrollWidth > cell.clientWidth + 2 || cell.scrollHeight > cell.clientHeight + 2) issue('table_overflow', '表格单元格超出可用空间', cell.scrollWidth, cell.scrollHeight, cell.clientWidth, cell.clientHeight)
     }
     const blocks = element.type === 'text' ? Array.from(content.children).map((p, index) => ({ lines: measuredLines(p as HTMLElement, element.blocks[index]!.runs, element.role === 'title'), paragraphAfterPx: index === element.blocks.length - 1 ? 0 : (slot.paragraphAfterPx ?? 16) })) : []
-    return { id: element.id, frame: slot.frame, fontSizePt: slot.fontSizePt, lineHeightPx: slot.fontSizePt * 4 / 3 * slot.lineHeight, color: element.role === 'caption' ? theme.muted : theme.text, contentWidth, contentHeight, blocks, ...(slot.cellPaddingPx === undefined ? {} : { cellPaddingPx: slot.cellPaddingPx }) }
+    const result = { id: element.id, frame: slot.frame, fontSizePt: slot.fontSizePt, lineHeightPx: slot.fontSizePt * 4 / 3 * slot.lineHeight, align: slot.align ?? 'left', color: element.role === 'caption' ? theme.muted : theme.text, contentWidth, contentHeight, blocks, ...(slot.cellPaddingPx === undefined ? {} : { cellPaddingPx: slot.cellPaddingPx }) }
+    if (wasHidden) { box.hidden = true; box.style.visibility = '' }
+    return result
   })
   return { pageId: page.id, elements, diagnostics }
 }

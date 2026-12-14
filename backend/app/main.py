@@ -2,7 +2,7 @@ import hashlib
 import logging
 from pathlib import Path
 
-from fastapi import Depends, FastAPI, Request
+from fastapi import Depends, FastAPI, File, Request, UploadFile
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse
 from sqlalchemy import func, select, update
@@ -32,7 +32,9 @@ from app.schemas import (
     ExportRequest,
     ExportView,
     HistoryEntry,
+    ImageAssetView,
 )
+from app.services.asset_library import builtin_library, reference_asset, upload_image
 from app.services.definitions import get_catalog
 from app.services.documents import (
     commit_command,
@@ -96,7 +98,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 body.extend(chunk)
                 limit = (
                     settings.material_max_bytes + 65536
-                    if request.url.path == "/api/materials"
+                    if request.url.path in {"/api/materials", "/api/images"}
                     else 1_000_000
                 )
                 if len(body) > limit:
@@ -225,7 +227,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     @app.post("/api/decks/{deck_id}/commands", response_model=Doc)
     def change_deck(deck_id: str, payload: CommandRequest, db=Depends(db_session)):
-        return commit_command(db, deck_id, payload)
+        return commit_command(db, deck_id, payload, settings)
 
     @app.get("/api/decks/{deck_id}/history", response_model=list[HistoryEntry])
     def history(deck_id: str, db=Depends(db_session)):
@@ -247,6 +249,15 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     def get_asset(asset_id: str, db=Depends(db_session)):
         asset = db.get(Asset, asset_id)
         if not asset:
+            builtin = next(
+                (entry for entry in builtin_library() if entry["asset"].id == asset_id), None
+            )
+            if builtin:
+                return FileResponse(
+                    builtin["path"],
+                    media_type="image/svg+xml",
+                    headers={"Content-Security-Policy": "default-src 'none'; sandbox"},
+                )
             raise AppError(404, "not_found", "素材不存在")
         path = storage.path(asset.storage_key)
         if not path.is_file():
@@ -255,6 +266,34 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             path,
             media_type=asset.media_type,
             headers={"Content-Security-Policy": "default-src 'none'; sandbox"},
+        )
+
+    @app.get("/api/asset-library", response_model=list[ImageAssetView])
+    def asset_library(db=Depends(db_session)):
+        items = [
+            ImageAssetView(asset=entry["asset"], label=entry["label"])
+            for entry in builtin_library()
+        ]
+        builtin_ids = {item.asset.id for item in items}
+        for asset in db.scalars(
+            select(Asset)
+            .where(Asset.media_type.in_(["image/png", "image/jpeg", "image/webp"]))
+            .limit(100)
+        ):
+            if asset.id not in builtin_ids:
+                items.append(
+                    ImageAssetView(
+                        asset=reference_asset(db, asset.id, settings),
+                        label="上传图片 " + asset.id[-6:],
+                    )
+                )
+        return items
+
+    @app.post("/api/images", response_model=ImageAssetView, status_code=201)
+    def image_upload(file: UploadFile = File(...), db=Depends(db_session)):
+        return ImageAssetView(
+            asset=upload_image(file.file.read(settings.material_max_bytes + 1), db, settings),
+            label="上传图片",
         )
 
     @app.post("/api/decks/{deck_id}/exports", response_model=ExportView, status_code=202)

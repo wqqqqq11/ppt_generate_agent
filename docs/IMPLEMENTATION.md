@@ -22,18 +22,54 @@
 | 共享工作空间 | 打开即用。可访问实例的人共用课件、素材和导出文件。写入请求保留来源检查。 |
 | 自编教学样本创建、读取、列表 | 已实现；没有伪装成模型生成 |
 | 文本/备注/课件名称编辑、主题切换 | 已实现；文本输入按段落编辑，变化段落恢复默认强调样式 |
-| 修订历史、恢复历史为新修订 | 已实现；不是完整编辑器撤销/重做栈 |
+| 修订历史、撤销/重做、恢复历史为新修订 | 支持本次编辑撤销/重做，保存后的撤销/重做生成新修订；刷新后仅保留服务端修订历史 |
+| 画布直接改字、拖动缩放、对象层级与锁定 | 已实现；侧栏提供位置与尺寸输入，方向键微调，Shift 加速 |
+| 插入/删除文字与图片、换图与裁剪 | 已实现；图片原件保留，新增 PNG/JPEG/WebP 上传，尚不支持组合与旋转 |
+| 课堂任务版式与内置配图 | 新增聚焦图、语言示范、文字板书、多图任务 4 种投屏版式，保留原模板；两套配色、8 张原创插图，模型根据素材说明选图并绑定标识 |
+| 课堂演示与答案揭示 | 支持全屏、键盘和按钮逐步展示，首次展示隐藏答案；PPTX 按问题页/揭示页导出并预告页数 |
 | 文档级乐观锁、原子事务、幂等键 | 已实现 |
 | DOM 排版、实际断行、表格/公式/图片、缺字与溢出检查 | 已实现；固定 1280×720；公式采用 KaTeX |
-| PPTX 原生文字/表格/基本形状与图片对象、教师备注 | 已实现；公式图片化，导出前明确同意 |
+| PPTX 原生文字/表格/基本形状与图片对象 | 已实现；公式图片化，导出前明确同意。新生成课堂课件不生成备注；旧文档已有备注仍保留 |
 | 固定修订导出、文件/报告/快照/manifest 不可变发布 | 已实现 |
 | Celery/Redis、独立投递、租约代次、取消/接管 | 导出与生成任务均已实现，Docker 队列配置已接入 |
 | 需求驱动生成、大纲确认、结构与排版校验 | 代码已实现，模型服务真实成功链路待验证 |
 | DOCX、文本型 PDF、TXT、Markdown 原生解析 | 文字、表格、图片提取与问题预览已接入，待真实资料集质量验收 |
 | OCR、资料逐块纠正、检索、局部重写 | 后续实现 |
-| 换图、页面增删/排序、图表/动画、全量富文本编辑 | 后续阶段 |
+| 页面增删/排序、组合/旋转、图表/动画、全量富文本编辑 | 后续阶段 |
 
-文档契约版本为 `0.1.0`，是技术路线骨架的可执行子集。暂未实现的字段/操作不会作为已支持能力暴露。动画、保留规则等完整生成协议在相应阶段扩展并显式迁移。
+新建及编辑后的文档契约版本为 `0.2.0`，兼容读取 `0.1.0`。元素增加 frameOverride、visualOverride、图片 crop 和 aiProtectedFields，页面元素数组表达由后到前的层级，自由对象可不绑定槽位。实际位置仍由排版内核计算，网页与导出读取相同结果。数据库结构沿用现有 JSON 修订存储，本次不新增数据表。动画等完整生成协议在相应阶段扩展并显式升级。
+
+## 模板、素材与画布编辑
+
+`definitions/themes/{jade,navy}/theme.json` 保存设计值，`definitions/styles.json` 保存规则与一层继承，`definitions/tone.json` 保存语义强调映射。token 解析保留数值类型，缺失引用直接失败。字体需匹配已打包清单。`definitions/templates/english-studio/layouts.json` 保留原模板，`definitions/templates/classroom-board/layouts.json` 提供学生投屏任务版式。生成入口按课堂任务自动排版，配色可调整；API 保留旧 templateId 字段以兼容历史任务，新课堂编译器不再让固定模板决定教学组织。
+
+新生成使用 ClassroomOutline/ClassroomDraft 契约，提示版本 classroom-v3。规划页明确 studentAction 和 activityType；正文按活动 prompt、content、responseFrame、answer 和 materials 输出，不含 notes、教师脚本或教学反思。页面 metadata 记录任务，元素 visibility 区分 always/question/answer。新课件 notes 始终为空，编辑页不显示备注表单，PPTX 不创建备注页。
+
+每张 materials 图片独立声明 subject 和来源意图，内置检索受该主体约束，不根据整段对话中的偶然关键词抢选图片。已知动物的肯定回答与已选图片主体冲突、教师台词、提前显示的完整答案、多角色挤在一条语料、虚构可播放音视频均触发有界内容修复。此类规则检查不等于完整语义或视觉核验，上传图片的真实图内内容仍需人工核对。
+
+配图主流程由现有正文生成模型根据图意选择素材。上下文 assetCatalog 提供每张素材的 key、label 和 keywords，模型在每个 materials 项的 assetKey 写入所选 key，后端校验该标识实际存在并绑定不可变素材哈希。subject 是自由描述，例如“小猫 cat”和“一只可爱的小猫”都可以选择 cat。上传图使用 imageBlockId，两种来源互斥。没有合适的匹配、素材标识无效或上传图片块找不到时，跳过该图和图注，保留页面文字和其他可用图片，按实际图片数量选择版式。跳过时记录 `illustration_skipped` 日志并继续生成。该选择使用现有的正文生成请求，依靠素材元数据判断图意。
+
+兼容未返回 assetKey 的旧输出时，统一 Unicode 全半角、大小写与空格，按中英文别名片段召回并加权排序，主体证据优先，query 和 label 只辅助排序；名称无需整段相等，支持“小猫 cat”“小猫cat”“cat / 小猫”和“小猫（家猫）”。主体证据不足或并列候选不强选；动物名称中无法解释的物种限定仍拒绝自动猜测，例如“熊（北极熊）”“猫（老虎）”。需要理解自由描述的场景走模型素材选择。别名保存在内置素材 manifest 的 tags 中，素材构建脚本同步维护。日志 asset_selected 包含 method=model_catalog 或 alias_retrieval、asset_key；素材标识解析不记录完整教学正文。
+
+8 张内置插图位于 `definitions/assets/classroom/`，由项目脚本原创绘制，包含问好、课堂合作和 dog/cat/pig/duck/bear/monkey；脚本为 `scripts/build_classroom_assets.py`。素材以内容哈希标识，使用时登记到素材表和数据卷；定义文件后续变更不会覆盖已发布原件。没有接入互联网图片搜索或图像生成服务。
+
+课堂新页正文采用 32pt、任务和答案采用 36pt 的候选字号，容量不足时自动紧凑排版不低于 28pt，仍溢出则修复内容。真实教室后排可读性尚待投屏评测，字号候选不作为通用教学标准。
+
+`/decks/:id/present` 只展示学生页面。右方向键、空格、PageDown 或按钮按问题→答案→下一页推进；左方向键和 PageUp 逆向返回。课堂演示不显示编辑面板或备注，素材加载失败时阻止继续并提示返回编辑。编辑器可单独预览答案，保存后的分步内容与课堂演示一致。
+
+导出根据 visibility 生成确定性的分步页，不修改原始工作文档与修订。完整答案不进入问题页的 PPTX 对象；报告记录 sourcePageCount、presentationSlideCount、sourceInputHash 和每页映射，界面提前告知实际导出页数。分步页总数目前最多 40 页。此方式使用连续投影片，不依赖未实现的 PowerPoint 动画协议。
+
+教师图片上传仅接受 PNG/JPEG/WebP，单文件最多 10 MB、2400 万像素，读取后纠正方向、缩小超大尺寸并转换为去除元数据的 PNG。原生 SVG 只使用项目内置资源，不开放 SVG 上传。没有匹配的素材会显示待补充或加载错误，不伪造图片已就绪。
+
+编辑器延用青绿、深蓝和本地 Noto Sans SC；工作面保持安静，插图与淡色区域用于区分课件页型。1440×1000 使用页面栏/画布/属性栏，390×844 顺序堆叠并提供数值输入作为拖动替代。UI/UX 检索确认拖动应有非拖动操作方式；Vue 专项检索未命中，Vue 实现沿用仓库现有响应式组件约定。单击选择、双击或 Enter 改字、拖动移动、右下角缩放、方向键移动 1px、Shift+方向键移动 10px。直接文字输入采用纯文本，侧栏保留逐段编辑。
+
+编辑命令复用乐观锁、幂等键和原子事务。拖动结束才形成一次编辑，保存时提交命令组；冲突保留本地状态。锁定对象只能先显式解锁再修改。文字、位置、样式、换图与裁剪操作记录对应的 AI 保护字段；未来局部重写需要遵守这些保护，本次没有实现局部 AI 改写。默认每页最多 64 个对象，每次最多 256 条编辑命令。
+
+草稿允许保存暂时溢出的内容，导出仍阻断错误排版。图片及公式在透明背景下逐对象栅格化，再以独立图片对象写入 PPTX，避免把叠放文字或整页背景合并进图片；原图及裁剪意图保留在工作文档。文字、表格与模板装饰保留为原生对象。图片原图还原、公式编辑和复杂效果在 PowerPoint/WPS 中的完整往返尚未实现。
+
+`scripts/verify_canvas.py --isolated --url ...` 仅用于已准备教学课件及导出 Worker 的隔离实例，验证直接改字、拖动缩放、换图裁剪、层级、锁定、撤销重做、键盘、刷新、移动端、导出与冲突保留；它不调用模型。产物位于 `outputs/verification/canvas/`，不得对正式业务实例运行。
+
+`scripts/verify_classroom.py --isolated --url ...` 使用隔离动物课样例验证学生投屏、问题与答案顺序、图文主体、无备注、全屏、键盘、390px 窄屏、分步导出和资源缺失阻断，产物位于 `outputs/verification/classroom/`。该验证不调用模型，不代表真实模型内容效果已通过教学评审。
 
 ## 工程边界
 
@@ -55,6 +91,10 @@ FastAPI 将导出任务和 outbox 消息写入同一事务。独立投递器发 
 
 服务端使用 OpenAI 兼容 Chat Completions 接口，读取 `.env` 的 `LLM_PROVIDER`、`LLM_API_KEY`、`LLM_BASE_URL`、`LLM_MODEL` 和 `LLM_TIMEOUT_SECONDS`。`LLM_JSON_MODE=true` 仅用于支持 `response_format=json_object` 的服务。密钥保留在服务端。Docker API、Worker 和投递器共用模型配置，Worker 同时监听 export 与 generation 队列。
 
+大纲和页面内容的 JSON/Schema 校验失败时，默认自动修复三次，即每次 `generate_json` 最多四次模型请求。可在 `.env` 设置 `LLM_SCHEMA_RETRIES=0..5`，Docker 已透传该设置；修改后需重建容器。每次携带最新失败输出和最多十条校验问题重新请求完整 JSON，只保留本次修复上下文，避免历史随重试次数累积。最终仍不合格时返回 `model_schema` 并显示实际尝试次数。鉴权失败不参与格式重试。格式重试与 SDK 网络重试、页面内容/排版修复、手动任务重试分别计数。
+
+重试仍受生成任务租约约束：在任务截止前预留两次排版检查与状态落库时间；每次模型调用前检查是否足够容纳两次 SDK 请求及退避。时间不足时记录 `model_retry_budget_exhausted` 并返回 `model_timeout`，不再发起新请求，因此配置次数是上限。外部模型持续慢速传输仍受 HTTP 客户端超时与 Celery 任务时间上限约束。
+
 上传支持 UTF-8 TXT/Markdown、DOCX 和文本型 PDF。每份最多 10 MB，PDF 最多 30 页，每轮最多三份资料、24000 字提取文字。解析在超时受控的子进程执行，Linux 子进程限制 CPU 和内存。DOCX 公式/文本框/修订、表格及图片等情况显示待核对问题。纯扫描资料返回明确错误。用户查看问题并确认使用已提取范围后才能继续。OCR 和逐块纠正尚待实现。
 
 原件、解析块与图片持久保存，生成任务固定所选资料 ID、模型、接口及确认大纲。引用逐字核对原文片段，是否支持生成陈述仍标为待教师核验。无资料时允许根据需求和模型知识创作，并明确记录教材、课标依据未指定。
@@ -74,7 +114,7 @@ FastAPI 将导出任务和 outbox 消息写入同一事务。独立投递器发 
 - `layout_check_started` → `layout_check_passed`：实际排版校验；紧凑排版记录 `layout_compact_started`，内容修复记录 `content_repair_requested`。
 - `courseware_save_started` → `generation_succeeded`：课件保存成功，记录页数及总耗时。
 - `export_layout_started` → `export_layout_passed` → `pptx_build_started` → `pptx_build_completed` → `export_succeeded`：生成 PPTX 文件并发布结果。
-- `model_request_started`、`model_response_received`、`model_output_validated`：模型调用与结构校验，记录调用耗时、结束原因及服务返回的 token 用量；服务未返回用量时显示 None。`schema_attempt` 区分结构修复请求，SDK 网络重试最多一次，耗时包含 SDK 内部重试。
+- `model_request_started`、`model_response_received`、`model_output_validated`：模型调用与结构校验，记录调用耗时、结束原因及服务返回的 token 用量；服务未返回用量时显示 None。`schema_attempt` 区分结构修复请求，`max_attempts` 表示配置的请求上限，`model_schema_invalid` 的 `repair_next` 表示是否还有格式修复次数。SDK 网络重试最多一次，耗时包含 SDK 内部重试。
 
 失败记录错误码、阶段、总耗时；排版失败附带最多 20 条元素诊断。取消或失去租约的迟到结果记录 discarded。日志不打印密钥、完整请求/响应、模型思考内容或上传资料正文。Docker 日志沿用每个服务 10 MB × 3 文件轮转，不替代数据库任务状态与数据卷中的草稿存档。
 

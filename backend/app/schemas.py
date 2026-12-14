@@ -39,14 +39,48 @@ class Block(Model):
     runs: list[Run] = Field(min_length=1, max_length=64)
 
 
+class VisualOverride(Model):
+    fontSizePt: float | None = Field(default=None, ge=18, le=72)
+    align: Literal["left", "center", "right"] | None = None
+
+
+class Crop(Model):
+    x: float = Field(default=0, ge=0, lt=1)
+    y: float = Field(default=0, ge=0, lt=1)
+    w: float = Field(default=1, ge=0.01, le=1)
+    h: float = Field(default=1, ge=0.01, le=1)
+
+    @model_validator(mode="after")
+    def bounds(self):
+        if self.x + self.w > 1.000001 or self.y + self.h > 1.000001:
+            raise ValueError("裁剪区域必须位于原图内")
+        return self
+
+
 class ElementBase(Model):
     id: Id
-    slotId: Id
+    slotId: Id | None = None
     role: Literal["title", "subtitle", "body", "caption", "image", "formula", "table", "decoration"]
     locked: bool = False
     origin: Literal["generated", "manual", "imported"] = "manual"
     lastEditedBy: Literal["user", "agent", "importer"] = "user"
     citationIds: list[Id] = []
+    visibility: Literal["always", "question", "answer"] = "always"
+    frameOverride: Frame | None = None
+    visualOverride: VisualOverride | None = None
+    aiProtectedFields: list[Literal["content", "geometry", "appearance", "asset", "crop"]] = Field(
+        default_factory=list, max_length=5
+    )
+
+    @model_validator(mode="after")
+    def editable_geometry(self):
+        if self.slotId is None and self.frameOverride is None:
+            raise ValueError("自由元素需要位置与尺寸")
+        if self.visualOverride and self.visualOverride.fontSizePt is not None:
+            minimum = 28 if self.role == "title" else 18 if self.role == "caption" else 20
+            if self.visualOverride.fontSizePt < minimum:
+                raise ValueError("字号低于该元素的可读性下限")
+        return self
 
 
 class TextElement(ElementBase):
@@ -59,6 +93,7 @@ class ImageElement(ElementBase):
     assetId: Id
     purpose: Literal["decorative", "instructional"] = "instructional"
     alt: Short
+    crop: Crop | None = None
 
 
 class ShapeElement(ElementBase):
@@ -91,15 +126,48 @@ Element = Annotated[
 ]
 
 
+class ClassroomPageInfo(Model):
+    activity: Literal[
+        "cover",
+        "observe",
+        "model",
+        "guided-practice",
+        "pair-practice",
+        "check",
+        "explain",
+        "summary",
+    ]
+    studentAction: Short
+    materialSubjects: list[Short] = []
+    missingMaterials: list[Short] = []
+
+
 class Page(Model):
     id: Id
     title: Short
     stageIds: list[Id] = []
     objectiveIds: list[Id] = []
-    layoutId: Literal["cover", "text", "image-text", "table", "formula"]
+    layoutId: Literal[
+        "cover",
+        "text",
+        "image-text",
+        "table",
+        "formula",
+        "english-cover",
+        "english-objectives",
+        "english-picture",
+        "english-dialogue",
+        "english-practice",
+        "english-summary",
+        "lesson-focus",
+        "lesson-model",
+        "lesson-board",
+        "lesson-gallery",
+    ]
     layoutVariant: Literal["default", "compact"] = "default"
-    elements: list[Element] = Field(min_length=1, max_length=8)
+    elements: list[Element] = Field(min_length=1, max_length=64)
     notes: Text = ""
+    classroom: ClassroomPageInfo | None = None
 
 
 class Canvas(Model):
@@ -216,7 +284,7 @@ class Citation(Model):
 
 
 class Doc(Model):
-    schemaVersion: Literal["0.1.0"] = "0.1.0"
+    schemaVersion: Literal["0.1.0", "0.2.0"] = "0.2.0"
     docId: Id
     revision: int = Field(ge=1)
     title: Annotated[str, StringConstraints(min_length=1, max_length=160)]
@@ -261,7 +329,8 @@ class Doc(Model):
             ):
                 raise ValueError("无效的环节引用")
         for page in self.pages:
-            if len({e.slotId for e in page.elements}) != len(page.elements):
+            slots = [e.slotId for e in page.elements if e.slotId is not None]
+            if len(set(slots)) != len(slots):
                 raise ValueError("槽位重复")
             if not set(page.stageIds) <= stage_ids or not set(page.objectiveIds) <= objective_ids:
                 raise ValueError("无效的教学引用")
@@ -306,8 +375,73 @@ class Restore(Model):
     revision: int = Field(ge=1)
 
 
+class SetFrame(Model):
+    op: Literal["setFrameOverride"]
+    elementId: Id
+    frame: Frame | None
+
+
+class SetVisual(Model):
+    op: Literal["setVisualOverride"]
+    elementId: Id
+    visual: VisualOverride | None
+
+
+class SetCrop(Model):
+    op: Literal["setImageCrop"]
+    elementId: Id
+    crop: Crop | None
+
+
+class SetProtection(Model):
+    op: Literal["setElementProtection"]
+    elementId: Id
+    locked: bool
+
+
+class InsertElement(Model):
+    op: Literal["insertElement"]
+    pageId: Id
+    element: Element
+
+
+class DeleteElement(Model):
+    op: Literal["deleteElement"]
+    elementId: Id
+
+
+class ReorderElements(Model):
+    op: Literal["reorderElements"]
+    pageId: Id
+    elementIds: list[Id] = Field(min_length=1, max_length=64)
+
+
+class ReplaceImage(Model):
+    op: Literal["replaceImage"]
+    elementId: Id
+    assetId: Id
+
+
+class ImageAssetView(Model):
+    asset: AssetRef
+    label: str
+
+
 Operation = Annotated[
-    ReplaceText | SetNotes | Rename | ChangeTheme | Restore, Field(discriminator="op")
+    ReplaceText
+    | SetNotes
+    | Rename
+    | ChangeTheme
+    | Restore
+    | SetFrame
+    | SetVisual
+    | SetCrop
+    | SetProtection
+    | InsertElement
+    | DeleteElement
+    | ReorderElements
+    | ReplaceImage,
+    Field(discriminator="op"),
 ]
 
 
@@ -315,7 +449,7 @@ class CommandRequest(Model):
     baseRevision: int = Field(ge=1)
     idempotencyKey: Id
     reason: Short
-    operations: list[Operation] = Field(min_length=1, max_length=40)
+    operations: list[Operation] = Field(min_length=1, max_length=256)
 
 
 class CreateDeck(Model):

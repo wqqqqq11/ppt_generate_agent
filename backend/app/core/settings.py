@@ -21,6 +21,7 @@ class Settings(BaseSettings):
     llm_base_url: str = ""
     llm_model: str = ""
     llm_timeout_seconds: int = Field(default=90, ge=5, le=180)
+    llm_schema_retries: int = Field(default=3, ge=0, le=5)
     llm_json_mode: bool = False
     generation_lease_seconds: int = Field(default=900, ge=600, le=1800)
     max_active_generations: int = Field(default=2, ge=1, le=10)
