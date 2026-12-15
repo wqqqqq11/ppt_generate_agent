@@ -278,6 +278,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         for asset in db.scalars(
             select(Asset)
             .where(Asset.media_type.in_(["image/png", "image/jpeg", "image/webp"]))
+            .where(~Asset.storage_key.startswith("data/assets/textbooks/"))
             .limit(100)
         ):
             if asset.id not in builtin_ids:

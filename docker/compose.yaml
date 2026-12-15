@@ -35,6 +35,10 @@ x-runtime: &runtime
   restart: unless-stopped
   volumes:
     - app_data:/app/var
+    - type: bind
+      source: ${TEXTBOOK_ASSETS_HOST_DIR:-../var/data/assets/textbooks}
+      target: /app/var/data/assets/textbooks
+      read_only: true
   depends_on:
     migrate:
       condition: service_completed_successfully
@@ -71,7 +75,7 @@ services:
     command: ["python", "-m", "app.cli", "outbox-dispatch"]
 
   postgres:
-    image: postgres:17.12-bookworm@sha256:1eff563f6c868b9b433566e9f3cf6e5c79fbd3b95bf70ec7277d376cdbfc50d7
+    image: pgvector/pgvector:1.0.0-pg17-bookworm@sha256:0a878d7e36210c23fc5a08d526a399a0c27726ac33e739e3dbfc78f5dea106ba
     restart: unless-stopped
     environment:
       POSTGRES_DB: ${POSTGRES_DB:-ppt_agent}

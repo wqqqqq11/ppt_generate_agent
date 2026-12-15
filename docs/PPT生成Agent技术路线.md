@@ -34,7 +34,7 @@
 
 资料使用区分“严格依据所选资料”和“允许从指定知识源补充”；用户资料、知识库证据与素材库资源按任务选择，不要求三者每次全部启用。短材料可以直接进入上下文，长材料按需检索，只有明确保存为个人/校本资料时才进入长期资料库。首期不建设全学科海量知识库，也不将 LlamaIndex 列为必需依赖。
 
-当前没有远程资料库，先用本地 library/knowledge 与 library/assets 提供知识和素材，显式同步到受管资料版本后使用；不会把文件夹内容直接无差别塞给模型。应用文件暂用本地存储适配器，运行数据统一进入可配置 var。PostgreSQL/Redis 保留原职责，后续远程库与对象存储通过适配器扩展。
+当前没有远程资料库。本地知识资料和通用素材分别放在 `library/knowledge/` 和 `library/assets/`，教材图片按学科、年级、册次和单元整理。资料和素材经显式同步形成受管版本后使用。应用文件暂用本地存储适配器，运行数据统一进入可配置的 `var/`。PostgreSQL 和 Redis 保留原职责，后续远程库与对象存储通过适配器扩展。
 
 ### 2.2 后续范围
 
@@ -132,7 +132,7 @@ DOCX 对应教学设计/讲稿等流式文档，应有独立转换规则；不�
 
 | 内容 | 默认路径（相对项目根） |
 |---|---|
-| 本地知识/素材输入 | library/knowledge、library/assets |
+| 本地知识/素材输入 | `library/knowledge/`、`library/assets/`、`library/<subject>/<grade>/<volume>/<unit>/` |
 | 原件、解析结果、受管素材 | var/data/sources、var/data/materials、var/data/assets |
 | 文档文件镜像 | var/data/documents（数据库修订为权威来源） |
 | 任务中间文件 | var/data/runs |

@@ -3,11 +3,67 @@ import json
 import logging
 import sys
 import time
+from dataclasses import asdict
+from pathlib import Path
+
+from sqlalchemy.exc import SQLAlchemyError
 
 from app.core.logging import configure_logging
-from app.core.settings import APP_ROOT, get_settings
+from app.core.settings import APP_ROOT, Settings, get_settings
 from app.repositories.database import make_engine, make_sessions
 from app.repositories.models import Workspace
+
+
+def _textbook_images(args: argparse.Namespace, settings: Settings) -> dict:
+    from app.core.storage import LocalStorage
+    from app.services.textbook_embedding import LocalQwenEmbedder
+    from app.services.textbook_images import (
+        check_images,
+        import_images,
+        read_manifest,
+        search_images,
+        selected_images,
+    )
+
+    manifest_path = args.manifest.resolve(strict=True)
+    manifest = read_manifest(manifest_path)
+    rows, skipped = selected_images(manifest, args.unit)
+    if args.action == "import" and args.dry_run:
+        return {
+            "library_id": manifest.version_id,
+            "images": len(rows),
+            "by_unit": check_images(manifest_path.parent, rows, settings.material_max_bytes),
+            "skipped_tables": skipped,
+        }
+
+    embedder = LocalQwenEmbedder(args.model_dir, args.device)
+    engine = make_engine(settings)
+    sessions = make_sessions(engine)
+    try:
+        if args.action == "import":
+            with sessions.begin() as db:
+                return asdict(
+                    import_images(
+                        db,
+                        LocalStorage(settings.data_root),
+                        manifest_path.parent,
+                        manifest,
+                        embedder,
+                        unit=args.unit,
+                        max_bytes=settings.material_max_bytes,
+                    )
+                )
+        with sessions() as db:
+            hits = search_images(
+                db, manifest.version_id, args.unit, args.query, embedder, args.limit
+            )
+        return {
+            "library_id": manifest.version_id,
+            "unit": args.unit,
+            "results": [asdict(hit) for hit in hits],
+        }
+    finally:
+        engine.dispose()
 
 
 def main():
@@ -25,11 +81,40 @@ def main():
     generation_worker.add_argument("--once", action="store_true")
     sub.add_parser("outbox-dispatch")
     sub.add_parser("doctor")
+    textbooks = sub.add_parser("textbook-images", help="离线导入教材图片和按单元检索")
+    actions = textbooks.add_subparsers(dest="action", required=True)
+    importer = actions.add_parser("import", help="读取清单并增量入库")
+    importer.add_argument("--unit", help="仅同步指定单元，例如 unit-01")
+    importer.add_argument("--dry-run", action="store_true", help="离线核对清单、文件和哈希")
+    searcher = actions.add_parser("search", help="在指定教材单元内通过文字搜图")
+    searcher.add_argument("--unit", required=True, help="单元编号，例如 unit-01")
+    searcher.add_argument("--query", required=True, help="描述需要的图片")
+    searcher.add_argument("--limit", type=int, default=5)
+    for action in (importer, searcher):
+        action.add_argument(
+            "--manifest", required=True, type=Path, help="教材素材清单 manifest.json"
+        )
+        action.add_argument(
+            "--model-dir", type=Path, default=APP_ROOT / "models/Qwen3-VL-Embedding-2B"
+        )
+        action.add_argument("--device", choices=("auto", "cuda", "cpu"), default="auto")
     args = parser.parse_args()
     logging.getLogger("ppt_agent.cli").info(
         "service_logging_ready service=%s level=INFO", args.command
     )
     settings = get_settings()
+    if args.command == "textbook-images":
+        try:
+            result = _textbook_images(args, settings)
+        except (OSError, ValueError, RuntimeError) as error:
+            parser.exit(1, f"教材图片处理失败：{error}\n")
+        except SQLAlchemyError as error:
+            detail = getattr(
+                getattr(getattr(error, "orig", None), "diag", None), "message_primary", None
+            )
+            parser.exit(1, f"教材图片数据库操作失败：{detail or type(error).__name__}\n")
+        print(json.dumps(result, ensure_ascii=False, indent=2))
+        return
     if args.command == "contracts":
         from app.main import app
 

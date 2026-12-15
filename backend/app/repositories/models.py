@@ -1,5 +1,6 @@
 from datetime import datetime
 
+from pgvector.sqlalchemy import VECTOR
 from sqlalchemy import JSON, DateTime, ForeignKey, Index, Integer, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -49,6 +50,47 @@ class Asset(Base):
     storage_key: Mapped[str] = mapped_column(Text)
     sha256: Mapped[str] = mapped_column(String(64))
     media_type: Mapped[str] = mapped_column(String(80))
+
+
+TEXTBOOK_IMAGE_DIMENSIONS = 1024
+
+
+class TextbookLibrary(Base):
+    __tablename__ = "textbook_libraries"
+    id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    library_key: Mapped[str] = mapped_column(String(120))
+    title: Mapped[str] = mapped_column(Text)
+    subject: Mapped[str] = mapped_column(String(80))
+    grade: Mapped[str] = mapped_column(String(80))
+    volume: Mapped[str] = mapped_column(String(80))
+    publisher: Mapped[str] = mapped_column(Text)
+    edition: Mapped[str] = mapped_column(Text)
+    source: Mapped[dict] = mapped_column(JSON)
+    units: Mapped[dict] = mapped_column(JSON)
+
+
+class TextbookImage(Base):
+    __tablename__ = "textbook_images"
+    library_id: Mapped[str] = mapped_column(ForeignKey("textbook_libraries.id"), primary_key=True)
+    source_id: Mapped[str] = mapped_column(String(120), primary_key=True)
+    asset_id: Mapped[str] = mapped_column(ForeignKey("assets.id"))
+    unit: Mapped[str] = mapped_column(String(24))
+    source_path: Mapped[str] = mapped_column(Text)
+    pdf_page: Mapped[int] = mapped_column(Integer)
+    printed_page: Mapped[int | None] = mapped_column(Integer)
+    markdown_line: Mapped[int | None] = mapped_column(Integer)
+    section: Mapped[str | None] = mapped_column(Text)
+    __table_args__ = (Index("ix_textbook_images_unit", "library_id", "unit"),)
+
+
+class TextbookImageEmbedding(Base):
+    __tablename__ = "textbook_image_embeddings"
+    asset_id: Mapped[str] = mapped_column(ForeignKey("assets.id"), primary_key=True)
+    profile: Mapped[str] = mapped_column(String(64), primary_key=True)
+    model: Mapped[str] = mapped_column(String(160))
+    embedding: Mapped[list[float]] = mapped_column(
+        VECTOR(TEXTBOOK_IMAGE_DIMENSIONS).with_variant(JSON(), "sqlite")
+    )
 
 
 class ExportJob(Base):
