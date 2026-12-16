@@ -1,41 +1,57 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref } from 'vue'
+import { computed, onMounted, onUnmounted, ref, watchEffect } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
-import { ArrowLeft, Check, FileText, LoaderCircle, Paperclip, X } from '@lucide/vue'
+import { ArrowLeft, ArrowRight, BookOpen, Check, CheckCheck, ChevronRight, FileText, Layers, LoaderCircle, Plus, RefreshCw, Settings2 } from '@lucide/vue'
 import { api, message, post } from '../api/client'
 import type { components } from '../api/generated'
 import type { Diagnostic } from '../core/types'
 
 type Job = components['schemas']['GenerationView']
-type Material = components['schemas']['MaterialView']
+type Textbook = components['schemas']['TextbookView']
+type Config = { configured: boolean; model: string | null; maxUploadBytes: number }
 const route = useRoute()
 const router = useRouter()
-const prompt = ref('')
+const catalog = ref<Textbook[]>([])
+const catalogLoading = ref(true)
+const catalogError = ref('')
+const config = ref<Config | null>(null)
+const configError = ref('')
+const historyError = ref('')
+const grade = ref('')
+const subject = ref('')
+const bookId = ref('')
+const unitCode = ref('')
 const pageCount = ref(8)
-const durationMin = ref(40)
 const themeId = ref('jade')
-const sourceMode = ref('supplemented')
-const acceptPartial = ref(false)
-const materials = ref<Material[]>([])
-const config = ref<{ configured: boolean; model: string | null; maxUploadBytes: number } | null>(null)
 const job = ref<Job | null>(null)
 const recent = ref<Job[]>([])
 const busy = ref(false)
-const uploading = ref(false)
+const opening = ref(typeof route.query.job === 'string')
 const error = ref('')
-const needsReview = computed(() => materials.value.some(item => item.status === 'needs_review'))
+const pollingError = ref('')
+const grades = computed(() => Array.from(new Map(catalog.value.map(book => [book.grade, book.gradeLabel])).entries()))
+const subjects = computed(() => Array.from(new Map(catalog.value.filter(book => book.grade === grade.value).map(book => [book.subject, book.subjectLabel])).entries()))
+const books = computed(() => catalog.value.filter(book => book.grade === grade.value && book.subject === subject.value))
+const selectedBook = computed(() => books.value.find(book => book.id === bookId.value))
+const selectedUnit = computed(() => selectedBook.value?.units.find(unit => unit.code === unitCode.value))
 const active = computed(() => !!job.value && ['queued', 'running', 'awaiting_confirmation'].includes(job.value.status))
 const waiting = computed(() => !!job.value && ['queued', 'running'].includes(job.value.status))
+const locked = computed(() => active.value || busy.value || opening.value)
+const canSubmit = computed(() => !!config.value?.configured && !!selectedUnit.value?.available && !locked.value && !catalogLoading.value && !catalogError.value && Number.isInteger(pageCount.value) && pageCount.value >= 4 && pageCount.value <= 20)
 const layoutIssues = computed(() => (job.value?.report?.details as { diagnostics?: Diagnostic[] } | undefined)?.diagnostics ?? [])
-const canSubmit = computed(() => config.value?.configured && prompt.value.trim().length >= 8 && !busy.value && !uploading.value && !active.value && (!needsReview.value || acceptPartial.value))
+const step = computed(() => !job.value || job.value.stage === 'planning' ? 1 : job.value.status === 'awaiting_confirmation' ? 2 : 3)
 const stageLabel = computed(() => {
   if (!job.value) return ''
-  if (job.value.status === 'awaiting_confirmation') return '大纲已准备好，请确认'
+  if (job.value.status === 'awaiting_confirmation') return '大纲已就绪，请确认教学安排'
   if (job.value.status === 'succeeded') return '课件已生成'
-  if (job.value.status === 'cancelled') return '生成已取消'
+  if (job.value.status === 'cancelled') return '任务已取消'
   if (job.value.status === 'failed') return '生成未完成'
-  if (job.value.status === 'queued') return '等待后台处理'
-  return job.value.stage === 'planning' ? '正在设计教学过程与大纲' : '正在生成页面并检查排版'
+  if (job.value.status === 'queued') return job.value.stage === 'planning' ? '等待规划教学大纲' : '等待生成课件页面'
+  return job.value.stage === 'planning' ? '正在阅读教材，规划教学大纲' : '正在匹配教材配图并生成页面'
+})
+const missingPictures = computed(() => {
+  const items = job.value?.report?.imageRetrieval
+  return Array.isArray(items) ? items.filter((item: { assetId?: string | null }) => !item.assetId).length : 0
 })
 let timer: ReturnType<typeof setTimeout> | undefined
 let disposed = false
@@ -43,176 +59,196 @@ let requestKey = crypto.randomUUID()
 let previousInput = ''
 let openVersion = 0
 
+watchEffect(() => {
+  if (!grades.value.some(([id]) => id === grade.value)) grade.value = grades.value[0]?.[0] ?? ''
+  if (!subjects.value.some(([id]) => id === subject.value)) subject.value = subjects.value[0]?.[0] ?? ''
+  if (!books.value.some(book => book.id === bookId.value)) bookId.value = books.value.find(book => book.units.some(unit => unit.available))?.id ?? books.value[0]?.id ?? ''
+  if (!selectedBook.value?.units.some(unit => unit.code === unitCode.value && (unit.available || (active.value && job.value?.request.textbook?.libraryId === bookId.value && job.value?.request.textbook?.unit === unit.code)))) unitCode.value = selectedBook.value?.units.find(unit => unit.available)?.code ?? ''
+})
+
+async function loadCatalog() {
+  catalogLoading.value = true
+  catalogError.value = ''
+  try { const result = await api<Textbook[]>('/textbooks'); if (!disposed) { catalog.value = result; if (job.value) restore(job.value) } }
+  catch (cause) { if (!disposed) catalogError.value = message(cause) }
+  finally { if (!disposed) catalogLoading.value = false }
+}
+async function loadConfig() {
+  configError.value = ''
+  try { const result = await api<Config>('/generation/config'); if (!disposed) config.value = result }
+  catch (cause) { if (!disposed) configError.value = message(cause) }
+}
+async function loadHistory() {
+  historyError.value = ''
+  try { const result = await api<Job[]>('/generations'); if (!disposed) recent.value = result }
+  catch (cause) { if (!disposed) historyError.value = message(cause) }
+}
+function remember(result: Job) {
+  job.value = result
+  recent.value = [result, ...recent.value.filter(item => item.id !== result.id)].slice(0, 20)
+}
 function schedule(id: string) {
   clearTimeout(timer)
-  if (!disposed && waiting.value) timer = setTimeout(() => refresh(id), 2000)
+  if (!disposed && waiting.value) timer = setTimeout(() => refresh(id), 2500)
 }
-
 async function refresh(id: string) {
+  const version = openVersion
   try {
     const result = await api<Job>(`/generations/${id}`)
-    if (disposed || job.value?.id !== id) return
-    job.value = result
-    recent.value = recent.value.map(item => item.id === result.id ? result : item)
+    if (disposed || job.value?.id !== id || opening.value || version !== openVersion) return
+    pollingError.value = ''
+    remember(result)
     schedule(id)
   } catch (cause) {
-    if (!disposed) error.value = message(cause)
+    if (!disposed && job.value?.id === id && version === openVersion) { pollingError.value = message(cause); schedule(id) }
   }
 }
-
+function restore(result: Job) {
+  pageCount.value = result.request.pageCount
+  themeId.value = result.request.themeId
+  const selection = result.request.textbook
+  const book = catalog.value.find(item => item.id === selection?.libraryId)
+  if (book && selection) { grade.value = book.grade; subject.value = book.subject; bookId.value = book.id; unitCode.value = selection.unit }
+}
 async function openJob(id: string) {
+  if (busy.value) return
   const version = ++openVersion
   clearTimeout(timer)
+  opening.value = true
   error.value = ''
+  pollingError.value = ''
   try {
     const result = await api<Job>(`/generations/${id}`)
     if (disposed || version !== openVersion) return
-    job.value = result
-    prompt.value = result.request.prompt
-    pageCount.value = result.request.pageCount
-    durationMin.value = result.request.durationMin
-    themeId.value = result.request.themeId
-    sourceMode.value = result.request.sourceMode
-    acceptPartial.value = result.request.acceptPartial
-    const selected = await Promise.all((result.request.materialIds ?? []).map(materialId => api<Material>(`/materials/${materialId}`)))
-    if (disposed || version !== openVersion) return
-    materials.value = selected
+    remember(result)
+    restore(result)
     await router.replace({ path: '/generate', query: { job: id } })
-    schedule(id)
-  } catch (cause) { error.value = message(cause) }
+  } catch (cause) { if (!disposed && version === openVersion) error.value = message(cause) }
+  finally {
+    if (version === openVersion) { opening.value = false; if (job.value) schedule(job.value.id) }
+  }
 }
-
 async function submit() {
   if (!canSubmit.value) return
   busy.value = true
   error.value = ''
-  const input = { prompt: prompt.value, pageCount: pageCount.value, durationMin: durationMin.value, themeId: themeId.value, templateId: 'auto', sourceMode: sourceMode.value, materialIds: materials.value.map(item => item.id), acceptPartial: acceptPartial.value }
+  pollingError.value = ''
+  const input = { textbook: { libraryId: bookId.value, unit: unitCode.value }, pageCount: pageCount.value, themeId: themeId.value, templateId: 'auto' }
   if (previousInput !== JSON.stringify(input)) requestKey = crypto.randomUUID()
   previousInput = JSON.stringify(input)
   try {
-    job.value = await post<Job>('/generations', { ...input, idempotencyKey: requestKey })
+    const result = await post<Job>('/generations', { ...input, idempotencyKey: requestKey })
+    if (disposed) return
+    remember(result)
     requestKey = crypto.randomUUID()
     previousInput = ''
-    await router.replace({ path: '/generate', query: { job: job.value.id } })
-    schedule(job.value.id)
-    recent.value = await api<Job[]>('/generations')
-  } catch (cause) { error.value = message(cause) }
+    await router.replace({ path: '/generate', query: { job: result.id } })
+    schedule(result.id)
+  } catch (cause) { if (!disposed) error.value = message(cause) }
   finally { busy.value = false }
 }
-
 async function action(operation: 'confirm' | 'cancel' | 'retry') {
-  if (!job.value || busy.value) return
+  if (!job.value || busy.value || opening.value) return
+  const id = job.value.id
+  ++openVersion
+  clearTimeout(timer)
   busy.value = true
   error.value = ''
   try {
-    job.value = await post<Job>(`/generations/${job.value.id}/${operation}`, operation === 'confirm' ? { planHash: job.value.planHash } : {})
-    schedule(job.value.id)
-  } catch (cause) { error.value = message(cause) }
-  finally { busy.value = false }
+    const result = await post<Job>(`/generations/${id}/${operation}`, operation === 'confirm' ? { planHash: job.value.planHash } : {})
+    if (disposed || job.value?.id !== id) return
+    pollingError.value = ''
+    remember(result)
+    schedule(id)
+  } catch (cause) { if (!disposed) error.value = message(cause) }
+  finally { busy.value = false; if (job.value?.id === id) schedule(id) }
 }
-
-async function upload(event: Event) {
-  const element = event.target as HTMLInputElement
-  const files = Array.from(element.files || [])
-  if (materials.value.length + files.length > 3) { error.value = '每次最多使用 3 份资料'; element.value = ''; return }
-  uploading.value = true
+async function newGeneration() {
+  if (locked.value) return
+  ++openVersion
+  clearTimeout(timer)
+  job.value = null
   error.value = ''
-  try {
-    for (const file of files) {
-      if (file.size > (config.value?.maxUploadBytes || 10 * 1024 * 1024)) throw new Error('单个文件最大 10 MB')
-      const body = new FormData()
-      body.append('file', file)
-      materials.value.push(await api<Material>('/materials', { method: 'POST', body }))
-    }
-    acceptPartial.value = false
-  } catch (cause) { error.value = message(cause) }
-  finally { uploading.value = false; element.value = '' }
+  pollingError.value = ''
+  requestKey = crypto.randomUUID()
+  previousInput = ''
+  await router.replace({ path: '/generate' })
 }
-
-function example() {
-  prompt.value = "生成小学三年级的英语教学 PPT，主题为 What's your name?。创设开学认识新朋友的情境，包含句型教学、例句、师生问答、同伴练习、评价和总结。"
+function historyTitle(item: Job) { return item.plan?.title || item.prompt.split('。')[0] || '教材课件' }
+function statusName(status: string) {
+  return ({ succeeded: '已生成', failed: '未完成', cancelled: '已取消', awaiting_confirmation: '待确认' } as Record<string, string>)[status] ?? '进行中'
 }
-
 onMounted(async () => {
-  try {
-    const [settings, jobs] = await Promise.all([api<typeof config.value>('/generation/config'), api<Job[]>('/generations')])
-    config.value = settings
-    recent.value = jobs
-    if (typeof route.query.job === 'string') await openJob(route.query.job)
-  } catch (cause) { error.value = message(cause) }
+  await Promise.all([loadCatalog(), loadConfig(), loadHistory()])
+  if (!disposed && typeof route.query.job === 'string') await openJob(route.query.job)
 })
-onUnmounted(() => { disposed = true; clearTimeout(timer) })
+onUnmounted(() => { disposed = true; ++openVersion; clearTimeout(timer) })
 </script>
 
 <template>
-  <main id="main" class="generation-main">
+  <main id="main" class="generation-main textbook-workspace">
     <header class="generation-header">
-      <RouterLink to="/" class="back-link"><ArrowLeft :size="18" aria-hidden="true" />我的课件</RouterLink>
-      <h1>生成教学课件</h1>
+      <RouterLink to="/" class="back-link"><ArrowLeft :size="17" aria-hidden="true" />我的课件</RouterLink>
+      <span class="generation-header-divider" aria-hidden="true" />
+      <span class="generation-header-label"><BookOpen :size="18" aria-hidden="true" />教材备课</span>
+      <button v-if="job && !active" type="button" class="text-button new-generation-button" :disabled="locked" @click="newGeneration"><Plus :size="16" aria-hidden="true" />新建课件</button>
     </header>
-    <div v-if="error" class="error-banner" role="alert">{{ error }}<button v-if="job" class="text-button" @click="refresh(job.id)">重新查询任务</button></div>
-    <p v-if="config && !config.configured" class="generation-warning" role="status">模型服务尚未配置。请在服务端填写 LLM_API_KEY、LLM_BASE_URL、LLM_MODEL 后重新启动。</p>
+    <div class="generation-intro">
+      <div><p class="generation-eyebrow">让备课从教材出发</p><h1>选好单元，开始备课</h1><p>根据单元内容规划教学大纲，确认后生成课件。</p></div>
+      <ol class="generation-steps" aria-label="备课流程"><li v-for="(label, index) in ['选择教材', '确认大纲', '生成课件']" :key="label" :class="{ current: step === index + 1, done: step > index + 1 }" :aria-current="step === index + 1 ? 'step' : undefined"><span><Check v-if="step > index + 1" :size="14" aria-hidden="true" /><template v-else>{{ index + 1 }}</template></span>{{ label }}<ChevronRight v-if="index < 2" :size="14" class="step-chevron" aria-hidden="true" /></li></ol>
+    </div>
+    <div v-if="error" class="error-banner" role="alert">{{ error }}</div>
+    <div v-if="configError" class="generation-warning" role="alert">生成服务状态读取失败：{{ configError }} <button type="button" class="text-button" @click="loadConfig">重新读取</button></div>
+    <p v-else-if="config && !config.configured" class="generation-warning" role="status">生成服务尚未配置，请联系管理员完成服务配置后再开始备课。</p>
     <div class="generation-grid">
-      <section class="generation-input" aria-labelledby="request-title">
-        <h2 id="request-title">这节课准备教什么</h2>
-        <form @submit.prevent="submit">
-          <label for="teaching-request">教学需求</label>
-          <textarea id="teaching-request" v-model="prompt" rows="7" minlength="8" maxlength="12000" required :disabled="active || busy" placeholder="说明学段、学科、主题，以及希望学生学会什么。" />
-          <button type="button" class="text-button example-request" :disabled="active || busy" @click="example">填入三年级英语示例</button>
-          <div class="generation-options">
-            <div><label for="page-count">课件页数</label><input id="page-count" v-model.number="pageCount" type="number" min="4" max="20" :disabled="active || busy" required></div>
-            <div><label for="lesson-duration">课堂时长（分钟）</label><input id="lesson-duration" v-model.number="durationMin" type="number" min="10" max="120" :disabled="active || busy" required></div>
-            <div><label for="generation-theme">课件配色</label><select id="generation-theme" v-model="themeId" :disabled="active || busy"><option value="jade">青绿课堂</option><option value="navy">深蓝讲义</option></select></div>
-          </div>
-          <p class="field-help"><strong>课堂投屏</strong> · 根据学习任务自动选择版式，配色可调整。</p>
-          <p class="field-help">按学生的观察、示范、练习和检查任务生成课堂页面。答案等待教师揭示，导出时按分步页呈现；不生成备注。</p>
-          <label for="material-upload">参考资料（可选）</label>
-          <div class="material-upload"><Paperclip :size="18" aria-hidden="true" /><input id="material-upload" type="file" accept=".docx,.pdf,.txt,.md" multiple :disabled="active || uploading || busy" @change="upload"></div>
-          <p class="field-help">DOCX、文本型 PDF、TXT 或 Markdown，最多 3 份，每份 10 MB。PDF 最多 30 页，扫描文字需先转换为可提取文本。</p>
-          <p v-if="uploading" class="generation-processing" role="status"><LoaderCircle :size="16" class="spin-icon" />正在上传并解析资料…</p>
-          <div v-for="(material, index) in materials" :key="material.id" class="material-entry">
-            <div class="material-heading"><FileText :size="16" aria-hidden="true" /><strong>{{ material.filename }}</strong><button type="button" class="icon-button" :aria-label="`移除 ${material.filename}`" :disabled="active || busy" @click="materials.splice(index, 1); acceptPartial = false"><X :size="16" /></button></div>
-            <details><summary>查看解析结果与问题</summary>
-              <ul v-if="material.report.issues?.length" class="material-issues"><li v-for="(issue, issueIndex) in material.report.issues" :key="issueIndex">{{ issue.location }} · {{ issue.message }}</li></ul>
-              <p v-else class="field-help">原生文字已提取，请核对内容。</p>
-              <div class="material-preview"><div v-for="block in material.blocks" :key="block.id"><small>{{ block.location }}</small><img v-if="block.type === 'image'" :src="`/api/assets/${block.assetId}`" :alt="`${material.filename} ${block.location} 的提取图片`"><p v-else>{{ block.text }}</p></div></div>
-            </details>
-          </div>
-          <template v-if="materials.length">
-            <label for="source-mode">资料使用方式</label><select id="source-mode" v-model="sourceMode" :disabled="active || busy"><option value="supplemented">参考资料并允许模型补充内容</option><option value="strict">知识讲解严格依据资料</option></select>
-          </template>
-          <label v-if="needsReview" class="checkbox-label"><input v-model="acceptPartial" type="checkbox" :disabled="active || busy">我已查看解析问题，确认本轮使用已提取内容和图片。</label>
-          <button class="primary full generation-submit" type="submit" :disabled="!canSubmit"><LoaderCircle v-if="busy" :size="17" class="spin-icon" />{{ busy ? '正在提交…' : '生成教学大纲' }}</button>
-        </form>
-        <section v-if="recent.length" class="recent-generations" aria-label="最近生成任务"><h3>最近任务</h3><button v-for="item in recent.slice(0, 5)" :key="item.id" class="recent-generation" type="button" @click="openJob(item.id)"><span>{{ item.prompt }}</span><small>{{ item.status === 'succeeded' ? '已生成' : item.status === 'failed' ? '未完成' : item.status === 'cancelled' ? '已取消' : item.status === 'awaiting_confirmation' ? '待确认' : '处理中' }}</small></button></section>
-      </section>
-      <section class="generation-result" aria-labelledby="outline-title">
-        <div class="generation-result-heading"><h2 id="outline-title">教学大纲</h2><span v-if="job" class="muted small">{{ job.model }}</span></div>
-        <div v-if="!job" class="generation-placeholder"><FileText :size="38" aria-hidden="true" /><h3>先确定教学目标和课堂安排</h3><p>根据你的需求设计情境、讲解、活动与评价，确认大纲后生成课件页面。</p></div>
+      <div class="generation-left-column">
+        <section class="generation-input" aria-labelledby="request-title" :aria-busy="catalogLoading">
+          <form @submit.prevent="submit">
+            <div class="generation-panel-heading"><span class="panel-icon"><BookOpen :size="20" aria-hidden="true" /></span><div><h2 id="request-title">选择教材单元</h2><p>按当前资料库中的教材开始备课</p></div></div>
+            <div v-if="catalogLoading" class="catalog-state" role="status"><LoaderCircle :size="24" class="spin-icon" aria-hidden="true" /><strong>正在读取教材目录</strong><p>即将显示可用教材与单元</p></div>
+            <div v-else-if="catalogError" class="catalog-state" role="alert"><BookOpen :size="28" aria-hidden="true" /><strong>教材目录暂时无法读取</strong><p>{{ catalogError }}</p><button type="button" class="secondary" @click="loadCatalog"><RefreshCw :size="15" aria-hidden="true" />重新加载</button></div>
+            <div v-else-if="!catalog.length" class="catalog-state" role="status"><BookOpen :size="28" aria-hidden="true" /><strong>还没有可用教材</strong><p>请管理员登记教材并完成图片素材入库，随后在这里选择单元。</p><button type="button" class="secondary" @click="loadCatalog"><RefreshCw :size="15" aria-hidden="true" />刷新教材目录</button></div>
+            <template v-else>
+              <fieldset class="textbook-fields" :disabled="locked">
+                <legend class="sr-only">教材定位</legend>
+                <div class="textbook-filter-row"><div><label for="textbook-grade">年级</label><select id="textbook-grade" v-model="grade"><option v-for="[id, label] in grades" :key="id" :value="id">{{ label }}</option></select></div><div><label for="textbook-subject">学科</label><select id="textbook-subject" v-model="subject"><option v-for="[id, label] in subjects" :key="id" :value="id">{{ label }}</option></select></div></div>
+                <label for="textbook-book">教材与册次</label><select id="textbook-book" v-model="bookId"><option v-for="book in books" :key="book.id" :value="book.id">{{ book.volumeLabel }} · {{ book.title }}</option></select>
+                <p v-if="selectedBook" class="textbook-edition">{{ selectedBook.publisher }}<span>·</span>{{ selectedBook.edition }}</p>
+              </fieldset>
+              <fieldset class="textbook-unit-fieldset" :disabled="locked">
+                <legend>选择单元 <span>按单元组织教学内容</span></legend>
+                <div class="textbook-unit-grid"><label v-for="unit in selectedBook?.units" :key="bookId + '-' + unit.code" class="textbook-unit-card" :class="{ selected: unitCode === unit.code, unavailable: !unit.available }"><input v-model="unitCode" type="radio" name="textbook-unit" :value="unit.code" :disabled="!unit.available" :aria-describedby="!unit.available ? 'reason-' + unit.code : undefined"><span class="unit-card-top"><span>UNIT {{ Number(unit.code.slice(5)) }}</span><span class="unit-radio" aria-hidden="true"><Check v-if="unitCode === unit.code" :size="12" /></span></span><strong>{{ unit.title }}</strong><small v-if="unit.available">{{ unit.imageCount }} 张教材配图</small><small v-else :id="'reason-' + unit.code">{{ unit.unavailableReason }}</small></label></div>
+                <p v-if="!selectedBook?.units.some(unit => unit.available)" class="field-help unit-unavailable-note" role="status">本册暂时没有可生成的单元，请按上方提示补齐资料或完成入库。</p>
+              </fieldset>
+              <details class="generation-settings"><summary><Settings2 :size="16" aria-hidden="true" /><span>课件设置</span><small>{{ pageCount }} 页</small></summary><div class="generation-options"><div><label for="page-count">课件页数</label><input id="page-count" v-model.number="pageCount" type="number" min="4" max="20" :disabled="locked" required><small>4–20 个逻辑页面</small></div><div><label for="generation-theme">课件配色</label><select id="generation-theme" v-model="themeId" :disabled="locked"><option value="jade">青绿课堂</option><option value="navy">深蓝讲义</option></select></div></div></details>
+              <div v-if="selectedUnit?.available" class="lesson-selection-summary"><CheckCheck :size="16" aria-hidden="true" /><span>{{ selectedBook?.gradeLabel }}{{ selectedBook?.subjectLabel }} · {{ selectedBook?.volumeLabel }} · Unit {{ Number(unitCode.slice(5)) }}</span></div>
+              <button class="primary full generation-submit" type="submit" :disabled="!canSubmit"><LoaderCircle v-if="busy" :size="17" class="spin-icon" aria-hidden="true" /><template v-else>生成教学大纲<ArrowRight :size="17" aria-hidden="true" /></template><template v-if="busy">正在提交…</template></button>
+              <p class="generation-submit-help">先确认教学内容与安排，再生成 PPT。</p>
+              <p v-if="active" class="field-help" role="status">当前任务正在进行，完成或取消后可以生成新课件。</p>
+            </template>
+          </form>
+        </section>
+        <section class="recent-generations" aria-labelledby="recent-title"><div class="recent-heading"><h3 id="recent-title">最近备课</h3><button type="button" class="text-button" :disabled="opening || busy" @click="loadHistory"><RefreshCw :size="13" aria-hidden="true" /><span>刷新</span></button></div><p v-if="historyError" class="field-help" role="alert">{{ historyError }}</p><p v-else-if="!recent.length" class="field-help">你的备课记录将保存在这里。</p><button v-for="item in recent.slice(0, 5)" :key="item.id" class="recent-generation" :class="{ selected: job?.id === item.id }" type="button" :disabled="busy || opening" @click="openJob(item.id)"><FileText :size="16" aria-hidden="true" /><span>{{ historyTitle(item) }}</span><small :class="'status-' + item.status">{{ statusName(item.status) }}</small><ChevronRight :size="14" aria-hidden="true" /></button></section>
+      </div>
+      <section class="generation-result" aria-labelledby="outline-title" :aria-busy="waiting || opening">
+        <div class="generation-result-heading"><div><p class="generation-eyebrow">单元教学设计</p><h2 id="outline-title">教学大纲</h2></div></div>
+        <div v-if="opening" class="generation-placeholder" role="status"><LoaderCircle :size="30" class="spin-icon" aria-hidden="true" /><h3>正在读取备课记录</h3></div>
+        <div v-else-if="!job" class="generation-placeholder"><div class="outline-empty-art" aria-hidden="true"><span /><FileText :size="38" :stroke-width="1.25" /><i><Check :size="17" /></i></div><h3>先理清教学内容与安排</h3><p>选择教材单元后，系统会依据教材内容和课件页数规划学习目标与课堂活动。</p><div class="outline-empty-features"><span><BookOpen :size="15" aria-hidden="true" />教材内容有依据</span><span><Layers :size="15" aria-hidden="true" />配图限定本单元</span><span><CheckCheck :size="15" aria-hidden="true" />大纲确认后生成</span></div></div>
         <template v-else>
-          <p class="generation-status" role="status"><LoaderCircle v-if="waiting" :size="18" class="spin-icon" /><Check v-else-if="job.status === 'succeeded'" :size="18" />{{ stageLabel }}</p>
-          <p v-if="waiting" class="field-help">可以离开此页，稍后从最近任务继续查看。</p>
-          <p v-if="job.status === 'failed'" class="error-message" role="alert">{{ job.report?.message || '生成失败，请检查服务或调整需求后重试。' }}</p>
-          <ul v-if="job.status === 'failed' && layoutIssues.length" class="generation-layout-issues">
-            <li v-for="(issue, index) in layoutIssues" :key="index">
-              <strong>页面 {{ issue.pageId }} · {{ issue.elementId }}</strong>
-              <p>{{ issue.message }}</p>
-              <small v-if="issue.measuredHeightPx !== undefined">内容 {{ Math.ceil(issue.measuredWidthPx || 0) }} × {{ Math.ceil(issue.measuredHeightPx) }} px，可用 {{ issue.allowedWidthPx }} × {{ issue.allowedHeightPx }} px</small>
-            </li>
-          </ul>
+          <p class="generation-status" :class="{ 'is-failed': job.status === 'failed' }" role="status"><LoaderCircle v-if="waiting" :size="18" class="spin-icon" aria-hidden="true" /><Check v-else-if="job.status === 'succeeded'" :size="18" aria-hidden="true" />{{ stageLabel }}</p>
+          <p v-if="waiting" class="field-help">任务会在后台继续，可以稍后从「最近备课」返回。</p>
+          <div v-if="pollingError" class="generation-warning" role="alert">状态更新暂时中断，正在自动重连。<button type="button" class="text-button" @click="refresh(job.id)">立即刷新</button></div>
+          <p v-if="!job.request.textbook" class="field-help">这是一条历史教学需求任务：{{ job.prompt }}</p>
+          <p v-if="job.status === 'failed'" class="error-message" role="alert">{{ job.report?.message || '生成未完成，请稍后重试。' }}</p>
+          <ul v-if="job.status === 'failed' && layoutIssues.length" class="generation-layout-issues"><li v-for="(issue, index) in layoutIssues" :key="index"><strong>页面 {{ issue.pageId }}</strong><p>{{ issue.message }}</p></li></ul>
           <div v-if="job.plan" class="teaching-outline">
-            <h3>{{ job.plan.title }}</h3><p class="muted small">{{ job.plan.grade }} / {{ job.plan.subject }} / {{ job.plan.pages.length }} 页 / {{ job.request.durationMin }} 分钟</p>
-            <h4>教学目标与评价</h4><ul><li v-for="(objective, index) in job.plan.objectives" :key="index"><strong>{{ objective.description }}</strong><p>{{ objective.assessment }}</p></li></ul>
-            <h4>课堂过程</h4><ol class="teaching-stages"><li v-for="(stage, index) in job.plan.stages" :key="index"><div><strong>{{ stage.name }}</strong><span>{{ stage.durationMin }} 分钟</span></div><p>{{ stage.activities.join('；') }}</p></li></ol>
-            <h4>页面安排</h4><ol class="outline-pages"><li v-for="(page, index) in job.plan.pages" :key="index"><strong>{{ page.title }}</strong><p>{{ page.studentAction ? '学生任务：' + page.studentAction : page.summary }}</p></li></ol>
+            <h3>{{ job.plan.title }}</h3><p class="outline-meta"><span>{{ job.plan.grade }} · {{ job.plan.subject }}</span><span>{{ job.plan.pages.length }} 页</span></p>
+            <h4><span>01</span>教学目标与评价</h4><ul class="outline-objectives"><li v-for="(objective, index) in job.plan.objectives" :key="index"><strong>{{ objective.description }}</strong><p>{{ objective.assessment }}</p></li></ul>
+            <h4><span>02</span>课堂过程</h4><ol class="teaching-stages"><li v-for="(stage, index) in job.plan.stages" :key="index"><div><strong>{{ stage.name }}</strong></div><p>{{ stage.activities.join('；') }}</p><p class="stage-assessment">评价：{{ stage.assessment }}</p></li></ol>
+            <h4><span>03</span>页面安排</h4><ol class="outline-pages"><li v-for="(page, index) in job.plan.pages" :key="index"><span class="outline-page-number">{{ String(index + 1).padStart(2, '0') }}</span><div><strong>{{ page.title }}</strong><p>{{ page.studentAction || page.summary }}</p></div></li></ol>
           </div>
-          <div class="generation-actions">
-            <button v-if="job.status === 'awaiting_confirmation'" class="primary" :disabled="busy" @click="action('confirm')">确认大纲并生成课件</button>
-            <button v-if="active" class="secondary" :disabled="busy" @click="action('cancel')">取消任务</button>
-            <button v-if="job.status === 'failed' && job.attempt < 6" class="secondary" :disabled="busy" @click="action('retry')">重试当前任务</button>
-            <RouterLink v-if="job.status === 'succeeded' && job.deckId" class="primary" :to="`/decks/${job.deckId}`">打开课件并编辑</RouterLink>
-          </div>
-          <p v-if="job.status === 'succeeded'" class="field-help">已通过网页排版检查。教学内容、资料引用和目标办公软件效果需核验，随后可导出 PPTX。</p>
+          <div class="generation-actions"><button v-if="job.status === 'awaiting_confirmation'" class="primary" :disabled="busy" @click="action('confirm')"><LoaderCircle v-if="busy" :size="16" class="spin-icon" aria-hidden="true" /><CheckCheck v-else :size="17" aria-hidden="true" />确认大纲，生成课件</button><button v-if="active" type="button" class="secondary" :disabled="busy" @click="action('cancel')">取消任务</button><button v-if="job.status === 'failed' && job.attempt < 6" type="button" class="secondary" :disabled="busy" @click="action('retry')"><RefreshCw :size="16" aria-hidden="true" />重试当前任务</button><RouterLink v-if="job.status === 'succeeded' && job.deckId" class="primary" :to="'/decks/' + job.deckId">打开课件<ArrowRight :size="17" aria-hidden="true" /></RouterLink></div>
+          <p v-if="job.status === 'succeeded'" class="field-help">课件已完成排版检查，请核对教材内容和配图后导出 PPTX。<template v-if="missingPictures">有 {{ missingPictures }} 处未找到相似度足够的教材配图，已省略，请在编辑页核对。</template></p>
         </template>
       </section>
     </div>

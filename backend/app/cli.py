@@ -81,6 +81,12 @@ def main():
     generation_worker.add_argument("--once", action="store_true")
     sub.add_parser("outbox-dispatch")
     sub.add_parser("doctor")
+    textbook_worker = sub.add_parser(
+        "textbook-worker", help="加载本地向量模型并运行专用教材生成队列"
+    )
+    textbook_worker.add_argument(
+        "--loglevel", default="INFO", choices=("INFO", "WARNING", "ERROR", "DEBUG")
+    )
     textbooks = sub.add_parser("textbook-images", help="离线导入教材图片和按单元检索")
     actions = textbooks.add_subparsers(dest="action", required=True)
     importer = actions.add_parser("import", help="读取清单并增量入库")
@@ -103,6 +109,33 @@ def main():
         "service_logging_ready service=%s level=INFO", args.command
     )
     settings = get_settings()
+    if args.command == "textbook-worker":
+        from app.services.textbook_retrieval import warmup_textbook_model
+        from app.services.worker_readiness import textbook_worker_readiness
+        from app.worker import celery_app
+
+        with textbook_worker_readiness(settings):
+            try:
+                warmup_textbook_model(settings)
+            except (ValueError, RuntimeError, ImportError, OSError) as error:
+                logging.getLogger("ppt_agent.cli").exception("textbook_worker_start_failed")
+                parser.exit(
+                    1, f"教材生成 Worker 启动失败：{type(error).__name__}，请查看上方日志。\n"
+                )
+            exit_code = celery_app.worker_main(
+                [
+                    "worker",
+                    "-Q",
+                    "textbook",
+                    "--pool=solo",
+                    "--concurrency=1",
+                    f"--loglevel={args.loglevel}",
+                    "--hostname=textbook@%h",
+                ]
+            )
+            if exit_code:
+                raise SystemExit(exit_code)
+        return
     if args.command == "textbook-images":
         try:
             result = _textbook_images(args, settings)

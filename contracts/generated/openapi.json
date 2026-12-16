@@ -21,6 +21,28 @@
         }
       }
     },
+    "/api/textbooks": {
+      "get": {
+        "summary": "Textbooks",
+        "operationId": "textbooks_api_textbooks_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/TextbookView"
+                  },
+                  "type": "array",
+                  "title": "Response Textbooks Api Textbooks Get"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/materials": {
       "post": {
         "summary": "Upload",
@@ -1368,12 +1390,6 @@
             "title": "Lessonkind",
             "default": "new"
           },
-          "durationMin": {
-            "type": "integer",
-            "maximum": 240.0,
-            "minimum": 1.0,
-            "title": "Durationmin"
-          },
           "audience": {
             "type": "string",
             "maxLength": 160,
@@ -1405,7 +1421,6 @@
           "subject",
           "grade",
           "textbook",
-          "durationMin",
           "audience",
           "themeRef",
           "layoutSetRef",
@@ -1484,10 +1499,11 @@
             "type": "string",
             "enum": [
               "0.1.0",
-              "0.2.0"
+              "0.2.0",
+              "0.3.0"
             ],
             "title": "Schemaversion",
-            "default": "0.2.0"
+            "default": "0.3.0"
           },
           "docId": {
             "type": "string",
@@ -1896,8 +1912,18 @@
           "prompt": {
             "type": "string",
             "maxLength": 12000,
-            "minLength": 8,
-            "title": "Prompt"
+            "title": "Prompt",
+            "default": ""
+          },
+          "textbook": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TextbookSelection"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "pageCount": {
             "type": "integer",
@@ -1905,13 +1931,6 @@
             "minimum": 4.0,
             "title": "Pagecount",
             "default": 8
-          },
-          "durationMin": {
-            "type": "integer",
-            "maximum": 120.0,
-            "minimum": 10.0,
-            "title": "Durationmin",
-            "default": 40
           },
           "themeId": {
             "type": "string",
@@ -1959,8 +1978,7 @@
         "additionalProperties": false,
         "type": "object",
         "required": [
-          "idempotencyKey",
-          "prompt"
+          "idempotencyKey"
         ],
         "title": "GenerationRequest"
       },
@@ -2853,12 +2871,6 @@
             "minLength": 1,
             "title": "Name"
           },
-          "durationMin": {
-            "type": "integer",
-            "maximum": 120.0,
-            "minimum": 1.0,
-            "title": "Durationmin"
-          },
           "activities": {
             "items": {
               "type": "string",
@@ -2881,7 +2893,6 @@
         "type": "object",
         "required": [
           "name",
-          "durationMin",
           "activities",
           "assessment"
         ],
@@ -3462,12 +3473,6 @@
             "maxLength": 160,
             "title": "Name"
           },
-          "durationMin": {
-            "type": "integer",
-            "maximum": 240.0,
-            "minimum": 1.0,
-            "title": "Durationmin"
-          },
           "objectiveIds": {
             "items": {
               "type": "string",
@@ -3504,7 +3509,6 @@
         "required": [
           "id",
           "name",
-          "durationMin",
           "objectiveIds",
           "activities",
           "assessment"
@@ -3892,6 +3896,144 @@
           "volume"
         ],
         "title": "TextbookRef"
+      },
+      "TextbookSelection": {
+        "properties": {
+          "libraryId": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$",
+            "title": "Libraryid"
+          },
+          "unit": {
+            "type": "string",
+            "pattern": "^unit-[0-9]{2,20}$",
+            "title": "Unit"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "libraryId",
+          "unit"
+        ],
+        "title": "TextbookSelection"
+      },
+      "TextbookUnitView": {
+        "properties": {
+          "code": {
+            "type": "string",
+            "title": "Code"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "pdfPageStart": {
+            "type": "integer",
+            "title": "Pdfpagestart"
+          },
+          "pdfPageEnd": {
+            "type": "integer",
+            "title": "Pdfpageend"
+          },
+          "imageCount": {
+            "type": "integer",
+            "title": "Imagecount"
+          },
+          "available": {
+            "type": "boolean",
+            "title": "Available"
+          },
+          "unavailableReason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unavailablereason"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "code",
+          "title",
+          "pdfPageStart",
+          "pdfPageEnd",
+          "imageCount",
+          "available"
+        ],
+        "title": "TextbookUnitView"
+      },
+      "TextbookView": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "subject": {
+            "type": "string",
+            "title": "Subject"
+          },
+          "subjectLabel": {
+            "type": "string",
+            "title": "Subjectlabel"
+          },
+          "grade": {
+            "type": "string",
+            "title": "Grade"
+          },
+          "gradeLabel": {
+            "type": "string",
+            "title": "Gradelabel"
+          },
+          "volume": {
+            "type": "string",
+            "title": "Volume"
+          },
+          "volumeLabel": {
+            "type": "string",
+            "title": "Volumelabel"
+          },
+          "publisher": {
+            "type": "string",
+            "title": "Publisher"
+          },
+          "edition": {
+            "type": "string",
+            "title": "Edition"
+          },
+          "units": {
+            "items": {
+              "$ref": "#/components/schemas/TextbookUnitView"
+            },
+            "type": "array",
+            "title": "Units"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "title",
+          "subject",
+          "subjectLabel",
+          "grade",
+          "gradeLabel",
+          "volume",
+          "volumeLabel",
+          "publisher",
+          "edition",
+          "units"
+        ],
+        "title": "TextbookView"
       },
       "ValidationError": {
         "properties": {

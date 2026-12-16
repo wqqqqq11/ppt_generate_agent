@@ -39,13 +39,11 @@ def classroom_fixture():
             "stages": [
                 {
                     "name": "Observe and model",
-                    "durationMin": 20,
                     "activities": ["Observe and name an animal."],
                     "assessment": "Name the shown animal.",
                 },
                 {
                     "name": "Practise and review",
-                    "durationMin": 20,
                     "activities": ["Ask a partner."],
                     "assessment": "Complete a new exchange.",
                 },

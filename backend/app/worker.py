@@ -105,9 +105,10 @@ def dispatch_outbox(config, sessions):
             .with_for_update(skip_locked=True)
         ).all()
         for job in jobs:
-            generation_task.apply_async(args=[job.id], queue="generation", retry=False)
+            queue = "textbook" if job.request.get("textbook") else "generation"
+            generation_task.apply_async(args=[job.id], queue=queue, retry=False)
             logger.info(
-                "task_dispatched queue=generation", extra={"job_id": job.id, "stage": job.stage}
+                "task_dispatched queue=%s", queue, extra={"job_id": job.id, "stage": job.stage}
             )
             job.dispatched_at = now()
         db.commit()

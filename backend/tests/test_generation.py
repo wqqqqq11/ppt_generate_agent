@@ -34,13 +34,11 @@ def generation_environment(environment, monkeypatch):
             "stages": [
                 {
                     "name": "Meet a friend",
-                    "durationMin": 20,
                     "activities": ["Model a greeting."],
                     "assessment": "Listen to each pair.",
                 },
                 {
                     "name": "Practice and review",
-                    "durationMin": 20,
                     "activities": ["Change partners."],
                     "assessment": "Exit question.",
                 },

@@ -5,24 +5,34 @@ from sqlalchemy import func, select, update
 
 from app.core.errors import AppError
 from app.core.time import now
-from app.generation_schemas import ConfirmOutline, GenerationRequest, GenerationView, MaterialView
+from app.generation_schemas import (
+    ConfirmOutline,
+    GenerationRequest,
+    GenerationView,
+    MaterialView,
+    TextbookView,
+)
 from app.repositories.models import GenerationJob, Material
 from app.services.documents import fingerprint, lock_workspace
 from app.services.generation import create_generation
 from app.services.llm import require_model
 from app.services.materials import import_material
+from app.services.textbook_catalog import textbook_catalog, unit_request_prompt
 
 logger = logging.getLogger("ppt_agent.generation.api")
 
 
 def generation_view(job):
+    request = GenerationRequest.model_validate(job.request)
+    if request.textbook:
+        request.prompt = unit_request_prompt(request.prompt.partition("。")[0])
     return GenerationView(
         id=job.id,
         status=job.status,
         stage=job.stage,
         attempt=job.attempt,
-        prompt=job.request["prompt"],
-        request=job.request,
+        prompt=request.prompt,
+        request=request,
         model=job.model,
         plan=job.plan,
         planHash=fingerprint(job.plan) if job.plan else None,
@@ -67,6 +77,10 @@ def generation_router(settings, sessions):
             "model": settings.llm_model if ready else None,
             "maxUploadBytes": settings.material_max_bytes,
         }
+
+    @router.get("/textbooks", response_model=list[TextbookView])
+    def textbooks(db=Depends(session)):
+        return textbook_catalog(db, settings)
 
     @router.post("/materials", response_model=MaterialView, status_code=201)
     def upload(file: UploadFile = File(...), db=Depends(session)):

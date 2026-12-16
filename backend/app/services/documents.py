@@ -272,7 +272,7 @@ def commit_command(
         e["assetId"] for p in data["pages"] for e in p["elements"] if e["type"] == "image"
     }
     data["assets"] = [ref for ref in data["assets"] if ref["id"] in used_assets]
-    data["schemaVersion"] = "0.2.0"
+    data["schemaVersion"] = "0.3.0"
     try:
         validated = Doc.model_validate(data)
     except ValidationError:

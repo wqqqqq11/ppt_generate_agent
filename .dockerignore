@@ -5,6 +5,7 @@
 /config/*.local.toml
 /config/profiles/*.local.toml
 library/
+models/
 var/
 outputs/
 .git/

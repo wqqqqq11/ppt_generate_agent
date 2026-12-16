@@ -10,16 +10,59 @@ from app.schemas import Id, Model, Short, Text
 Nonempty = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=160)]
 
 
+class TextbookSelection(Model):
+    libraryId: Annotated[str, StringConstraints(pattern=r"^[a-f0-9]{64}$")]
+    unit: Annotated[str, StringConstraints(pattern=r"^unit-[0-9]{2,20}$")]
+
+
+class TextbookUnitView(Model):
+    code: str
+    title: str
+    pdfPageStart: int
+    pdfPageEnd: int
+    imageCount: int
+    available: bool
+    unavailableReason: str | None = None
+
+
+class TextbookView(Model):
+    id: str
+    title: str
+    subject: str
+    subjectLabel: str
+    grade: str
+    gradeLabel: str
+    volume: str
+    volumeLabel: str
+    publisher: str
+    edition: str
+    units: list[TextbookUnitView]
+
+
 class GenerationRequest(Model):
     idempotencyKey: Id
-    prompt: Annotated[str, StringConstraints(strip_whitespace=True, min_length=8, max_length=12000)]
+    prompt: Annotated[str, StringConstraints(strip_whitespace=True, max_length=12000)] = ""
+    textbook: TextbookSelection | None = None
     pageCount: int = Field(default=8, ge=4, le=20)
-    durationMin: int = Field(default=40, ge=10, le=120)
     themeId: Literal["jade", "navy"] = "jade"
     templateId: Literal["auto", "teaching-basic", "english-studio"] = "auto"
     materialIds: list[Id] = Field(default_factory=list, max_length=3)
     sourceMode: Literal["strict", "supplemented"] = "supplemented"
     acceptPartial: bool = False
+
+    @model_validator(mode="before")
+    @classmethod
+    def read_legacy_request(cls, value):
+        # Historical jobs retain their original JSON; retired fields never reach the model.
+        if isinstance(value, dict):
+            return {key: item for key, item in value.items() if key != "durationMin"}
+        return value
+
+    @model_validator(mode="after")
+    def teaching_input(self):
+        if self.textbook is None and len(self.prompt) < 8:
+            raise ValueError("请选择教材单元，或提供至少 8 个字符的教学需求")
+        return self
 
 
 class PlannedObjective(Model):
@@ -29,9 +72,15 @@ class PlannedObjective(Model):
 
 class PlannedStage(Model):
     name: Nonempty
-    durationMin: int = Field(ge=1, le=120)
     activities: list[Nonempty] = Field(min_length=1, max_length=6)
     assessment: Nonempty
+
+    @model_validator(mode="before")
+    @classmethod
+    def read_legacy_stage(cls, value):
+        if isinstance(value, dict):
+            return {key: item for key, item in value.items() if key != "durationMin"}
+        return value
 
 
 class OutlinePage(Model):
@@ -62,6 +111,13 @@ class TeachingOutline(Model):
     objectives: list[PlannedObjective] = Field(min_length=1, max_length=5)
     stages: list[PlannedStage] = Field(min_length=2, max_length=8)
     pages: Sequence[OutlinePage] = Field(min_length=4, max_length=20)
+
+    @model_validator(mode="before")
+    @classmethod
+    def read_legacy_outline(cls, value):
+        if isinstance(value, dict):
+            return {key: item for key, item in value.items() if key != "lessonFocus"}
+        return value
 
     @model_validator(mode="after")
     def page_stages(self):

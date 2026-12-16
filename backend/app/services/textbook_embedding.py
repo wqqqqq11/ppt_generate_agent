@@ -62,6 +62,10 @@ class LocalQwenEmbedder:
         if config.get("model_type") != "qwen3_vl":
             raise ValueError("模型目录必须是 Qwen3-VL-Embedding-2B 的本地快照")
 
+    def warmup(self) -> None:
+        """Load once in the dedicated worker before accepting generation jobs."""
+        self._load()
+
     @cached_property
     def profile(self) -> str:
         try:
@@ -100,7 +104,7 @@ class LocalQwenEmbedder:
             if device == "cuda" and not gpu:
                 raise RuntimeError("CUDA 不可用，请检查 NVIDIA 驱动和 PyTorch CUDA 环境")
             dtype = torch.float32
-            if device == "cuda":
+            if device.startswith("cuda"):
                 dtype = torch.bfloat16 if torch.cuda.is_bf16_supported() else torch.float16
             self._model = SentenceTransformer(
                 str(self.model_dir),

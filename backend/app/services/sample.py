@@ -141,15 +141,13 @@ def make_sample() -> tuple[Doc, bytes]:
         {
             "id": sid,
             "name": name,
-            "durationMin": duration,
             "objectiveIds": ["objective_1"],
             "activities": [activity],
             "assessment": assessment,
         }
-        for sid, name, duration, activity, assessment in zip(
+        for sid, name, activity, assessment in zip(
             stage_ids,
             ["观察", "关系解释", "数值练习", "应用与反思"],
-            [8, 12, 12, 8],
             ["指认三角形的边", "解释符号及条件", "完成数值计算", "独立作答并说明依据"],
             ["能找到斜边", "能说清适用条件", "计算关系正确", "能解释使用依据"],
             strict=True,
@@ -165,7 +163,6 @@ def make_sample() -> tuple[Doc, bytes]:
                 "subject": "数学",
                 "grade": "八年级",
                 "textbook": {"publisher": "未指定", "edition": "自编工程样本", "volume": "未指定"},
-                "durationMin": 40,
                 "audience": "初中学生",
                 "themeRef": {"id": "jade", "version": "1.0.0"},
                 "layoutSetRef": {"id": "teaching-basic", "version": "1.0.0"},

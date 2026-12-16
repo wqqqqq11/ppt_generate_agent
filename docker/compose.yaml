@@ -7,8 +7,9 @@ x-application: &application
   build:
     context: ..
     dockerfile: docker/Dockerfile
+    target: application
   profiles: [app]
-  environment:
+  environment: &application-environment
     APP_PROFILE: ${APP_PROFILE:-local}
     DATABASE_URL: ${DATABASE_URL_DOCKER:?Set DATABASE_URL_DOCKER in .env}
     REDIS_URL: ${REDIS_URL_DOCKER:?Set REDIS_URL_DOCKER in .env}
@@ -16,9 +17,13 @@ x-application: &application
     LLM_API_KEY: ${LLM_API_KEY:-}
     LLM_BASE_URL: ${LLM_BASE_URL:-}
     LLM_MODEL: ${LLM_MODEL:-}
-    LLM_TIMEOUT_SECONDS: ${LLM_TIMEOUT_SECONDS:-90}
+    LLM_TIMEOUT_SECONDS: ${LLM_TIMEOUT_SECONDS:-180}
+    LLM_MAX_TOKENS: ${LLM_MAX_TOKENS:-32768}
     LLM_SCHEMA_RETRIES: ${LLM_SCHEMA_RETRIES:-3}
     LLM_JSON_MODE: ${LLM_JSON_MODE:-false}
+    LIBRARY_ROOT: /app/library
+    TEXTBOOK_EMBEDDING_PROFILE: ${TEXTBOOK_EMBEDDING_PROFILE:-}
+    TEXTBOOK_IMAGE_MIN_SCORE: ${TEXTBOOK_IMAGE_MIN_SCORE:-0.25}
     ALLOWED_ORIGINS: '${ALLOWED_ORIGINS:-["http://localhost:8000","http://127.0.0.1:8000"]}'
     ALLOWED_HOSTS: '${ALLOWED_HOSTS:-["localhost","127.0.0.1","testserver"]}'
   networks: [backend]
@@ -35,6 +40,10 @@ x-runtime: &runtime
   restart: unless-stopped
   volumes:
     - app_data:/app/var
+    - type: bind
+      source: ${LIBRARY_HOST_DIR:-../library}
+      target: /app/library
+      read_only: true
     - type: bind
       source: ${TEXTBOOK_ASSETS_HOST_DIR:-../var/data/assets/textbooks}
       target: /app/var/data/assets/textbooks
@@ -69,6 +78,52 @@ services:
     command: ["celery", "-A", "app.worker:celery_app", "worker", "-Q", "export,generation", "--concurrency=2", "--loglevel=INFO"]
     shm_size: 256mb
     mem_limit: 2g
+
+  textbook-worker:
+    <<: *runtime
+    image: ppt-agent-textbook:local
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile
+      target: textbook-worker
+    command: ["python", "-m", "app.cli", "textbook-worker"]
+    environment:
+      <<: *application-environment
+      TEXTBOOK_MODEL_DIR: /app/models/Qwen3-VL-Embedding-2B
+      TEXTBOOK_EMBEDDING_DEVICE: cuda
+      TEXTBOOK_WORKER_HEALTH_FILE: /tmp/textbook-worker-ready.json
+    volumes:
+      - app_data:/app/var
+      - type: bind
+        source: ${LIBRARY_HOST_DIR:-../library}
+        target: /app/library
+        read_only: true
+      - type: bind
+        source: ${TEXTBOOK_ASSETS_HOST_DIR:-../var/data/assets/textbooks}
+        target: /app/var/data/assets/textbooks
+        read_only: true
+      - type: bind
+        source: ${TEXTBOOK_MODELS_HOST_DIR:-../models/Qwen3-VL-Embedding-2B}
+        target: /app/models/Qwen3-VL-Embedding-2B
+        read_only: true
+        bind:
+          create_host_path: false
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              device_ids: ['${TEXTBOOK_GPU_DEVICE_ID:-0}']
+              capabilities: [gpu]
+    shm_size: 512mb
+    mem_limit: ${TEXTBOOK_WORKER_MEMORY_LIMIT:-8g}
+    stop_grace_period: 16m
+    healthcheck:
+      test: ["CMD", "python", "-m", "app.services.worker_readiness"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: ${TEXTBOOK_WORKER_START_PERIOD:-180s}
 
   outbox:
     <<: *runtime

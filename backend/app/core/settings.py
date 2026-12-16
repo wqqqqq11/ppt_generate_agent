@@ -1,6 +1,7 @@
 import os
 from functools import lru_cache
 from pathlib import Path
+from tempfile import gettempdir
 
 from pydantic import AliasChoices, Field, SecretStr, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -16,11 +17,18 @@ class Settings(BaseSettings):
     redis_url: str = "redis://localhost:6379/0"
     data_root: Path = APP_ROOT / "var"
     frontend_dist: Path = APP_ROOT / "frontend" / "dist"
+    library_root: Path = APP_ROOT / "library"
+    textbook_model_dir: Path = APP_ROOT / "models" / "Qwen3-VL-Embedding-2B"
+    textbook_embedding_device: str = Field(default="auto", pattern=r"^(auto|cpu|cuda(?::[0-9]+)?)$")
+    textbook_embedding_profile: str = Field(default="", pattern=r"^([a-f0-9]{64})?$")
+    textbook_image_min_score: float = Field(default=0.25, ge=-1, le=1)
+    textbook_worker_health_file: Path = Path(gettempdir()) / "ppt-agent-textbook-worker-ready.json"
     llm_provider: str = "openai_compatible"
     llm_api_key: SecretStr = SecretStr("")
     llm_base_url: str = ""
     llm_model: str = ""
-    llm_timeout_seconds: int = Field(default=90, ge=5, le=180)
+    llm_timeout_seconds: int = Field(default=180, ge=5, le=180)
+    llm_max_tokens: int = Field(default=32768, ge=1)
     llm_schema_retries: int = Field(default=3, ge=0, le=5)
     llm_json_mode: bool = False
     generation_lease_seconds: int = Field(default=900, ge=600, le=1800)
@@ -51,6 +59,9 @@ class Settings(BaseSettings):
 
     @model_validator(mode="after")
     def validate_deployment(self):
+        for name in ("library_root", "textbook_model_dir", "textbook_worker_health_file"):
+            value = getattr(self, name)
+            setattr(self, name, (value if value.is_absolute() else APP_ROOT / value).resolve())
         if self.database_url.startswith("sqlite"):
             url = make_url(self.database_url)
             if url.database and url.database != ":memory:" and not Path(url.database).is_absolute():

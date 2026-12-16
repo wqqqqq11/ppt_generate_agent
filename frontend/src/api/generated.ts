@@ -21,6 +21,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/textbooks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Textbooks */
+        get: operations["textbooks_api_textbooks_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/materials": {
         parameters: {
             query?: never;
@@ -569,8 +586,6 @@ export interface components {
              * @enum {string}
              */
             lessonKind: "new" | "review" | "exercise" | "other";
-            /** Durationmin */
-            durationMin: number;
             /** Audience */
             audience: string;
             themeRef: components["schemas"]["VersionRef"];
@@ -613,10 +628,10 @@ export interface components {
         Doc: {
             /**
              * Schemaversion
-             * @default 0.2.0
+             * @default 0.3.0
              * @enum {string}
              */
-            schemaVersion: "0.1.0" | "0.2.0";
+            schemaVersion: "0.1.0" | "0.2.0" | "0.3.0";
             /** Docid */
             docId: string;
             /** Revision */
@@ -770,18 +785,17 @@ export interface components {
         GenerationRequest: {
             /** Idempotencykey */
             idempotencyKey: string;
-            /** Prompt */
+            /**
+             * Prompt
+             * @default
+             */
             prompt: string;
+            textbook?: components["schemas"]["TextbookSelection"] | null;
             /**
              * Pagecount
              * @default 8
              */
             pageCount: number;
-            /**
-             * Durationmin
-             * @default 40
-             */
-            durationMin: number;
             /**
              * Themeid
              * @default jade
@@ -1091,8 +1105,6 @@ export interface components {
         PlannedStage: {
             /** Name */
             name: string;
-            /** Durationmin */
-            durationMin: number;
             /** Activities */
             activities: string[];
             /** Assessment */
@@ -1345,8 +1357,6 @@ export interface components {
             id: string;
             /** Name */
             name: string;
-            /** Durationmin */
-            durationMin: number;
             /** Objectiveids */
             objectiveIds: string[];
             /** Activities */
@@ -1489,6 +1499,55 @@ export interface components {
             /** Volume */
             volume: string;
         };
+        /** TextbookSelection */
+        TextbookSelection: {
+            /** Libraryid */
+            libraryId: string;
+            /** Unit */
+            unit: string;
+        };
+        /** TextbookUnitView */
+        TextbookUnitView: {
+            /** Code */
+            code: string;
+            /** Title */
+            title: string;
+            /** Pdfpagestart */
+            pdfPageStart: number;
+            /** Pdfpageend */
+            pdfPageEnd: number;
+            /** Imagecount */
+            imageCount: number;
+            /** Available */
+            available: boolean;
+            /** Unavailablereason */
+            unavailableReason?: string | null;
+        };
+        /** TextbookView */
+        TextbookView: {
+            /** Id */
+            id: string;
+            /** Title */
+            title: string;
+            /** Subject */
+            subject: string;
+            /** Subjectlabel */
+            subjectLabel: string;
+            /** Grade */
+            grade: string;
+            /** Gradelabel */
+            gradeLabel: string;
+            /** Volume */
+            volume: string;
+            /** Volumelabel */
+            volumeLabel: string;
+            /** Publisher */
+            publisher: string;
+            /** Edition */
+            edition: string;
+            /** Units */
+            units: components["schemas"]["TextbookUnitView"][];
+        };
         /** ValidationError */
         ValidationError: {
             /** Location */
@@ -1544,6 +1603,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": unknown;
+                };
+            };
+        };
+    };
+    textbooks_api_textbooks_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TextbookView"][];
                 };
             };
         };

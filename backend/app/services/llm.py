@@ -102,18 +102,19 @@ def _generate_json(settings, contract, system, user, *, model, endpoint, deadlin
                 )
             started = perf_counter()
             logger.info(
-                "model_request_started contract=%s model=%r schema_attempt=%s max_attempts=%s timeout_seconds=%s sdk_max_retries=1",
+                "model_request_started contract=%s model=%r schema_attempt=%s max_attempts=%s timeout_seconds=%s max_tokens=%s sdk_max_retries=1",
                 contract.__name__,
                 model,
                 attempt + 1,
                 max_attempts,
                 settings.llm_timeout_seconds,
+                settings.llm_max_tokens,
             )
             try:
                 response = client.chat.completions.create(
                     model=model,
                     messages=messages,
-                    max_tokens=10000,
+                    max_tokens=settings.llm_max_tokens,
                     response_format={"type": "json_object"} if settings.llm_json_mode else omit,
                 )
             except APITimeoutError:

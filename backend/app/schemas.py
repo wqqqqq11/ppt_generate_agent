@@ -209,12 +209,18 @@ class DeckSpec(Model):
     grade: Short
     textbook: TextbookRef
     lessonKind: Literal["new", "review", "exercise", "other"] = "new"
-    durationMin: int = Field(ge=1, le=240)
     audience: Short
     themeRef: VersionRef
     layoutSetRef: VersionRef
     assumptions: list[Short] = []
     sourcePolicy: SourcePolicy
+
+    @model_validator(mode="before")
+    @classmethod
+    def read_legacy_spec(cls, value):
+        if isinstance(value, dict):
+            return {key: item for key, item in value.items() if key != "durationMin"}
+        return value
 
 
 class Objective(Model):
@@ -226,11 +232,17 @@ class Objective(Model):
 class Stage(Model):
     id: Id
     name: Short
-    durationMin: int = Field(ge=1, le=240)
     objectiveIds: list[Id]
     activities: list[Short]
     assessment: Short
     evidenceIds: list[Id] = []
+
+    @model_validator(mode="before")
+    @classmethod
+    def read_legacy_stage(cls, value):
+        if isinstance(value, dict):
+            return {key: item for key, item in value.items() if key != "durationMin"}
+        return value
 
 
 class LessonPlan(Model):
@@ -284,7 +296,7 @@ class Citation(Model):
 
 
 class Doc(Model):
-    schemaVersion: Literal["0.1.0", "0.2.0"] = "0.2.0"
+    schemaVersion: Literal["0.1.0", "0.2.0", "0.3.0"] = "0.3.0"
     docId: Id
     revision: int = Field(ge=1)
     title: Annotated[str, StringConstraints(min_length=1, max_length=160)]
@@ -298,6 +310,14 @@ class Doc(Model):
     evidence: list[Evidence] = []
     citations: list[Citation] = []
     assets: list[AssetRef] = []
+
+    @model_validator(mode="before")
+    @classmethod
+    def read_legacy_document(cls, value):
+        if isinstance(value, dict) and value.get("schemaVersion") in ("0.1.0", "0.2.0"):
+            # Project old revisions into the current contract without rewriting saved JSON.
+            return {**value, "schemaVersion": "0.3.0"}
+        return value
 
     @model_validator(mode="after")
     def integrity(self):
@@ -320,8 +340,6 @@ class Doc(Model):
         asset_ids = unique(self.assets, "素材")
         if [p.id for p in self.contentPlan.pages] != [p.id for p in self.pages]:
             raise ValueError("页面计划必须与文档顺序一致")
-        if sum(s.durationMin for s in self.lessonPlan.stages) != self.spec.durationMin:
-            raise ValueError("教学环节时间不等于课时预算")
         for stage in self.lessonPlan.stages:
             if (
                 not set(stage.objectiveIds) <= objective_ids

@@ -109,8 +109,6 @@ def validate_task(page, index, visuals):
         label in page.heading for label in ("师生问答示范", "教学过程", "教学重难点", "教学目标")
     ):
         raise AppError(422, "draft_invalid", "页面标题应直接面向学生", pageIndex=index)
-    if activity.kind == "cover" and len(activity.content) > 1:
-        raise AppError(422, "draft_invalid", "封面只保留主题与一句学习邀请", pageIndex=index)
 
     def normalized(value):
         return re.sub(r"[\W_]+", "", value.casefold())
@@ -242,7 +240,9 @@ def match_subject(visual):
     return item
 
 
-def resolve_visual(visual, available):
+def resolve_visual(visual, available, asset_choices=None):
+    if asset_choices is not None:
+        return asset_choices.get(visual.assetKey)
     if visual.imageBlockId:
         item = available.get(visual.imageBlockId)
         if not item or item[1]["type"] != "image":
@@ -260,7 +260,7 @@ def resolve_visual(visual, available):
     return matched["asset"].model_dump(mode="json") if matched else None
 
 
-def compose_classroom(document, outline, draft, materials):
+def compose_classroom(document, outline, draft, materials, asset_choices=None):
     data = document.model_dump(mode="json")
     available = {
         block["id"]: (material, block)
@@ -273,7 +273,7 @@ def compose_classroom(document, outline, draft, materials):
         activity = source.activity
         resolved = []
         for offset, visual in enumerate(activity.materials, start=1):
-            ref = resolve_visual(visual, available)
+            ref = resolve_visual(visual, available, asset_choices)
             if ref is None:
                 logger.info(
                     "illustration_skipped page_id=%s image_index=%s source=%s",
