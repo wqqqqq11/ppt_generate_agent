@@ -130,7 +130,7 @@ def test_generation_outline_confirmation_and_rendered_document(
     assert "My name is Amy" in str(document)
     assert document["evidence"] == []
     assert document["pages"][0]["layoutId"] == "english-cover"
-    assert any(element["type"] == "image" for element in document["pages"][0]["elements"])
+    assert not any(element["type"] == "image" for element in document["pages"][0]["elements"])
     assert document["spec"]["layoutSetRef"]["id"] == "english-studio"
     events = [record.getMessage().split()[0] for record in application_logs.records]
     expected = [

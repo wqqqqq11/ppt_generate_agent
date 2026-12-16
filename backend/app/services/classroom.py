@@ -8,7 +8,6 @@ import unicodedata
 from app.core.errors import AppError
 from app.generation_schemas import CourseDraft, DraftPage
 from app.schemas import Doc
-from app.services.asset_library import builtin_library
 
 logger = logging.getLogger("ppt_agent.assets")
 
@@ -24,29 +23,6 @@ ANIMALS = {
 
 def normalize_subject_text(text):
     return re.sub(r"\s+", " ", unicodedata.normalize("NFKC", text).casefold()).strip()
-
-
-def subject_alias_parts(text):
-    """Keep every qualifier: parentheses may add synonyms, never erase a distinct subject."""
-    text = normalize_subject_text(text)
-    depth = 0
-    for character in text:
-        if character == "(":
-            depth += 1
-            if depth > 8:
-                return None
-        elif character == ")":
-            depth -= 1
-            if depth < 0:
-                return None
-    if depth or re.search(r"\(\s*\)", text):
-        return None
-    parts = [
-        re.sub(r"^(?:a|an|the)\s+", "", part.strip()).strip(" .!?,;:。！？，；：")
-        for part in re.split(r"[()]", text)
-        if part.strip()
-    ]
-    return parts or None
 
 
 def subjects(text):
@@ -66,10 +42,7 @@ def subjects(text):
 
 
 def visual_subjects(visual):
-    declared = subjects(visual.subject)
-    if visual.assetKey in ANIMALS:
-        declared.add(visual.assetKey)
-    return declared
+    return subjects(visual.subject)
 
 
 def validate_task(page, index, visuals):
@@ -182,64 +155,6 @@ def legacy_content(draft):
     )
 
 
-def alias_evidence(text, item):
-    """Retrieve nonoverlapping alias mentions, including adjacent Chinese/English names."""
-    aliases = {normalize_subject_text(tag) for tag in [item["key"], item["label"], *item["tags"]]}
-    if item["key"] in ANIMALS:
-        aliases.update(tag + "子" for tag in aliases.copy() if not tag.isascii())
-    patterns = [
-        r"(?<![a-z0-9])" + re.escape(tag) + r"(?![a-z0-9])" if tag.isascii() else re.escape(tag)
-        for tag in sorted(aliases, key=lambda value: (-len(value), value))
-    ]
-    hits = []
-
-    def matched(match):
-        hits.append(match.group())
-        return " "
-
-    remainder = re.sub("|".join(patterns), matched, normalize_subject_text(text))
-    return len(set(hits)), re.sub(r"[\W_]+", "", remainder)
-
-
-def match_subject(visual):
-    library = builtin_library()
-    declared = subjects(visual.subject)
-    if visual.assetKey:
-        item = next((entry for entry in library if entry["key"] == visual.assetKey), None)
-        if item is None or declared and declared != {item["key"]}:
-            return None
-        logger.info("asset_selected method=model_catalog asset_key=%s", item["key"])
-        return item
-
-    # Compatibility retrieval: subject evidence is required; query/label only rerank it.
-    parts = subject_alias_parts(visual.subject)
-    if parts is None or len(declared) > 1:
-        return None
-    candidates = []
-    for item in library:
-        if declared and item["key"] not in declared:
-            continue
-        evidence = [alias_evidence(part, item) for part in parts]
-        subject_score = sum(hits for hits, _ in evidence)
-        if not subject_score:
-            continue
-        if item["key"] in ANIMALS and any(not hits or remainder for hits, remainder in evidence):
-            # Unknown animal qualifiers need model selection, never a guessed species.
-            continue
-        query_score, _ = alias_evidence(visual.query, item)
-        label_score, _ = alias_evidence(visual.label, item)
-        candidates.append((8 * subject_score + 2 * query_score + label_score, item))
-    candidates.sort(key=lambda pair: pair[0], reverse=True)
-    if not candidates or len(candidates) > 1 and candidates[0][0] == candidates[1][0]:
-        logger.info(
-            "asset_selection_unresolved method=alias_retrieval candidates=%s", len(candidates)
-        )
-        return None
-    score, item = candidates[0]
-    logger.info("asset_selected method=alias_retrieval asset_key=%s score=%s", item["key"], score)
-    return item
-
-
 def resolve_visual(visual, available, asset_choices=None):
     if asset_choices is not None:
         return asset_choices.get(visual.assetKey)
@@ -256,8 +171,7 @@ def resolve_visual(visual, available, asset_choices=None):
             "license": "用户上传，仅限当前共享工作空间使用",
             "allowedUses": ["display", "export"],
         }
-    matched = match_subject(visual)
-    return matched["asset"].model_dump(mode="json") if matched else None
+    return None
 
 
 def compose_classroom(document, outline, draft, materials, asset_choices=None):

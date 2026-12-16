@@ -24,7 +24,6 @@ from app.core.storage import LocalStorage
 from app.core.time import now
 from app.repositories.models import Asset, ExportJob, Revision
 from app.schemas import Doc
-from app.services.asset_library import builtin_library
 from app.services.classroom import expanded_presentation
 from app.services.definitions import get_catalog
 from app.services.documents import fingerprint
@@ -100,14 +99,9 @@ def render_document(
 ) -> tuple[dict, dict[str, bytes]]:
     catalog = get_catalog()
     assets = dict(assets)
-    for item in builtin_library():
-        ref = next((ref for ref in doc.assets if ref.id == item["asset"].id), None)
-        if ref and ref.id not in assets:
-            if ref.sha256 != item["asset"].sha256:
-                raise AppError(409, "asset_hash_mismatch", "内置素材版本不匹配")
-            assets[ref.id] = (
-                "data:image/svg+xml;base64," + base64.b64encode(item["payload"]).decode()
-            )
+    missing = [ref.id for ref in doc.assets if ref.id not in assets]
+    if missing:
+        raise AppError(409, "asset_unavailable", "渲染所需图片尚未加载", assetIds=missing)
     if not (settings.frontend_dist / "render.html").is_file():
         raise AppError(503, "frontend_not_built", "前端排版入口未构建")
     doc_hash = fingerprint(doc.model_dump(mode="json"))

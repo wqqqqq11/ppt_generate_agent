@@ -1,74 +1,16 @@
-import base64
 import hashlib
 import io
-import json
-import re
 import warnings
 
 from PIL import Image, ImageOps, UnidentifiedImageError
 
 from app.core.errors import AppError
-from app.core.settings import APP_ROOT
 from app.core.storage import LocalStorage
 from app.repositories.models import Asset
 from app.schemas import AssetRef
 
 
-def builtin_library():
-    root = APP_ROOT / "definitions/assets/classroom"
-    items = []
-    for entry in json.loads((root / "manifest.json").read_text("utf-8")):
-        path = root / entry["file"]
-        payload = path.read_bytes()
-        digest = hashlib.sha256(payload).hexdigest()
-        ref = AssetRef(
-            id="builtin_" + digest[:24],
-            sha256=digest,
-            mediaType="image/svg+xml",
-            source="项目原创课堂矢量素材 1.0.0",
-            license="项目原创素材，允许随本项目展示及导出",
-            allowedUses=["display", "export"],
-        )
-        items.append({**entry, "path": path, "payload": payload, "asset": ref})
-    return items
-
-
-def match_builtin(query):
-    query = query.lower()
-    scored = []
-    for item in builtin_library():
-        score = sum(
-            1
-            for tag in item["tags"]
-            if (re.search(r"\b" + re.escape(tag) + r"\b", query) if tag.isascii() else tag in query)
-        )
-        if score:
-            scored.append((score, item))
-    return max(scored, key=lambda pair: pair[0])[1] if scored else None
-
-
-def register_builtin(db, ref, settings):
-    item = next((entry for entry in builtin_library() if entry["asset"].id == ref.id), None)
-    if item is None:
-        return None
-    if item["asset"].sha256 != ref.sha256:
-        raise AppError(409, "asset_hash_mismatch", "内置素材版本不匹配")
-    key = f"data/assets/workspace/{ref.id}/original.svg"
-    LocalStorage(settings.data_root).publish(key, item["payload"])
-    existing = db.get(Asset, ref.id)
-    if existing is None:
-        db.add(Asset(id=ref.id, storage_key=key, sha256=ref.sha256, media_type=ref.mediaType))
-        db.flush()
-    elif existing.sha256 != ref.sha256:
-        raise AppError(409, "asset_hash_mismatch", "素材记录与文件不一致")
-    return f"data:image/svg+xml;base64,{base64.b64encode(item['payload']).decode()}"
-
-
-def reference_asset(db, asset_id, settings):
-    builtin = next((entry for entry in builtin_library() if entry["asset"].id == asset_id), None)
-    if builtin:
-        register_builtin(db, builtin["asset"], settings)
-        return builtin["asset"].model_dump(mode="json")
+def reference_asset(db, asset_id):
     asset = db.get(Asset, asset_id)
     if asset is None:
         raise AppError(404, "asset_missing", "图片素材不存在")
@@ -78,8 +20,8 @@ def reference_asset(db, asset_id, settings):
         id=asset.id,
         sha256=asset.sha256,
         mediaType=asset.media_type,
-        source="共享工作空间上传素材",
-        license="用户上传，使用者需确认素材使用权",
+        source="共享工作空间图片素材",
+        license="工作空间素材，使用者需确认使用权",
         allowedUses=["display", "export"],
     ).model_dump(mode="json")
 
@@ -117,4 +59,4 @@ def upload_image(payload, db, settings):
     if db.get(Asset, asset_id) is None:
         db.add(Asset(id=asset_id, storage_key=key, sha256=digest, media_type="image/png"))
         db.commit()
-    return reference_asset(db, asset_id, settings)
+    return reference_asset(db, asset_id)

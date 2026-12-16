@@ -34,7 +34,7 @@ from app.schemas import (
     HistoryEntry,
     ImageAssetView,
 )
-from app.services.asset_library import builtin_library, reference_asset, upload_image
+from app.services.asset_library import reference_asset, upload_image
 from app.services.definitions import get_catalog
 from app.services.documents import (
     commit_command,
@@ -249,15 +249,6 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     def get_asset(asset_id: str, db=Depends(db_session)):
         asset = db.get(Asset, asset_id)
         if not asset:
-            builtin = next(
-                (entry for entry in builtin_library() if entry["asset"].id == asset_id), None
-            )
-            if builtin:
-                return FileResponse(
-                    builtin["path"],
-                    media_type="image/svg+xml",
-                    headers={"Content-Security-Policy": "default-src 'none'; sandbox"},
-                )
             raise AppError(404, "not_found", "素材不存在")
         path = storage.path(asset.storage_key)
         if not path.is_file():
@@ -270,24 +261,19 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     @app.get("/api/asset-library", response_model=list[ImageAssetView])
     def asset_library(db=Depends(db_session)):
-        items = [
-            ImageAssetView(asset=entry["asset"], label=entry["label"])
-            for entry in builtin_library()
-        ]
-        builtin_ids = {item.asset.id for item in items}
+        items = []
         for asset in db.scalars(
             select(Asset)
             .where(Asset.media_type.in_(["image/png", "image/jpeg", "image/webp"]))
             .where(~Asset.storage_key.startswith("data/assets/textbooks/"))
             .limit(100)
         ):
-            if asset.id not in builtin_ids:
-                items.append(
-                    ImageAssetView(
-                        asset=reference_asset(db, asset.id, settings),
-                        label="上传图片 " + asset.id[-6:],
-                    )
+            items.append(
+                ImageAssetView(
+                    asset=reference_asset(db, asset.id),
+                    label="上传图片 " + asset.id[-6:],
                 )
+            )
         return items
 
     @app.post("/api/images", response_model=ImageAssetView, status_code=201)

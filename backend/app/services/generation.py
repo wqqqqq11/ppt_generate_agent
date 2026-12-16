@@ -20,7 +20,6 @@ from app.generation_schemas import (
 )
 from app.repositories.models import Asset, Deck, GenerationJob, Material, Revision
 from app.schemas import Doc
-from app.services.asset_library import builtin_library, register_builtin
 from app.services.classroom import compose_classroom, legacy_content
 from app.services.documents import fingerprint, lock_workspace, new_id
 from app.services.exports import render_document
@@ -36,7 +35,7 @@ from app.services.textbook_catalog import (
 from app.services.textbook_retrieval import retrieve_visuals
 
 logger = logging.getLogger("ppt_agent.generation")
-PROMPT_VERSION = "classroom-v6-cover"
+PROMPT_VERSION = "classroom-v7-managed-assets"
 
 PLANNER = """你为教师设计在教室黑板上给学生演示的教学课件。先规划学生如何观察、理解、模仿、练习和检查掌握，再安排页面。
 每页只推进一个明确的学习任务。studentAction 写学生在本页要完成的动作，activityType 指定 cover/observe/model/guided-practice/pair-practice/check/explain/summary。
@@ -50,7 +49,7 @@ title 面向学生，如 Look and guess、Ask your partner、找出相等的边�
 TEXTBOOK_PLANNER = """本轮已选定教材的一个单元。依据单元原文和目标逻辑页数，连贯组织教学目标、内容和学习活动。subject、grade 使用教材中给出的中文学科和年级。
 本轮 PDF 原文是教材事实来源；教学活动可以创作，但不能将新编对白冒充教材原句。"""
 
-TEXTBOOK_WRITER = """本轮配图来自所选单元的多模态向量检索，不使用内置 assetCatalog。
+TEXTBOOK_WRITER = """本轮配图来自所选单元的多模态向量检索。
 需要教材配图时仍填写 materials，每张图片的 subject 准确描述主体，query 用中英文描述所需教材画面、人物动作或情境；assetKey、imageBlockId 均留空，系统负责检索和绑定。
 优先使用与已确认页面任务对应的教材插图。教材插图可能是多人或多物场景，不要将整幅场景假定成单个动物特写，不编造图片中不可核实的细节。
 遵守已确认大纲，知识陈述严格依据本单元原文并提供逐字引用。"""
@@ -62,7 +61,7 @@ responseFrame 提供作答支架，如 It's a ____ 或 My name is ____。answer 
 model 页的完整目标语言直接放 content；observe/guided-practice/check 页的问题与答案分开。封面可用主题、副标题、学习邀请或引导问题，content 沿用最多3条短句的统一上限；多图页仍遵守下述容量规则。总结用学生能回顾的关键语言。开放式同伴表达不编造唯一答案。
 不生成 notes、备注、教师组织话语、课堂评价台词或课后反思。课堂指令直接面向学生，如 Look and guess、指一指、与你的同伴轮流说。当前可用图文、表格和公式，不宣称已配备视频、录音或动画。
 每张 materials 图片声明独立 subject，明确图中主体；query 描述需要的图像，label 只写必要词语。
-assetCatalog 是本轮实际可用素材，包含 key、label 和 keywords。根据素材含义、教学任务及图中主体选择最合适的 key，写入 materials.assetKey；subject 可以自然描述或中英文混写，无需与文件名或标签相同。例如 subject 为“小猫 cat”或“可爱的小猫”时可选择 key 为 cat 的素材。找不到合适图片时省略该配图，改用同一教学任务下可直接投屏的文字提示。上传图片仅使用资料中 type=image 的 imageBlockId，并将 assetKey 留空。同一图片不同时指定两种来源。
+教材配图按本轮说明填写 subject 和 query，由服务端检索后绑定；上传图片仅使用资料中 type=image 的 imageBlockId。模型输出的 assetKey 留空，不编造图片标识。没有提供图片资料或检索能力时省略配图，使用可直接投屏的文字任务。同一图片不同时指定两种来源。
 单张 duck 图片只能对应 duck 的肯定描述，不能同时配 monkey 的回答。多个对象比较时分别声明 materials，标签与主体一致。不得因缺图改配其他对象。
 单图页已有完整 answer 时 label 留空；多图页使用 prompt、图片标签和 responseFrame 组织活动，不附加大段 content。对话每条只放一位角色的一句发言。每条英文建议60字符以内，中文建议24字以内。
 表格与公式分别成页，用 columns/rows 或 formula 表达，空闲字段用空数组或空字符串。表格最多4行短数据。不要输出坐标、字号、色值、HTML、路径或不存在的图片链接。
@@ -593,14 +592,6 @@ def run_generation(job_id, settings, sessions):
                     {**planned.model_dump(), "activityType": inferred}
                 ).activityType
         context["outline"] = outline.model_dump(mode="json")
-        context["assetCatalog"] = (
-            [
-                {"key": item["key"], "label": item["label"], "keywords": item["tags"]}
-                for item in builtin_library()
-            ]
-            if not textbook
-            else []
-        )
         assets = {}
         storage = LocalStorage(settings.data_root)
         with sessions() as db:
@@ -662,12 +653,6 @@ def run_generation(job_id, settings, sessions):
                 document = build_document(
                     job, request, outline, draft, materials, asset_choices=choices
                 )
-                with sessions() as db:
-                    for ref in document.assets:
-                        encoded = register_builtin(db, ref, settings) if not textbook else None
-                        if encoded:
-                            assets[ref.id] = encoded
-                    db.commit()
                 document_key = f"{prefix}/document.json"
                 storage.publish(document_key, document.model_dump_json().encode())
                 logger.info(

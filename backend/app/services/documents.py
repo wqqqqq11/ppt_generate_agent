@@ -193,20 +193,13 @@ def commit_command(
             case "replaceImage":
                 if element["type"] != "image" or settings is None:
                     raise AppError(422, "invalid_element", "只能替换图片对象")
-                from app.services.asset_library import builtin_library, reference_asset
+                from app.services.asset_library import reference_asset
 
-                ref = reference_asset(db, operation.assetId, settings)
+                ref = reference_asset(db, operation.assetId)
                 if ref["id"] not in {a["id"] for a in data["assets"]}:
                     data["assets"].append(ref)
                 element.update(assetId=ref["id"], crop=None)
-                element["alt"] = next(
-                    (
-                        entry["label"]
-                        for entry in builtin_library()
-                        if entry["asset"].id == ref["id"]
-                    ),
-                    "上传的教学图片",
-                )
+                element["alt"] = "教学图片"
                 protect("asset")
                 protect("crop")
             case "insertElement":
@@ -221,7 +214,7 @@ def commit_command(
                         raise AppError(422, "asset_missing", "缺少素材上下文")
                     from app.services.asset_library import reference_asset
 
-                    ref = reference_asset(db, added["assetId"], settings)
+                    ref = reference_asset(db, added["assetId"])
                     if ref["id"] not in {a["id"] for a in data["assets"]}:
                         data["assets"].append(ref)
                 added.update(

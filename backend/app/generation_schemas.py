@@ -190,7 +190,7 @@ class LearningVisual(Model):
     query: Annotated[str, StringConstraints(max_length=120)] = ""
     assetKey: Id | None = Field(
         default=None,
-        description="根据图意从 assetCatalog 选择的 key，与 subject 的文字写法无须相同；上传图用 imageBlockId。",
+        description="由服务端在本轮教材检索结果中绑定的资产 ID；上传资料图片使用 imageBlockId。",
     )
     imageBlockId: Id | None = None
     label: Annotated[str, StringConstraints(max_length=36)] = ""

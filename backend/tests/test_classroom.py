@@ -1,22 +1,86 @@
+import base64
+import hashlib
 import io
+import json
 import zipfile
 
 import pytest
+from PIL import Image
 from pptx import Presentation
 from pydantic import SecretStr, ValidationError
 
 from app.core.errors import AppError
+from app.core.storage import LocalStorage
 from app.generation_schemas import (
     ClassroomDraft,
     ClassroomOutline,
     GenerationRequest,
     LearningVisual,
 )
-from app.repositories.models import GenerationJob
+from app.repositories.models import Asset, GenerationJob, Material
 from app.services import generation
-from app.services.asset_library import builtin_library
-from app.services.classroom import expanded_presentation, match_subject
+from app.services.classroom import expanded_presentation
 from app.services.exports import build_pptx, render_document
+
+
+def fixture_images():
+    """Independent in-memory images for binding and geometry; no stock asset files."""
+    items = {}
+    for animal, color in (("monkey", "brown"), ("duck", "yellow"), ("cat", "gray")):
+        output = io.BytesIO()
+        Image.new("RGB", (64, 64), color).save(output, "PNG")
+        payload = output.getvalue()
+        items[animal] = {
+            "payload": payload,
+            "ref": {
+                "id": f"fixture_{animal}",
+                "sha256": hashlib.sha256(payload).hexdigest(),
+                "mediaType": "image/png",
+                "source": "isolated binding fixture",
+                "license": "test fixture",
+                "allowedUses": ["display", "export"],
+            },
+        }
+    return items
+
+
+def fixture_material():
+    blocks = [
+        {
+            "id": f"classroom-{animal}",
+            "type": "image",
+            "text": "",
+            "location": animal,
+            "assetId": item["ref"]["id"],
+            "sha256": item["ref"]["sha256"],
+            "mediaType": "image/png",
+        }
+        for animal, item in fixture_images().items()
+    ]
+    parsed = {
+        "blocks": blocks,
+        "report": {
+            "parserVersion": "fixture",
+            "blockCount": len(blocks),
+            "textLength": 0,
+            "issues": [],
+        },
+    }
+    return Material(
+        id="classroom-images",
+        filename="classroom-fixture.docx",
+        status="ready",
+        storage_key="data/materials/classroom-images/fixture.json",
+        sha256=hashlib.sha256(json.dumps(parsed).encode()).hexdigest(),
+        parsed=parsed,
+    )
+
+
+def fixture_render_assets():
+    return {
+        item["ref"]["id"]: "data:image/png;base64," + base64.b64encode(item["payload"]).decode()
+        for item in fixture_images().values()
+    }
 
 
 @pytest.fixture
@@ -86,7 +150,7 @@ def classroom_fixture():
                         "materials": [
                             {
                                 "subject": "monkey",
-                                "assetKey": "monkey",
+                                "imageBlockId": "classroom-monkey",
                                 "query": "a monkey",
                                 "label": "",
                             }
@@ -102,7 +166,7 @@ def classroom_fixture():
                         "materials": [
                             {
                                 "subject": "duck",
-                                "assetKey": "duck",
+                                "imageBlockId": "classroom-duck",
                                 "query": "a duck",
                                 "label": "duck",
                             }
@@ -123,7 +187,7 @@ def classroom_fixture():
     return outline, draft
 
 
-def make_document(fixture):
+def make_document(fixture, asset_choices=None):
     outline, draft = fixture
     return generation.build_document(
         GenerationJob(id="classroom-fixture", model="offline"),
@@ -132,7 +196,8 @@ def make_document(fixture):
         ),
         outline,
         draft,
-        [],
+        [fixture_material()],
+        asset_choices=asset_choices,
     )
 
 
@@ -148,7 +213,7 @@ def test_classroom_question_then_answer_and_no_notes(classroom_fixture, environm
         == "answer"
     )
     # Validate the actual dimensions of both question and hidden answer text.
-    render_document(document, {}, settings)
+    render_document(document, fixture_render_assets(), settings)
     expanded, mapping = expanded_presentation(document)
     assert len(expanded.pages) == 5
     assert mapping[1]["phase"] == "question" and mapping[2]["phase"] == "answer"
@@ -168,7 +233,7 @@ def test_classroom_question_then_answer_and_no_notes(classroom_fixture, environm
     )
     assert "It's a monkey." not in question and "It's a ____." in question
     assert "It's a monkey." in revealed and "It's a ____." not in revealed
-    snapshot, rasters = render_document(expanded, {}, settings)
+    snapshot, rasters = render_document(expanded, fixture_render_assets(), settings)
     payload, _ = build_pptx(expanded, snapshot, rasters)
     deck = Presentation(io.BytesIO(payload))
     assert len(deck.slides) == 5
@@ -242,8 +307,12 @@ def test_unmatched_image_keeps_text_and_answer_on_the_page(classroom_fixture, vi
 def test_partly_matched_gallery_reflows_surviving_images_and_labels(classroom_fixture, remaining):
     outline, draft = classroom_fixture
     activity = draft.pages[1].activity
-    kept = [LearningVisual(subject=animal, label=animal) for animal in ("cat", "duck")[:remaining]]
+    kept = [
+        LearningVisual(subject=animal, imageBlockId=f"classroom-{animal}", label=animal)
+        for animal in ("cat", "duck")[:remaining]
+    ]
     activity.materials = [LearningVisual(subject="elephant", label="elephant"), *kept]
+    activity.answer = []
     document = make_document((outline, draft))
     page = document.pages[1]
     assert page.layoutId == {1: "lesson-focus", 2: "lesson-gallery"}[remaining]
@@ -269,21 +338,39 @@ def test_generation_worker_uses_new_contract_without_model_calls(
     settings.llm_model = "offline-fixture"
     calls = []
     if missing_image:
-        draft.pages[1].activity.materials[0].assetKey = "unavailable-key"
+        draft.pages[1].activity.materials[0].imageBlockId = "unavailable-block"
 
     def generated(config, contract, *args, **kwargs):
         calls.append(contract)
         if contract is ClassroomDraft:
-            catalog = args[1]["assetCatalog"]
-            assert len({item["key"] for item in catalog}) == len(catalog)
-            assert any(item["key"] == "cat" and item["keywords"] for item in catalog)
+            blocks = args[1]["materials"][0]["blocks"]
+            assert any(
+                block["id"] == "classroom-monkey" and block["type"] == "image" for block in blocks
+            )
         return outline if contract is ClassroomOutline else draft
+
+    material = fixture_material()
+    storage = LocalStorage(settings.data_root)
+    with app.state.sessions() as db:
+        for item in fixture_images().values():
+            ref = item["ref"]
+            key = f"data/assets/materials/{material.id}/{ref['id']}.png"
+            storage.publish(key, item["payload"])
+            db.add(
+                Asset(
+                    id=ref["id"], storage_key=key, sha256=ref["sha256"], media_type=ref["mediaType"]
+                )
+            )
+        storage.publish(material.storage_key, json.dumps(material.parsed).encode())
+        db.add(material)
+        db.commit()
 
     monkeypatch.setattr(generation, "generate_json", generated)
     job = client.post(
         "/api/generations",
         json={
             "idempotencyKey": "classroom-worker",
+            "materialIds": [material.id],
             "prompt": "生成小学三年级动物英语课堂课件",
             "pageCount": 4,
         },
@@ -297,7 +384,7 @@ def test_generation_worker_uses_new_contract_without_model_calls(
     assert calls == [ClassroomOutline, ClassroomDraft]
     stored = client.get(f"/api/decks/{result['deckId']}").json()
     assert all(page["notes"] == "" for page in stored["pages"])
-    assert result["report"]["promptVersion"] == "classroom-v3"
+    assert result["report"]["promptVersion"] == generation.PROMPT_VERSION
     page = stored["pages"][1]
     images = [element["assetId"] for element in page["elements"] if element["type"] == "image"]
     if missing_image:
@@ -305,130 +392,37 @@ def test_generation_worker_uses_new_contract_without_model_calls(
         assert "illustration_skipped page_id=p2" in application_logs.text
         assert "content_repair_requested" not in application_logs.text
     else:
-        expected = next(item for item in builtin_library() if item["key"] == "monkey")["asset"].id
+        expected = fixture_images()["monkey"]["ref"]["id"]
         assert images == [expected]
 
 
-@pytest.mark.parametrize(
-    "subject",
-    [
-        "小猫（家猫）",
-        "小猫(家猫)",
-        "cat (domestic cat)",
-        " CAT（家猫） ",
-        "ＣＡＴ（ｄｏｍｅｓｔｉｃ　ｃａｔ）",
-        "a cat",
-        "小猫 (cat)",
-        "cat（小猫（家猫））",
-        "家猫",
-        "小猫 cat",
-        "cat 小猫",
-        "小猫cat",
-        "cat小猫",
-        "CAT / 小猫",
-        "小猫，cat",
-        "小猫 cat（家猫）",
-        "cat / cats / 小猫",
-    ],
-)
-def test_equivalent_subject_annotations_match_cat(subject):
-    matched = match_subject(LearningVisual(subject=subject))
-    assert matched is not None and matched["key"] == "cat"
-
-
-@pytest.mark.parametrize(
-    "subject,key",
-    [
-        ("小狗 dog", "dog"),
-        ("a duck / 小鸭子", "duck"),
-        ("MONKEY（小猴）", "monkey"),
-        ("小猪pig", "pig"),
-        ("小熊 bear", "bear"),
-    ],
-)
-def test_legacy_bilingual_retrieval_works_for_all_animal_assets(subject, key):
-    matched = match_subject(LearningVisual(subject=subject, query="cat", label="cat"))
-    assert matched is not None and matched["key"] == key
-
-
-def test_ambiguous_legacy_scene_does_not_choose_by_catalog_order():
-    assert match_subject(LearningVisual(subject="greeting classroom")) is None
-
-
-@pytest.mark.parametrize(
-    "subject",
-    [
-        "熊（北极熊）",
-        "bear (polar bear)",
-        "熊猫",
-        "panda bear",
-        "猫（老虎）",
-        "cat (tiger)",
-        "cat (dog)",
-        "小猫（野猫）",
-        "野猫",
-        "not a cat",
-        "catfish",
-        "cat (domestic cat",
-        "cat)(",
-        "cat()",
-    ],
-)
-def test_annotations_do_not_discard_different_species_or_invalid_syntax(subject):
-    assert match_subject(LearningVisual(subject=subject, query="cat")) is None
-
-
-def test_cat_synonym_on_first_page_compiles_to_existing_asset(classroom_fixture):
+def test_subject_text_does_not_implicitly_bind_a_material_image(classroom_fixture):
     outline, draft = classroom_fixture
-    draft.pages[0].activity.materials = [LearningVisual(subject="小猫（家猫）")]
-    document = make_document((outline, draft))
-    expected = next(item["asset"].id for item in builtin_library() if item["key"] == "cat")
-    assert next(e.assetId for e in document.pages[0].elements if e.type == "image") == expected
-
-
-@pytest.mark.parametrize(
-    ("subject", "key"),
-    [
-        ("小猫 cat", "cat"),
-        ("一只可爱的小猫", "cat"),
-        ("a friendly pet with whiskers", "cat"),
-        ("同学第一次见面时互相介绍自己", "greeting"),
-        ("在教室里一起完成任务", "classroom"),
-    ],
-)
-def test_model_selects_catalog_by_meaning_without_subject_name_equality(
-    subject, key, application_logs
-):
-    matched = match_subject(LearningVisual(subject=subject, assetKey=key))
-    assert matched["key"] == key
-    assert f"method=model_catalog asset_key={key}" in application_logs.text
-
-
-@pytest.mark.parametrize("subject,key", [("cat", "dog"), ("elephant", "invented-key")])
-def test_invalid_or_conflicting_catalog_selection_is_unmatched(subject, key):
-    assert match_subject(LearningVisual(subject=subject, assetKey=key)) is None
-
-
-def test_visual_cannot_mix_catalog_and_uploaded_image_sources():
-    with pytest.raises(ValidationError):
-        LearningVisual(subject="cat", assetKey="cat", imageBlockId="uploaded-block")
-
-
-@pytest.mark.parametrize("use_key", [False, True])
-def test_bilingual_cat_on_second_page_compiles_to_the_existing_asset(classroom_fixture, use_key):
-    outline, draft = classroom_fixture
-    visual = LearningVisual(subject="小猫 cat", assetKey="cat" if use_key else None)
-    draft.pages[1].activity.materials = [visual]
+    draft.pages[1].activity.materials = [LearningVisual(subject="cat", query="cat")]
     draft.pages[1].activity.answer = ["It's a cat."]
     document = make_document((outline, draft))
-    expected = next(item["asset"].id for item in builtin_library() if item["key"] == "cat")
-    assert next(e.assetId for e in document.pages[1].elements if e.type == "image") == expected
+    assert document.pages[1].layoutId == "lesson-board"
+    assert not any(element.type == "image" for element in document.pages[1].elements)
 
 
-def test_selected_asset_checks_answer_and_label_even_without_an_animal_name(classroom_fixture):
+def test_retrieved_image_binds_only_from_explicit_choices(classroom_fixture):
+    outline, draft = classroom_fixture
+    ref = fixture_images()["cat"]["ref"]
+    draft.pages[1].activity.materials = [LearningVisual(subject="小猫 cat", assetKey=ref["id"])]
+    draft.pages[1].activity.answer = ["It's a cat."]
+    document = make_document((outline, draft), asset_choices={ref["id"]: ref})
+    assert (
+        next(element.assetId for element in document.pages[1].elements if element.type == "image")
+        == ref["id"]
+    )
+    unmatched = make_document((outline, draft), asset_choices={})
+    assert not any(element.type == "image" for element in unmatched.pages[1].elements)
+
+
+def test_material_image_binding_still_checks_label_and_answer(classroom_fixture):
     outline, draft = classroom_fixture
     draft.pages[2].activity.materials = [
-        LearningVisual(subject="a friendly pet with whiskers", assetKey="cat", label="cat")
+        LearningVisual(subject="cat", imageBlockId="classroom-cat", label="cat")
     ]
     draft.pages[2].activity.content = ["It's a cat."]
     assert make_document((outline, draft))
@@ -436,3 +430,8 @@ def test_selected_asset_checks_answer_and_label_even_without_an_animal_name(clas
     with pytest.raises(AppError) as error:
         make_document((outline, draft))
     assert error.value.code == "draft_invalid"
+
+
+def test_visual_cannot_mix_retrieved_and_material_sources():
+    with pytest.raises(ValidationError):
+        LearningVisual(subject="cat", assetKey="retrieved-cat", imageBlockId="classroom-cat")

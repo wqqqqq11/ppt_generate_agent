@@ -3,7 +3,6 @@
 import logging
 
 from app.schemas import Doc
-from app.services.asset_library import builtin_library, match_builtin
 
 logger = logging.getLogger("ppt_agent.templates")
 
@@ -13,40 +12,10 @@ def apply_template(document, request, outline, draft):
     if request.templateId == "teaching-basic" or (request.templateId == "auto" and not english):
         return document
     data = document.model_dump(mode="json")
-    for page, planned, content in zip(data["pages"], outline.pages, draft.pages, strict=True):
+    for page, planned, _content in zip(data["pages"], outline.pages, draft.pages, strict=True):
         if page["layoutId"] in {"table", "formula"}:
             continue
         visual = next((e for e in page["elements"] if e["type"] == "image"), None)
-        selected = None
-        if not visual:
-            query = content.imageQuery or " ".join(
-                [planned.title, planned.summary, *content.paragraphs]
-            )
-            selected = match_builtin(query)
-            if planned.kind == "cover" and not selected:
-                selected = match_builtin(outline.topic) or next(
-                    item for item in builtin_library() if item["key"] == "classroom"
-                )
-            if selected:
-                ref = selected["asset"].model_dump(mode="json")
-                if ref["id"] not in {a["id"] for a in data["assets"]}:
-                    data["assets"].append(ref)
-                visual = {
-                    "id": page["id"] + "_illustration",
-                    "type": "image",
-                    "slotId": "visual",
-                    "role": "image",
-                    "assetId": ref["id"],
-                    "alt": selected["label"],
-                    "origin": "generated",
-                    "lastEditedBy": "agent",
-                    "purpose": "decorative" if planned.kind == "cover" else "instructional",
-                }
-                page["elements"].append(visual)
-                logger.info("illustration_selected page_id=%s asset_id=%s", page["id"], ref["id"])
-            elif content.imageQuery:
-                page["notes"] += "\n配图待补充：本轮内置素材没有匹配到该页需要的图片。"
-                logger.info("illustration_missing page_id=%s fallback=text_layout", page["id"])
         if planned.kind == "cover":
             page["layoutId"] = "english-cover"
         elif planned.kind == "summary":
