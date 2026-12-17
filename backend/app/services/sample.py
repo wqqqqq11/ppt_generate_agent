@@ -2,7 +2,8 @@
 
 import hashlib
 
-from app.schemas import Doc
+from app.schemas.document import Doc
+from app.services.definitions import get_catalog
 from app.services.documents import new_id
 
 TRIANGLE = b"""<svg xmlns="http://www.w3.org/2000/svg" width="640" height="500" viewBox="0 0 640 500"><rect width="640" height="500" rx="24" fill="#eef7f5"/><path d="M125 380 L125 100 L500 380 Z" fill="#d1eae5" stroke="#166b5c" stroke-width="8" stroke-linejoin="round"/><path d="M125 345 L160 345 L160 380" fill="none" stroke="#166b5c" stroke-width="4"/><g font-family="sans-serif" font-size="40" fill="#183e38"><text x="76" y="255">a</text><text x="295" y="430">b</text><text x="340" y="215">c</text></g><circle cx="125" cy="100" r="7" fill="#166b5c"/><circle cx="125" cy="380" r="7" fill="#166b5c"/><circle cx="500" cy="380" r="7" fill="#166b5c"/></svg>"""
@@ -10,6 +11,7 @@ TRIANGLE = b"""<svg xmlns="http://www.w3.org/2000/svg" width="640" height="500" 
 
 def make_sample() -> tuple[Doc, bytes]:
     doc_id, asset_id = new_id(), new_id()
+    catalog = get_catalog()
 
     def text(slot, role, *paragraphs):
         return {
@@ -36,7 +38,7 @@ def make_sample() -> tuple[Doc, bytes]:
         "assessment": "根据已知边长求斜边，并解释判断依据",
     }
     stage_ids = ["observe", "explain", "practice", "reflect"]
-    pages = [
+    pages: list[dict] = [
         {
             "id": new_id(),
             "title": "勾股定理",
@@ -153,6 +155,9 @@ def make_sample() -> tuple[Doc, bytes]:
             strict=True,
         )
     ]
+    for page in pages:
+        role = {"image-text": "imageText"}.get(page["layoutId"], page["layoutId"])
+        page["layoutId"] = catalog["layoutRoles"][role]
     return Doc.model_validate(
         {
             "docId": doc_id,
@@ -164,8 +169,7 @@ def make_sample() -> tuple[Doc, bytes]:
                 "grade": "八年级",
                 "textbook": {"publisher": "未指定", "edition": "自编工程样本", "volume": "未指定"},
                 "audience": "初中学生",
-                "themeRef": {"id": "jade", "version": "1.0.0"},
-                "layoutSetRef": {"id": "teaching-basic", "version": "1.0.0"},
+                "templateId": catalog["id"],
                 "assumptions": ["本样本用于验证工程链路，未通过教材适配或教学专业评审"],
                 "sourcePolicy": {"mode": "strict"},
             },
@@ -188,7 +192,6 @@ def make_sample() -> tuple[Doc, bytes]:
                     for p in pages
                 ],
             },
-            "styleSetRef": {"id": "teaching-basic", "version": "1.0.0"},
             "fontManifestRef": {"id": "noto-sans-sc", "version": "1.0.0"},
             "pages": pages,
             "assets": [

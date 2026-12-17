@@ -57,7 +57,7 @@ def test_geometry_crop_library_and_native_export(client, doc, environment):
     )
     assert response.status_code == 200, response.text
     saved = response.json()
-    assert saved["schemaVersion"] == "0.3.0"
+    assert saved["schemaVersion"] == "0.4.0"
     image = saved["pages"][1]["elements"][-1]
     assert image["crop"]["x"] == 0.1 and "crop" in image["aiProtectedFields"]
     assert client.get(f"/api/decks/{doc['docId']}").json() == saved

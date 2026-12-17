@@ -4,7 +4,7 @@ import '@fontsource/noto-sans-sc/400.css'
 import '@fontsource/noto-sans-sc/600.css'
 import './slides.css'
 import type { Catalog, Doc, Element, Page, PageSnapshot, Run, Slot, Theme } from './types'
-import { resolveSlot } from './layout'
+import { animationPreset, resolveSlot } from './layout'
 
 const px = (n: number) => `${n}px`
 const node = <K extends keyof HTMLElementTagNameMap>(tag: K, className = '') => {
@@ -15,7 +15,7 @@ const node = <K extends keyof HTMLElementTagNameMap>(tag: K, className = '') => 
 function runColor(run: Run, theme: Theme) {
   if (run.tone === 'accent' || run.tone === 'success') return theme.accent
   if (run.tone === 'muted') return theme.muted
-  if (run.tone === 'warning') return '#9b410d'
+  if (run.tone === 'warning') return theme.warning
   return theme.text
 }
 function applyRun(span: HTMLElement, run: Run, theme: Theme, tones?: Record<string, {color?: string; backgroundColor?: string}>) {
@@ -24,33 +24,65 @@ function applyRun(span: HTMLElement, run: Run, theme: Theme, tones?: Record<stri
   span.style.fontStyle = run.italic ? 'italic' : 'normal'
   span.style.textDecoration = run.underline ? 'underline' : 'none'
   span.style.color = runColor(run, theme)
-  if (run.tone === 'highlight') span.style.background = '#fff0b3'
+  if (run.tone === 'highlight') span.style.background = theme.highlight
   const tone = tones?.[run.tone ?? 'default']
   if (tone?.color) span.style.color = tone.color
   if (tone?.backgroundColor) span.style.backgroundColor = tone.backgroundColor
 }
 export function renderSlide(host: HTMLElement, page: Page, doc: Doc, catalog: Catalog, assets: Record<string, string> = {}, revealed = false): HTMLElement {
-  const theme = catalog.themes[doc.spec.themeRef.id]
-  if (!theme) throw new Error('主题版本不可用')
+  const theme = catalog.palette
+  if (doc.spec.templateId !== catalog.id) throw new Error('课件与模板包不一致')
   const slide = node('article', `cw-slide cw-${page.layoutId}`)
   slide.dataset.pageId = page.id
   slide.setAttribute('aria-label', page.title)
   slide.style.background = theme.background
   slide.style.color = theme.text
   slide.style.fontFamily = `"${catalog.fontFamily}", sans-serif`
-  const accent = node('div', 'cw-accent')
-  accent.style.background = theme.accent
-  slide.append(accent)
-  for (const spec of catalog.decorations?.[doc.spec.themeRef.id]?.[page.layoutId] ?? []) {
+  slide.style.setProperty('--table-border', theme.tableBorder)
+  slide.style.setProperty('--table-stripe', theme.tableStripe)
+  slide.style.setProperty('--table-header-text', theme.tableHeaderText)
+  slide.style.setProperty('--formula-background', theme.surface)
+  const preset = animationPreset(page, catalog)
+  const visible = revealed ? preset.revealedVisibility : preset.initialVisibility
+  for (const spec of catalog.decorations[page.layoutId] ?? []) {
     const decoration = node('div', 'cw-decoration')
-    decoration.style.cssText = `position:absolute;left:${px(spec.frame.x)};top:${px(spec.frame.y)};width:${px(spec.frame.w)};height:${px(spec.frame.h)};background:${spec.fill};border-radius:${spec.preset === 'ellipse' ? '50%' : spec.preset === 'roundRect' ? '24px' : '0'};`
+    decoration.dataset.decorationId = spec.id
+    Object.assign(decoration.style, {
+      position: 'absolute', left: px(spec.frame.x), top: px(spec.frame.y),
+      width: px(spec.frame.w), height: px(spec.frame.h), pointerEvents: 'none',
+    })
+    if (spec.kind === 'shape') {
+      decoration.style.background = spec.fill
+      decoration.style.borderRadius = spec.preset === 'ellipse' ? '50%' : spec.preset === 'roundRect' ? px(spec.radiusPx) : '0'
+    } else if (spec.kind === 'image') {
+      const asset = catalog.assets[spec.assetId]
+      if (!asset) throw new Error('模板装饰引用的素材不存在')
+      const img = node('img')
+      img.src = assets['template:' + spec.assetId] ?? asset.url
+      img.alt = asset.alt
+      img.style.cssText = 'width:100%;height:100%;display:block;'
+      img.style.objectFit = spec.fit
+      decoration.append(img)
+    } else {
+      const paragraph = node('p', 'cw-paragraph')
+      const span = node('span')
+      span.textContent = spec.content === 'subject-grade' ? doc.spec.subject + '  /  ' + doc.spec.grade
+        : spec.content === 'page-number' ? String(doc.pages.findIndex(p => p.id === page.id) + 1).padStart(2, '0') : spec.text
+      paragraph.append(span)
+      decoration.append(paragraph)
+      decoration.style.fontSize = spec.fontSizePt + 'pt'
+      decoration.style.lineHeight = String(spec.lineHeight)
+      decoration.style.color = spec.color
+      decoration.style.textAlign = spec.align
+      decoration.style.whiteSpace = 'pre-wrap'
+    }
     slide.append(decoration)
   }
   for (const element of page.elements) {
-    const slot = resolveSlot(page, element, catalog, doc.spec.themeRef.id)
+    const slot = resolveSlot(page, element, catalog)
     const box = node('div', `cw-element cw-${element.type} cw-role-${element.role}`)
     box.dataset.elementId = element.id
-    box.hidden = element.visibility === 'answer' && !revealed || element.visibility === 'question' && revealed
+    box.hidden = !visible.includes(element.visibility ?? 'always')
     box.style.cssText = `left:${px(slot.frame.x)};top:${px(slot.frame.y)};width:${px(slot.frame.w)};height:${px(slot.frame.h)};font-size:${slot.fontSizePt}pt;line-height:${slot.lineHeight};`
     box.style.textAlign = slot.align ?? 'left'
     const content = node('div', 'cw-content')
@@ -61,7 +93,7 @@ export function renderSlide(host: HTMLElement, page: Page, doc: Doc, catalog: Ca
         p.dataset.blockId = block.id
         for (const run of block.runs) {
           const span = node('span')
-          applyRun(span, run, theme, catalog.tones?.[doc.spec.themeRef.id])
+          applyRun(span, run, theme, catalog.tones)
           if (element.role === 'caption' && run.tone === 'default') span.style.color = theme.muted
           if (element.role === 'title') span.style.fontWeight = '600'
           p.append(span)
@@ -97,7 +129,7 @@ export function renderSlide(host: HTMLElement, page: Page, doc: Doc, catalog: Ca
       const table = node('table')
       table.style.background = theme.background
       const header = node('thead'), headerRow = node('tr')
-      for (const label of element.columns) { const th = node('th'); th.textContent = label; th.style.background = theme.accent; headerRow.append(th) }
+      for (const label of element.columns) { const th = node('th'); th.textContent = label; th.style.background = theme.accent; th.style.color = theme.tableHeaderText; headerRow.append(th) }
       header.append(headerRow); table.append(header)
       const tbody = node('tbody')
       for (const row of element.rows) {
@@ -115,11 +147,6 @@ export function renderSlide(host: HTMLElement, page: Page, doc: Doc, catalog: Ca
     }
     box.append(content); slide.append(box)
   }
-  const footer = node('div', 'cw-footer')
-  footer.textContent = `${doc.spec.subject}  /  ${doc.spec.grade}`
-  footer.style.color = theme.muted
-  const number = node('span'); number.textContent = String(doc.pages.findIndex(p => p.id === page.id) + 1).padStart(2, '0'); footer.append(number)
-  slide.append(footer)
   host.replaceChildren(slide)
   return slide
 }
@@ -160,10 +187,11 @@ function measuredLines(p: HTMLElement, runs: Run[], title: boolean): Run[][] {
 }
 
 export function measureSlide(slide: HTMLElement, page: Page, doc: Doc, catalog: Catalog): PageSnapshot {
-  const theme = catalog.themes[doc.spec.themeRef.id]!
+  const theme = catalog.palette
+  if (doc.spec.templateId !== catalog.id) throw new Error('课件与模板包不一致')
   const diagnostics: PageSnapshot['diagnostics'] = []
   const elements = page.elements.map(element => {
-    const slot = resolveSlot(page, element, catalog, doc.spec.themeRef.id)
+    const slot = resolveSlot(page, element, catalog)
     const box = slide.querySelector<HTMLElement>(`[data-element-id="${CSS.escape(element.id)}"]`)!
     const wasHidden = box.hidden
     if (wasHidden) { box.hidden = false; box.style.visibility = 'hidden' }
@@ -181,5 +209,13 @@ export function measureSlide(slide: HTMLElement, page: Page, doc: Doc, catalog: 
     if (wasHidden) { box.hidden = true; box.style.visibility = '' }
     return result
   })
-  return { pageId: page.id, elements, diagnostics }
+  const decorations: PageSnapshot['decorations'] = []
+  for (const decoration of slide.querySelectorAll<HTMLElement>('[data-decoration-id]')) {
+    const paragraph = decoration.querySelector<HTMLElement>('p')
+    if (paragraph) decorations.push({id: decoration.dataset.decorationId!, lines: measuredLines(paragraph, [{text: paragraph.textContent ?? '', bold: false, italic: false, underline: false, tone: 'default'}], false).map(line => line.map(run => run.text).join(''))})
+    if (decoration.scrollWidth > decoration.clientWidth + 2 || decoration.scrollHeight > decoration.clientHeight + 2) {
+      diagnostics.push({ code: 'decoration_overflow', pageId: page.id, elementId: 'template_' + decoration.dataset.decorationId, message: '模板装饰文字超出区域', severity: 'error' })
+    }
+  }
+  return { pageId: page.id, elements, decorations, diagnostics }
 }

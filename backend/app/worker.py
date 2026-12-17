@@ -88,6 +88,7 @@ def dispatch_outbox(config, sessions):
     with sessions() as db:
         jobs = db.scalars(
             select(GenerationJob)
+            .where(GenerationJob.request["schemaVersion"].as_string() == "0.4.0")
             .where(
                 or_(
                     and_(

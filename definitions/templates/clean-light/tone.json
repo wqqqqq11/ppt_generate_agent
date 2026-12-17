@@ -1,0 +1,21 @@
+{
+  "default": {
+    "color": "{palette.text}"
+  },
+  "accent": {
+    "color": "{palette.accent}"
+  },
+  "muted": {
+    "color": "{palette.muted}"
+  },
+  "highlight": {
+    "color": "{palette.text}",
+    "backgroundColor": "{palette.highlight}"
+  },
+  "success": {
+    "color": "{palette.accent}"
+  },
+  "warning": {
+    "color": "{palette.warning}"
+  }
+}

@@ -4,7 +4,7 @@ import { RouterLink, useRoute, useRouter } from 'vue-router'
 import { ArrowLeft, ArrowRight, BookOpen, Check, CheckCheck, ChevronRight, FileText, Layers, LoaderCircle, Plus, RefreshCw, Settings2 } from '@lucide/vue'
 import { api, message, post } from '../api/client'
 import type { components } from '../api/generated'
-import type { Diagnostic } from '../core/types'
+import type { Catalog, Diagnostic } from '../core/types'
 
 type Job = components['schemas']['GenerationView']
 type Textbook = components['schemas']['TextbookView']
@@ -22,7 +22,10 @@ const subject = ref('')
 const bookId = ref('')
 const unitCode = ref('')
 const pageCount = ref(8)
-const themeId = ref('jade')
+const templateId = ref('')
+const templateCatalog = ref<Catalog>()
+const templatesLoading = ref(true)
+const templatesError = ref('')
 const job = ref<Job | null>(null)
 const recent = ref<Job[]>([])
 const busy = ref(false)
@@ -37,7 +40,7 @@ const selectedUnit = computed(() => selectedBook.value?.units.find(unit => unit.
 const active = computed(() => !!job.value && ['queued', 'running', 'awaiting_confirmation'].includes(job.value.status))
 const waiting = computed(() => !!job.value && ['queued', 'running'].includes(job.value.status))
 const locked = computed(() => active.value || busy.value || opening.value)
-const canSubmit = computed(() => !!config.value?.configured && !!selectedUnit.value?.available && !locked.value && !catalogLoading.value && !catalogError.value && Number.isInteger(pageCount.value) && pageCount.value >= 4 && pageCount.value <= 20)
+const canSubmit = computed(() => !!config.value?.configured && !!selectedUnit.value?.available && !locked.value && !templatesLoading.value && !templatesError.value && !!templateCatalog.value?.templates.some(item => item.id === templateId.value) && !catalogLoading.value && !catalogError.value && Number.isInteger(pageCount.value) && pageCount.value >= 4 && pageCount.value <= 20)
 const layoutIssues = computed(() => (job.value?.report?.details as { diagnostics?: Diagnostic[] } | undefined)?.diagnostics ?? [])
 const step = computed(() => !job.value || job.value.stage === 'planning' ? 1 : job.value.status === 'awaiting_confirmation' ? 2 : 3)
 const stageLabel = computed(() => {
@@ -73,6 +76,18 @@ async function loadCatalog() {
   catch (cause) { if (!disposed) catalogError.value = message(cause) }
   finally { if (!disposed) catalogLoading.value = false }
 }
+async function loadTemplates() {
+  templatesLoading.value = true
+  templatesError.value = ''
+  try {
+    const result = await api<Catalog>('/definitions')
+    if (!disposed) {
+      templateCatalog.value = result
+      if (!job.value && !result.templates.some(item => item.id === templateId.value)) templateId.value = result.defaultTemplateId
+    }
+  } catch (cause) { if (!disposed) templatesError.value = message(cause) }
+  finally { if (!disposed) templatesLoading.value = false }
+}
 async function loadConfig() {
   configError.value = ''
   try { const result = await api<Config>('/generation/config'); if (!disposed) config.value = result }
@@ -105,7 +120,7 @@ async function refresh(id: string) {
 }
 function restore(result: Job) {
   pageCount.value = result.request.pageCount
-  themeId.value = result.request.themeId
+  templateId.value = result.request.templateId
   const selection = result.request.textbook
   const book = catalog.value.find(item => item.id === selection?.libraryId)
   if (book && selection) { grade.value = book.grade; subject.value = book.subject; bookId.value = book.id; unitCode.value = selection.unit }
@@ -133,7 +148,7 @@ async function submit() {
   busy.value = true
   error.value = ''
   pollingError.value = ''
-  const input = { textbook: { libraryId: bookId.value, unit: unitCode.value }, pageCount: pageCount.value, themeId: themeId.value, templateId: 'auto' }
+  const input = { textbook: { libraryId: bookId.value, unit: unitCode.value }, pageCount: pageCount.value, templateId: templateId.value }
   if (previousInput !== JSON.stringify(input)) requestKey = crypto.randomUUID()
   previousInput = JSON.stringify(input)
   try {
@@ -179,7 +194,7 @@ function statusName(status: string) {
   return ({ succeeded: '已生成', failed: '未完成', cancelled: '已取消', awaiting_confirmation: '待确认' } as Record<string, string>)[status] ?? '进行中'
 }
 onMounted(async () => {
-  await Promise.all([loadCatalog(), loadConfig(), loadHistory()])
+  await Promise.all([loadCatalog(), loadTemplates(), loadConfig(), loadHistory()])
   if (!disposed && typeof route.query.job === 'string') await openJob(route.query.job)
 })
 onUnmounted(() => { disposed = true; ++openVersion; clearTimeout(timer) })
@@ -198,6 +213,7 @@ onUnmounted(() => { disposed = true; ++openVersion; clearTimeout(timer) })
       <ol class="generation-steps" aria-label="备课流程"><li v-for="(label, index) in ['选择教材', '确认大纲', '生成课件']" :key="label" :class="{ current: step === index + 1, done: step > index + 1 }" :aria-current="step === index + 1 ? 'step' : undefined"><span><Check v-if="step > index + 1" :size="14" aria-hidden="true" /><template v-else>{{ index + 1 }}</template></span>{{ label }}<ChevronRight v-if="index < 2" :size="14" class="step-chevron" aria-hidden="true" /></li></ol>
     </div>
     <div v-if="error" class="error-banner" role="alert">{{ error }}</div>
+    <div v-if="templatesError" class="generation-warning" role="alert">模板暂时不可用：{{ templatesError }} <button type="button" class="text-button" @click="loadTemplates">重新读取模板</button></div>
     <div v-if="configError" class="generation-warning" role="alert">生成服务状态读取失败：{{ configError }} <button type="button" class="text-button" @click="loadConfig">重新读取</button></div>
     <p v-else-if="config && !config.configured" class="generation-warning" role="status">生成服务尚未配置，请联系管理员完成服务配置后再开始备课。</p>
     <div class="generation-grid">
@@ -220,7 +236,7 @@ onUnmounted(() => { disposed = true; ++openVersion; clearTimeout(timer) })
                 <div class="textbook-unit-grid"><label v-for="unit in selectedBook?.units" :key="bookId + '-' + unit.code" class="textbook-unit-card" :class="{ selected: unitCode === unit.code, unavailable: !unit.available }"><input v-model="unitCode" type="radio" name="textbook-unit" :value="unit.code" :disabled="!unit.available" :aria-describedby="!unit.available ? 'reason-' + unit.code : undefined"><span class="unit-card-top"><span>UNIT {{ Number(unit.code.slice(5)) }}</span><span class="unit-radio" aria-hidden="true"><Check v-if="unitCode === unit.code" :size="12" /></span></span><strong>{{ unit.title }}</strong><small v-if="unit.available">{{ unit.imageCount }} 张教材配图</small><small v-else :id="'reason-' + unit.code">{{ unit.unavailableReason }}</small></label></div>
                 <p v-if="!selectedBook?.units.some(unit => unit.available)" class="field-help unit-unavailable-note" role="status">本册暂时没有可生成的单元，请按上方提示补齐资料或完成入库。</p>
               </fieldset>
-              <details class="generation-settings"><summary><Settings2 :size="16" aria-hidden="true" /><span>课件设置</span><small>{{ pageCount }} 页</small></summary><div class="generation-options"><div><label for="page-count">课件页数</label><input id="page-count" v-model.number="pageCount" type="number" min="4" max="20" :disabled="locked" required><small>4–20 个逻辑页面</small></div><div><label for="generation-theme">课件配色</label><select id="generation-theme" v-model="themeId" :disabled="locked"><option value="jade">青绿课堂</option><option value="navy">深蓝讲义</option></select></div></div></details>
+              <details class="generation-settings"><summary><Settings2 :size="16" aria-hidden="true" /><span>课件设置</span><small>{{ pageCount }} 页</small></summary><div class="generation-options"><div><label for="page-count">课件页数</label><input id="page-count" v-model.number="pageCount" type="number" min="4" max="20" :disabled="locked" required><small>4–20 个逻辑页面</small></div><div><label for="generation-template">课件模板</label><select id="generation-template" v-model="templateId" :disabled="locked || templatesLoading || !!templatesError"><option v-if="templatesLoading" value="">正在读取模板…</option><option v-for="item in templateCatalog?.templates ?? []" :key="item.id" :value="item.id">{{ item.name }}</option></select><small>{{ templateCatalog?.templates.find(item => item.id === templateId)?.description || '请选择可用的完整模板' }}</small></div></div></details>
               <div v-if="selectedUnit?.available" class="lesson-selection-summary"><CheckCheck :size="16" aria-hidden="true" /><span>{{ selectedBook?.gradeLabel }}{{ selectedBook?.subjectLabel }} · {{ selectedBook?.volumeLabel }} · Unit {{ Number(unitCode.slice(5)) }}</span></div>
               <button class="primary full generation-submit" type="submit" :disabled="!canSubmit"><LoaderCircle v-if="busy" :size="17" class="spin-icon" aria-hidden="true" /><template v-else>生成教学大纲<ArrowRight :size="17" aria-hidden="true" /></template><template v-if="busy">正在提交…</template></button>
               <p class="generation-submit-help">先确认教学内容与安排，再生成 PPT。</p>

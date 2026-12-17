@@ -4,7 +4,7 @@ from pathlib import Path
 
 from fastapi import Depends, FastAPI, File, Request, UploadFile
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse, JSONResponse, Response
 from sqlalchemy import func, select, update
 from sqlalchemy.exc import IntegrityError
 from starlette.middleware.trustedhost import TrustedHostMiddleware
@@ -24,7 +24,7 @@ from app.repositories.models import (
     Revision,
     Workspace,
 )
-from app.schemas import (
+from app.schemas.document import (
     CommandRequest,
     CreateDeck,
     DeckSummary,
@@ -35,7 +35,7 @@ from app.schemas import (
     ImageAssetView,
 )
 from app.services.asset_library import reference_asset, upload_image
-from app.services.definitions import get_catalog
+from app.services.definitions import get_catalog, template_asset
 from app.services.documents import (
     commit_command,
     create_sample,
@@ -184,6 +184,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 raise AppError(503, "workspace_unavailable", "工作空间数据库尚未就绪")
             if not (settings.frontend_dist / "render.html").is_file():
                 raise AppError(503, "frontend_not_built", "请先构建前端")
+            get_catalog()
         except AppError:
             raise
         except Exception:
@@ -191,14 +192,22 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         return {"status": "ready"}
 
     @app.get("/api/definitions")
-    def definitions():
-        return get_catalog()
+    def definitions(templateId: str | None = None):
+        return get_catalog(templateId)
+
+    @app.get("/api/template-assets/{template_id}/{asset_id}")
+    def get_template_asset(template_id: str, asset_id: str):
+        payload, media_type = template_asset(template_id, asset_id)
+        return Response(payload, media_type=media_type, headers={"Cache-Control": "no-cache"})
 
     @app.get("/api/decks", response_model=list[DeckSummary])
     def list_decks(db=Depends(db_session)):
         decks = db.scalars(select(Deck).order_by(Deck.updated_at.desc())).all()
         result = []
         for deck in decks:
+            saved = db.get(Revision, (deck.id, deck.revision))
+            if saved is not None and saved.document.get("schemaVersion") != "0.4.0":
+                continue
             doc = read_document(db, deck.id)
             result.append(
                 DeckSummary(

@@ -13,13 +13,13 @@ from sqlalchemy import text as sql_text
 
 from app.core.errors import AppError
 from app.core.storage import LocalStorage
-from app.generation_schemas import TextbookUnitView, TextbookView
 from app.repositories.models import (
     Material,
     TextbookImage,
     TextbookImageEmbedding,
     TextbookLibrary,
 )
+from app.schemas.generation import TextbookUnitView, TextbookView
 from app.services.textbook_images import read_manifest
 
 logger = logging.getLogger("ppt_agent.textbooks")

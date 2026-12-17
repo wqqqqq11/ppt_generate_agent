@@ -6,8 +6,9 @@ import re
 import unicodedata
 
 from app.core.errors import AppError
-from app.generation_schemas import CourseDraft, DraftPage
-from app.schemas import Doc
+from app.schemas.document import Doc
+from app.schemas.generation import CourseDraft, DraftPage
+from app.services.definitions import get_catalog, validate_document_template
 
 logger = logging.getLogger("ppt_agent.assets")
 
@@ -135,7 +136,7 @@ def validate_task(page, index, visuals):
             )
 
 
-def legacy_content(draft):
+def metadata_content(draft):
     """Internal adapter for shared lesson/citation metadata, never the model contract."""
     return CourseDraft(
         pages=[
@@ -174,7 +175,9 @@ def resolve_visual(visual, available, asset_choices=None):
     return None
 
 
-def compose_classroom(document, outline, draft, materials, asset_choices=None):
+def compose_classroom(document, outline, draft, materials, asset_choices=None, catalog=None):
+    catalog = catalog or get_catalog(document.spec.templateId)
+    roles = catalog["layoutRoles"]
     data = document.model_dump(mode="json")
     available = {
         block["id"]: (material, block)
@@ -231,12 +234,7 @@ def compose_classroom(document, outline, draft, materials, asset_choices=None):
                 }
                 # The answer uses the same registered region as the question caption/body.
                 answer["slotId"] = original["slotId"]
-                original["slotId"] = None
-                original["frameOverride"] = (
-                    {"x": 76, "y": 600, "w": 1128, "h": 60}
-                    if source.columns
-                    else {"x": 100, "y": 405, "w": 1080, "h": 185}
-                )
+                original["slotId"] = "question"
                 page["elements"].append(answer)
             continue
         old_main = next(e for e in page["elements"] if e["id"] == page["id"] + "_main")
@@ -278,13 +276,15 @@ def compose_classroom(document, outline, draft, materials, asset_choices=None):
             )
 
         page["layoutId"] = (
-            "lesson-gallery"
+            roles["gallery"]
             if len(visuals) > 1
-            else "lesson-model"
+            else roles["cover"]
+            if activity.kind == "cover"
+            else roles["model"]
             if activity.content and visuals
-            else "lesson-focus"
+            else roles["focus"]
             if visuals
-            else "lesson-board"
+            else roles["board"]
         )
         text("title", source.heading, "title")
         text("main", activity.prompt)
@@ -324,13 +324,15 @@ def compose_classroom(document, outline, draft, materials, asset_choices=None):
                 if activity.kind in {"observe", "check", "guided-practice"}
                 else "always",
             )
-    data["spec"]["layoutSetRef"] = {"id": "classroom-board", "version": "1.0.0"}
-    data["styleSetRef"] = {"id": "classroom-styles", "version": "1.0.0"}
-    return Doc.model_validate(data)
+    result = Doc.model_validate(data)
+    validate_document_template(result, catalog)
+    return result
 
 
-def expanded_presentation(document):
+def expanded_presentation(document, catalog=None):
     """Deterministic question/reveal slides; hidden answers never leak onto question slides."""
+    catalog = catalog or get_catalog(document.spec.templateId)
+    validate_document_template(document, catalog)
     data = document.model_dump(mode="json")
     source_pages = data["pages"]
     if not any(e["visibility"] != "always" for p in source_pages for e in p["elements"]):
@@ -350,6 +352,8 @@ def expanded_presentation(document):
             else ["question"]
         )
         for phase in phases:
+            preset = catalog["animations"]["presets"][catalog["layoutAnimations"][page["layoutId"]]]
+            visible = preset["initialVisibility" if phase == "question" else "revealedVisibility"]
             clone = {
                 **page,
                 "id": identifier(page["id"] + ":" + phase),
@@ -358,7 +362,7 @@ def expanded_presentation(document):
             }
             element_ids = {}
             for element in page["elements"]:
-                if element["visibility"] not in {"always", phase}:
+                if element["visibility"] not in visible:
                     continue
                 new_id = identifier(element["id"] + ":" + phase)
                 element_ids[element["id"]] = new_id

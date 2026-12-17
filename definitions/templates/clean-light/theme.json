@@ -1,0 +1,30 @@
+{
+  "fontFamily": "Noto Sans SC",
+  "palette": {
+    "background": "#FFFFFF",
+    "text": "#22344C",
+    "accent": "#24558F",
+    "muted": "#66758A",
+    "surface": "#F1F5FA",
+    "highlight": "#FFF0BC",
+    "warning": "#9D440D",
+    "gold": "#E6AF35",
+    "tableHeaderText": "#FFFFFF",
+    "tableStripe": "#F1F5FA",
+    "tableBorder": "#D5DEEA"
+  },
+  "scale": {
+    "cover": 46,
+    "title": 34,
+    "body": 30,
+    "caption": 24,
+    "task": 34,
+    "label": 28,
+    "footer": 10.5
+  },
+  "space": {
+    "xs": 4,
+    "sm": 8,
+    "md": 16
+  }
+}

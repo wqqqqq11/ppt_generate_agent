@@ -3,7 +3,7 @@ from pydantic import ValidationError
 
 from app.core.settings import Settings
 from app.core.storage import LocalStorage
-from app.schemas import Doc
+from app.schemas.document import Doc
 from app.services.sample import make_sample
 
 

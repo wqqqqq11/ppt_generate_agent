@@ -31,7 +31,7 @@ const selectedElement = computed(() => currentPage.value?.elements.find(e => e.i
 const revealed = ref(false)
 const presentationCount = computed(() => doc.value ? slideCount(doc.value.pages) : 0)
 watch(selectedElement, element => { if (element?.visibility === 'answer') revealed.value = true; else if (element?.visibility === 'question') revealed.value = false })
-const selectedSlot = computed(() => selectedElement.value && currentPage.value && catalog.value && doc.value ? resolveSlot(currentPage.value, selectedElement.value, catalog.value, doc.value.spec.themeRef.id) : undefined)
+const selectedSlot = computed(() => selectedElement.value && currentPage.value && catalog.value && doc.value ? resolveSlot(currentPage.value, selectedElement.value, catalog.value) : undefined)
 const previewDoc = computed(() => {
   if (!editedDoc.value) return undefined
   const result: Doc = JSON.parse(JSON.stringify(editedDoc.value))
@@ -108,7 +108,8 @@ function mayDiscard() { return !dirty.value || window.confirm('有未保存的�
 async function load() {
   loading.value = true; error.value = ''
   try {
-    const [document, definitions] = await Promise.all([api<Doc>(`/decks/${route.params.id}`), api<Catalog>('/definitions')])
+    const document = await api<Doc>('/decks/' + route.params.id)
+    const definitions = await api<Catalog>('/definitions?templateId=' + encodeURIComponent(document.spec.templateId))
     doc.value = document; catalog.value = definitions; pageIndex.value = Math.min(pageIndex.value, document.pages.length - 1); resetDraft()
     await loadHistory()
     library.value = await api('/asset-library'); imageChoice.value = library.value[0]?.asset.id ?? ''
@@ -160,13 +161,6 @@ async function save() {
   if (notesDraft.value !== currentPage.value.notes) operations.push({ op: 'setNotes', pageId: currentPage.value.id, notes: notesDraft.value })
   operations.push(...[...protection.values()].filter(op => op.locked))
   await commit(operations, `修改第 ${pageIndex.value + 1} 页内容`)
-}
-async function changeTheme(event: Event) {
-  const target = event.target as HTMLSelectElement
-  const theme = target.value as 'jade'|'navy'
-  if (!mayDiscard()) { target.value = doc.value!.spec.themeRef.id; return }
-  await commit([{ op: 'changeTheme', themeId: theme }], '切换课件主题')
-  target.value = doc.value!.spec.themeRef.id
 }
 async function restore(revision: number) {
   if (!mayDiscard() || !window.confirm(`将修订 ${revision} 的内容恢复为新的修订？现有历史会保留。`)) return
@@ -224,7 +218,7 @@ onBeforeUnmount(() => { disposed = true; stopPolling(); window.removeEventListen
     <header class="editor-header"><RouterLink to="/" class="back-link" aria-label="返回我的课件"><ChevronLeft :size="20" /><span>我的课件</span></RouterLink><span class="header-divider"></span><div class="editor-title"><h1>{{ doc.title }}</h1><span>{{ doc.spec.subject }} / {{ doc.spec.grade }}<span class="revision-tag">修订 {{ doc.revision }}</span></span></div><span class="save-status" role="status"><span v-if="saving" class="spinner"></span><Check v-else-if="!dirty" :size="15" aria-hidden="true" />{{ saving ? '保存中' : dirty ? '有未保存修改' : '已保存' }}</span><button class="secondary compact" :disabled="saving || !dirty" @click="save"><Save :size="16" aria-hidden="true" /><span>保存</span></button><button class="secondary compact" :disabled="saving || dirty" @click="openPresentation">课堂演示</button><button class="primary compact" :disabled="saving || dirty" @click="openExport"><Download :size="16" aria-hidden="true" /><span>导出 PPTX</span></button></header>
     <div v-if="error" class="error-banner editor-error" role="alert">{{ error }}<button class="text-button" @click="mayDiscard() && load()"><RefreshCw :size="15" aria-hidden="true" />重新载入</button></div>
     <div class="editor-body"><aside class="page-rail"><div class="rail-heading"><strong>页面</strong><span>{{ doc.pages.length }} 页</span></div><nav aria-label="课件页面"><button v-for="(page,index) in doc.pages" :key="page.id" class="page-thumb" :class="{ selected: index === pageIndex }" :aria-label="`第 ${index+1} 页：${page.title}`" :aria-current="index === pageIndex ? 'page' : undefined" @click="switchPage(index)"><span class="thumb-number">{{ String(index+1).padStart(2,'0') }}</span><span class="thumb-body"><SlideView :doc="doc" :page="page" :catalog="catalog" thumbnail /><span class="thumb-title">{{ page.title }}</span></span></button></nav></aside>
-      <main id="main" tabindex="-1" class="canvas-area"><div class="canvas-toolbar"><span>第 {{ pageIndex+1 }} 页 / 共 {{ doc.pages.length }} 页</span><label class="theme-picker">主题<select aria-label="课件主题" :value="doc.spec.themeRef.id" :disabled="saving" @change="changeTheme"><option v-for="(theme,id) in catalog.themes" :key="id" :value="id">{{ theme.name }}</option></select></label></div><div class="draft-strip"><span class="status-dot"></span><span>{{ isGenerated ? 'AI 生成教学草稿' : '自编教学样本' }}</span><span>教材未指定，待教学审定</span></div><div class="object-toolbar" aria-label="画布工具">
+      <main id="main" tabindex="-1" class="canvas-area"><div class="canvas-toolbar"><span>第 {{ pageIndex+1 }} 页 / 共 {{ doc.pages.length }} 页</span><span class="template-label">模板：{{ catalog.name }}</span></div><div class="draft-strip"><span class="status-dot"></span><span>{{ isGenerated ? 'AI 生成教学草稿' : '自编教学样本' }}</span><span>教材未指定，待教学审定</span></div><div class="object-toolbar" aria-label="画布工具">
   <button class="secondary compact" :disabled="saving || !(localUndo.length || savedUndo.length)" @click="undo">撤销</button>
   <button class="secondary compact" :disabled="saving || !(localRedo.length || savedRedo.length)" @click="redo">重做</button>
   <button class="secondary compact" :disabled="saving" @click="addText">添加文字</button>

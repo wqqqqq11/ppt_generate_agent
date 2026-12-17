@@ -71,6 +71,7 @@ def main():
     parser = argparse.ArgumentParser(description="课件服务管理入口")
     sub = parser.add_subparsers(dest="command", required=True)
     sub.add_parser("contracts")
+    sub.add_parser("check-templates", help="仅校验模板配置、引用和固定素材，不连接数据库或模型")
     worker = sub.add_parser(
         "export-worker", help="本地串行执行器，复用正式导出服务；生产使用 Celery"
     )
@@ -147,6 +148,35 @@ def main():
             )
             parser.exit(1, f"教材图片数据库操作失败：{detail or type(error).__name__}\n")
         print(json.dumps(result, ensure_ascii=False, indent=2))
+        return
+    if args.command == "check-templates":
+        from app.core.errors import AppError
+        from app.services.definitions import get_catalog
+
+        try:
+            index = get_catalog()
+            checked = []
+            for entry in index["templates"]:
+                catalog = get_catalog(entry["id"])
+                checked.append(
+                    {
+                        "id": catalog["id"],
+                        "name": catalog["name"],
+                        "layoutCount": len(catalog["layouts"]),
+                        "assetCount": len(catalog["assets"]),
+                        "fingerprint": catalog["fingerprint"],
+                    }
+                )
+        except AppError as error:
+            print(
+                json.dumps(
+                    {"code": error.code, "message": error.message, "details": error.details},
+                    ensure_ascii=False,
+                ),
+                file=sys.stderr,
+            )
+            raise SystemExit(1) from error
+        print(json.dumps({"templates": checked}, ensure_ascii=False, indent=2))
         return
     if args.command == "contracts":
         from app.main import app

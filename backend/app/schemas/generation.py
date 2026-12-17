@@ -5,7 +5,7 @@ from typing import Annotated, Literal
 
 from pydantic import Field, StringConstraints, model_validator
 
-from app.schemas import Id, Model, Short, Text
+from app.schemas.common import Id, Model, Short, Text
 
 Nonempty = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=160)]
 
@@ -40,12 +40,12 @@ class TextbookView(Model):
 
 
 class GenerationRequest(Model):
+    schemaVersion: Literal["0.4.0"] = "0.4.0"
     idempotencyKey: Id
     prompt: Annotated[str, StringConstraints(strip_whitespace=True, max_length=12000)] = ""
     textbook: TextbookSelection | None = None
     pageCount: int = Field(default=8, ge=4, le=20)
-    themeId: Literal["jade", "navy"] = "jade"
-    templateId: Literal["auto", "teaching-basic", "english-studio"] = "auto"
+    templateId: Id = "auto"
     materialIds: list[Id] = Field(default_factory=list, max_length=3)
     sourceMode: Literal["strict", "supplemented"] = "supplemented"
     acceptPartial: bool = False

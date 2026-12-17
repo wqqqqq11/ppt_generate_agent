@@ -5,14 +5,14 @@ from sqlalchemy import func, select, update
 
 from app.core.errors import AppError
 from app.core.time import now
-from app.generation_schemas import (
+from app.repositories.models import GenerationJob, Material
+from app.schemas.generation import (
     ConfirmOutline,
     GenerationRequest,
     GenerationView,
     MaterialView,
     TextbookView,
 )
-from app.repositories.models import GenerationJob, Material
 from app.services.documents import fingerprint, lock_workspace
 from app.services.generation import create_generation
 from app.services.llm import require_model
@@ -23,6 +23,10 @@ logger = logging.getLogger("ppt_agent.generation.api")
 
 
 def generation_view(job):
+    if job.request.get("schemaVersion") != "0.4.0":
+        raise AppError(
+            409, "generation_schema_unsupported", "该任务使用已停用的模板配置，请新建生成任务"
+        )
     request = GenerationRequest.model_validate(job.request)
     if request.textbook:
         request.prompt = unit_request_prompt(request.prompt.partition("。")[0])
@@ -63,6 +67,10 @@ def generation_router(settings, sessions):
         job = db.get(GenerationJob, job_id)
         if job is None:
             raise AppError(404, "generation_missing", "生成任务不存在")
+        if job.request.get("schemaVersion") != "0.4.0":
+            raise AppError(
+                409, "generation_schema_unsupported", "该任务使用已停用的结构，请新建任务"
+            )
         return job
 
     @router.get("/generation/config")
@@ -103,7 +111,10 @@ def generation_router(settings, sessions):
         return [
             generation_view(job)
             for job in db.scalars(
-                select(GenerationJob).order_by(GenerationJob.created_at.desc()).limit(20)
+                select(GenerationJob)
+                .where(GenerationJob.request["schemaVersion"].as_string() == "0.4.0")
+                .order_by(GenerationJob.created_at.desc())
+                .limit(20)
             )
         ]
 
@@ -167,7 +178,10 @@ def generation_router(settings, sessions):
             db.scalar(
                 select(func.count())
                 .select_from(GenerationJob)
-                .where(GenerationJob.status.in_(["queued", "running", "awaiting_confirmation"]))
+                .where(
+                    GenerationJob.status.in_(["queued", "running", "awaiting_confirmation"]),
+                    GenerationJob.request["schemaVersion"].as_string() == "0.4.0",
+                )
             )
             or 0
         )

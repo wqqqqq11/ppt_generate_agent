@@ -10,8 +10,8 @@ from pydantic import SecretStr
 from sqlalchemy import func, select, update
 
 from app.core.errors import AppError
-from app.generation_schemas import CourseDraft, GenerationRequest, TeachingOutline
 from app.repositories.models import Deck, GenerationJob
+from app.schemas.generation import CourseDraft, GenerationRequest, TeachingOutline
 from app.services import generation
 from app.services.exports import build_pptx, render_document
 
@@ -129,9 +129,9 @@ def test_generation_outline_confirmation_and_rendered_document(
     assert len(document["pages"]) == 4
     assert "My name is Amy" in str(document)
     assert document["evidence"] == []
-    assert document["pages"][0]["layoutId"] == "english-cover"
+    assert document["pages"][0]["layoutId"] == "cover"
     assert not any(element["type"] == "image" for element in document["pages"][0]["elements"])
-    assert document["spec"]["layoutSetRef"]["id"] == "english-studio"
+    assert document["spec"]["templateId"] == "clean-light"
     events = [record.getMessage().split()[0] for record in application_logs.records]
     expected = [
         "generation_queued",
@@ -191,7 +191,7 @@ def test_late_cancel_during_render_rolls_back_deck(client, generation_environmen
         calls.append(1)
         return draft
 
-    def cancel_render(*args):
+    def cancel_render(*args, **kwargs):
         client.post(f"/api/generations/{job_id}/cancel", json={})
         raise AppError(422, "layout_invalid", "测试排版问题")
 
@@ -334,7 +334,7 @@ def test_schema_valid_dense_pages_fit_without_losing_content(generation_environm
         idempotencyKey="dense-layout",
         prompt="生成小学三年级英语教学课件",
         pageCount=4,
-        templateId="teaching-basic",
+        templateId="clean-light",
     )
     document = generation.build_document(
         GenerationJob(id="dense-layout", model="fixture"), request, outline, draft, []

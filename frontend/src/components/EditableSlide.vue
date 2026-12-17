@@ -52,7 +52,7 @@ function down(event: PointerEvent) {
   emit('select', item.element.id)
   if (event.pointerType === 'touch' && !wasSelected) return
   if (item.element.locked) return
-  const start = { ...resolveSlot(props.page, item.element, props.catalog, props.doc.spec.themeRef.id).frame }
+  const start = { ...resolveSlot(props.page, item.element, props.catalog).frame }
   gesture = { id: item.element.id, start, frame: start, x: event.clientX, y: event.clientY, resize: (event.target as HTMLElement).classList.contains('cw-resize'), box: item.box, pointerId: event.pointerId }
   item.box.setPointerCapture(event.pointerId)
 }
@@ -81,7 +81,7 @@ function key(event: KeyboardEvent) {
   if (!item || props.disabled || item.element.locked) return
   if (event.key === 'Enter' && item.element.type === 'text') { event.preventDefault(); edit(item.element, item.box); return }
   if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(event.key)) {
-    event.preventDefault(); const frame = { ...resolveSlot(props.page, item.element, props.catalog, props.doc.spec.themeRef.id).frame }
+    event.preventDefault(); const frame = { ...resolveSlot(props.page, item.element, props.catalog).frame }
     const delta = event.shiftKey ? 10 : 1
     frame.x = Math.max(0, Math.min(1280-frame.w, frame.x + (event.key === 'ArrowLeft' ? -delta : event.key === 'ArrowRight' ? delta : 0)))
     frame.y = Math.max(0, Math.min(720-frame.h, frame.y + (event.key === 'ArrowUp' ? -delta : event.key === 'ArrowDown' ? delta : 0)))
@@ -117,7 +117,7 @@ function resize() {
 }
 onMounted(() => { observer = new ResizeObserver(resize); if (outer.value) observer.observe(outer.value); draw(); resize() })
 onBeforeUnmount(() => { observer?.disconnect(); generation++; activeText = undefined; gesture = undefined })
-watch(() => [props.page, props.doc.spec.themeRef.id, props.revealed], draw, { deep: true })
+watch(() => [props.page, props.doc.spec.templateId, props.revealed], draw, { deep: true })
 watch(() => props.selectedId, selected)
 defineExpose({ finishText })
 </script>

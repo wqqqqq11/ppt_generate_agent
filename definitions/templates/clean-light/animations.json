@@ -1,0 +1,19 @@
+{
+  "presets": {
+    "question-answer": {
+      "initialVisibility": [
+        "always",
+        "question"
+      ],
+      "revealedVisibility": [
+        "always",
+        "answer"
+      ],
+      "trigger": "click",
+      "effect": "instant",
+      "durationMs": 0,
+      "delayMs": 0,
+      "pptxMode": "expanded-slides"
+    }
+  }
+}

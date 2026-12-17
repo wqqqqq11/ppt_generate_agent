@@ -13,7 +13,8 @@ from app.core.settings import Settings
 from app.core.storage import LocalStorage
 from app.core.time import now
 from app.repositories.models import Asset, Command, Deck, Revision, Workspace
-from app.schemas import CommandRequest, Doc
+from app.schemas.document import CommandRequest, Doc
+from app.services.definitions import get_catalog, validate_document_template
 
 
 def new_id() -> str:
@@ -45,7 +46,21 @@ def read_document(db: Session, deck_id: str, revision: int | None = None) -> Doc
     saved = db.get(Revision, (deck_id, revision or deck.revision))
     if saved is None:
         raise AppError(404, "revision_not_found", "该修订不存在")
+    if saved.document.get("schemaVersion") != "0.4.0":
+        raise AppError(409, "document_schema_unsupported", "该课件使用已停用的文档结构，请新建课件")
     return Doc.model_validate(saved.document)
+
+
+def current_deck_count(db: Session) -> int:
+    return (
+        db.scalar(
+            select(func.count())
+            .select_from(Deck)
+            .join(Revision, (Revision.deck_id == Deck.id) & (Revision.revision == Deck.revision))
+            .where(Revision.document["schemaVersion"].as_string() == "0.4.0")
+        )
+        or 0
+    )
 
 
 def create_sample(db: Session, key: str, storage: LocalStorage, settings: Settings) -> Doc:
@@ -64,7 +79,7 @@ def create_sample(db: Session, key: str, storage: LocalStorage, settings: Settin
     )
     if previous:
         return read_document(db, previous.deck_id, previous.result_revision)
-    if (db.scalar(select(func.count()).select_from(Deck)) or 0) >= settings.max_decks:
+    if current_deck_count(db) >= settings.max_decks:
         raise AppError(429, "deck_quota", "课件数量已达当前工作空间上限")
     doc, image = make_sample()
     asset = doc.assets[0]
@@ -256,8 +271,6 @@ def commit_command(
                 if not operation.title.strip():
                     raise AppError(422, "invalid_title", "课件名称不能为空")
                 data["title"] = operation.title.strip()
-            case "changeTheme":
-                data["spec"]["themeRef"] = {"id": operation.themeId, "version": "1.0.0"}
             case "restoreRevision":
                 data = read_document(db, deck_id, operation.revision).model_dump(mode="json")
     data["revision"] = request.baseRevision + 1
@@ -265,11 +278,12 @@ def commit_command(
         e["assetId"] for p in data["pages"] for e in p["elements"] if e["type"] == "image"
     }
     data["assets"] = [ref for ref in data["assets"] if ref["id"] in used_assets]
-    data["schemaVersion"] = "0.3.0"
+    data["schemaVersion"] = "0.4.0"
     try:
         validated = Doc.model_validate(data)
     except ValidationError:
         raise AppError(422, "document_invalid", "修改违反文档结构或引用规则，请检查内容") from None
+    validate_document_template(validated, get_catalog(validated.spec.templateId))
     # Compare-and-swap protects PostgreSQL and SQLite, independently of in-memory reads.
     changed = db.execute(
         update(Deck)

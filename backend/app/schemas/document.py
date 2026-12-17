@@ -2,27 +2,9 @@
 
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
+from pydantic import Field, StringConstraints, model_validator
 
-Id = Annotated[str, StringConstraints(pattern=r"^[a-zA-Z0-9_-]{1,80}$")]
-Short = Annotated[str, StringConstraints(max_length=160)]
-Text = Annotated[str, StringConstraints(max_length=12000)]
-
-
-class Model(BaseModel):
-    model_config = ConfigDict(extra="forbid", allow_inf_nan=False)
-
-
-class VersionRef(Model):
-    id: Id
-    version: str = "1.0.0"
-
-
-class Frame(Model):
-    x: float = Field(ge=0, le=1280)
-    y: float = Field(ge=0, le=720)
-    w: float = Field(gt=0, le=1280)
-    h: float = Field(gt=0, le=720)
+from app.schemas.common import Canvas, Frame, Id, Model, Short, Text, VersionRef
 
 
 class Run(Model):
@@ -147,33 +129,11 @@ class Page(Model):
     title: Short
     stageIds: list[Id] = []
     objectiveIds: list[Id] = []
-    layoutId: Literal[
-        "cover",
-        "text",
-        "image-text",
-        "table",
-        "formula",
-        "english-cover",
-        "english-objectives",
-        "english-picture",
-        "english-dialogue",
-        "english-practice",
-        "english-summary",
-        "lesson-focus",
-        "lesson-model",
-        "lesson-board",
-        "lesson-gallery",
-    ]
+    layoutId: Id
     layoutVariant: Literal["default", "compact"] = "default"
     elements: list[Element] = Field(min_length=1, max_length=64)
     notes: Text = ""
     classroom: ClassroomPageInfo | None = None
-
-
-class Canvas(Model):
-    widthPx: Literal[1280] = 1280
-    heightPx: Literal[720] = 720
-    cssPxPerInch: Literal[96] = 96
 
 
 class SourceSelection(Model):
@@ -210,8 +170,7 @@ class DeckSpec(Model):
     textbook: TextbookRef
     lessonKind: Literal["new", "review", "exercise", "other"] = "new"
     audience: Short
-    themeRef: VersionRef
-    layoutSetRef: VersionRef
+    templateId: Id
     assumptions: list[Short] = []
     sourcePolicy: SourcePolicy
 
@@ -296,7 +255,7 @@ class Citation(Model):
 
 
 class Doc(Model):
-    schemaVersion: Literal["0.1.0", "0.2.0", "0.3.0"] = "0.3.0"
+    schemaVersion: Literal["0.4.0"] = "0.4.0"
     docId: Id
     revision: int = Field(ge=1)
     title: Annotated[str, StringConstraints(min_length=1, max_length=160)]
@@ -304,20 +263,11 @@ class Doc(Model):
     lessonPlan: LessonPlan
     contentPlan: ContentPlan
     canvas: Canvas = Canvas()
-    styleSetRef: VersionRef
     fontManifestRef: VersionRef
     pages: list[Page] = Field(min_length=1, max_length=40)
     evidence: list[Evidence] = []
     citations: list[Citation] = []
     assets: list[AssetRef] = []
-
-    @model_validator(mode="before")
-    @classmethod
-    def read_legacy_document(cls, value):
-        if isinstance(value, dict) and value.get("schemaVersion") in ("0.1.0", "0.2.0"):
-            # Project old revisions into the current contract without rewriting saved JSON.
-            return {**value, "schemaVersion": "0.3.0"}
-        return value
 
     @model_validator(mode="after")
     def integrity(self):
@@ -383,11 +333,6 @@ class Rename(Model):
     title: Annotated[str, StringConstraints(min_length=1, max_length=160)]
 
 
-class ChangeTheme(Model):
-    op: Literal["changeTheme"]
-    themeId: Literal["jade", "navy"]
-
-
 class Restore(Model):
     op: Literal["restoreRevision"]
     revision: int = Field(ge=1)
@@ -449,7 +394,6 @@ Operation = Annotated[
     ReplaceText
     | SetNotes
     | Rename
-    | ChangeTheme
     | Restore
     | SetFrame
     | SetVisual

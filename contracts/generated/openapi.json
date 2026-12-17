@@ -380,12 +380,86 @@
       "get": {
         "summary": "Definitions",
         "operationId": "definitions_api_definitions_get",
+        "parameters": [
+          {
+            "name": "templateId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Templateid"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "Successful Response",
             "content": {
               "application/json": {
                 "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/template-assets/{template_id}/{asset_id}": {
+      "get": {
+        "summary": "Get Template Asset",
+        "operationId": "get_template_asset_api_template_assets__template_id___asset_id__get",
+        "parameters": [
+          {
+            "name": "template_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Template Id"
+            }
+          },
+          {
+            "name": "asset_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Asset Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
               }
             }
           }
@@ -1042,30 +1116,6 @@
         "type": "object",
         "title": "Canvas"
       },
-      "ChangeTheme": {
-        "properties": {
-          "op": {
-            "type": "string",
-            "const": "changeTheme",
-            "title": "Op"
-          },
-          "themeId": {
-            "type": "string",
-            "enum": [
-              "jade",
-              "navy"
-            ],
-            "title": "Themeid"
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "op",
-          "themeId"
-        ],
-        "title": "ChangeTheme"
-      },
       "Citation": {
         "properties": {
           "id": {
@@ -1206,9 +1256,6 @@
                   "$ref": "#/components/schemas/Rename"
                 },
                 {
-                  "$ref": "#/components/schemas/ChangeTheme"
-                },
-                {
                   "$ref": "#/components/schemas/Restore"
                 },
                 {
@@ -1239,7 +1286,6 @@
               "discriminator": {
                 "propertyName": "op",
                 "mapping": {
-                  "changeTheme": "#/components/schemas/ChangeTheme",
                   "deleteElement": "#/components/schemas/DeleteElement",
                   "insertElement": "#/components/schemas/InsertElement",
                   "renameDeck": "#/components/schemas/Rename",
@@ -1395,11 +1441,10 @@
             "maxLength": 160,
             "title": "Audience"
           },
-          "themeRef": {
-            "$ref": "#/components/schemas/VersionRef"
-          },
-          "layoutSetRef": {
-            "$ref": "#/components/schemas/VersionRef"
+          "templateId": {
+            "type": "string",
+            "pattern": "^[a-zA-Z0-9_-]{1,80}$",
+            "title": "Templateid"
           },
           "assumptions": {
             "items": {
@@ -1422,8 +1467,7 @@
           "grade",
           "textbook",
           "audience",
-          "themeRef",
-          "layoutSetRef",
+          "templateId",
           "sourcePolicy"
         ],
         "title": "DeckSpec"
@@ -1497,13 +1541,9 @@
         "properties": {
           "schemaVersion": {
             "type": "string",
-            "enum": [
-              "0.1.0",
-              "0.2.0",
-              "0.3.0"
-            ],
+            "const": "0.4.0",
             "title": "Schemaversion",
-            "default": "0.3.0"
+            "default": "0.4.0"
           },
           "docId": {
             "type": "string",
@@ -1537,9 +1577,6 @@
               "heightPx": 720,
               "cssPxPerInch": 96
             }
-          },
-          "styleSetRef": {
-            "$ref": "#/components/schemas/VersionRef"
           },
           "fontManifestRef": {
             "$ref": "#/components/schemas/VersionRef"
@@ -1587,7 +1624,6 @@
           "spec",
           "lessonPlan",
           "contentPlan",
-          "styleSetRef",
           "fontManifestRef",
           "pages"
         ],
@@ -1904,6 +1940,12 @@
       },
       "GenerationRequest": {
         "properties": {
+          "schemaVersion": {
+            "type": "string",
+            "const": "0.4.0",
+            "title": "Schemaversion",
+            "default": "0.4.0"
+          },
           "idempotencyKey": {
             "type": "string",
             "pattern": "^[a-zA-Z0-9_-]{1,80}$",
@@ -1932,22 +1974,9 @@
             "title": "Pagecount",
             "default": 8
           },
-          "themeId": {
-            "type": "string",
-            "enum": [
-              "jade",
-              "navy"
-            ],
-            "title": "Themeid",
-            "default": "jade"
-          },
           "templateId": {
             "type": "string",
-            "enum": [
-              "auto",
-              "teaching-basic",
-              "english-studio"
-            ],
+            "pattern": "^[a-zA-Z0-9_-]{1,80}$",
             "title": "Templateid",
             "default": "auto"
           },
@@ -2696,23 +2725,7 @@
           },
           "layoutId": {
             "type": "string",
-            "enum": [
-              "cover",
-              "text",
-              "image-text",
-              "table",
-              "formula",
-              "english-cover",
-              "english-objectives",
-              "english-picture",
-              "english-dialogue",
-              "english-practice",
-              "english-summary",
-              "lesson-focus",
-              "lesson-model",
-              "lesson-board",
-              "lesson-gallery"
-            ],
+            "pattern": "^[a-zA-Z0-9_-]{1,80}$",
             "title": "Layoutid"
           },
           "layoutVariant": {

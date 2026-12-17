@@ -209,6 +209,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/template-assets/{template_id}/{asset_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Template Asset */
+        get: operations["get_template_asset_api_template_assets__template_id___asset_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/decks": {
         parameters: {
             query?: never;
@@ -467,19 +484,6 @@ export interface components {
              */
             cssPxPerInch: 96;
         };
-        /** ChangeTheme */
-        ChangeTheme: {
-            /**
-             * @description discriminator enum property added by openapi-typescript
-             * @enum {string}
-             */
-            op: "changeTheme";
-            /**
-             * Themeid
-             * @enum {string}
-             */
-            themeId: "jade" | "navy";
-        };
         /** Citation */
         Citation: {
             /** Id */
@@ -529,7 +533,7 @@ export interface components {
             /** Reason */
             reason: string;
             /** Operations */
-            operations: (components["schemas"]["ReplaceText"] | components["schemas"]["SetNotes"] | components["schemas"]["Rename"] | components["schemas"]["ChangeTheme"] | components["schemas"]["Restore"] | components["schemas"]["SetFrame"] | components["schemas"]["SetVisual"] | components["schemas"]["SetCrop"] | components["schemas"]["SetProtection"] | components["schemas"]["InsertElement"] | components["schemas"]["DeleteElement"] | components["schemas"]["ReorderElements"] | components["schemas"]["ReplaceImage"])[];
+            operations: (components["schemas"]["ReplaceText"] | components["schemas"]["SetNotes"] | components["schemas"]["Rename"] | components["schemas"]["Restore"] | components["schemas"]["SetFrame"] | components["schemas"]["SetVisual"] | components["schemas"]["SetCrop"] | components["schemas"]["SetProtection"] | components["schemas"]["InsertElement"] | components["schemas"]["DeleteElement"] | components["schemas"]["ReorderElements"] | components["schemas"]["ReplaceImage"])[];
         };
         /** ConfirmOutline */
         ConfirmOutline: {
@@ -588,8 +592,8 @@ export interface components {
             lessonKind: "new" | "review" | "exercise" | "other";
             /** Audience */
             audience: string;
-            themeRef: components["schemas"]["VersionRef"];
-            layoutSetRef: components["schemas"]["VersionRef"];
+            /** Templateid */
+            templateId: string;
             /**
              * Assumptions
              * @default []
@@ -628,10 +632,10 @@ export interface components {
         Doc: {
             /**
              * Schemaversion
-             * @default 0.3.0
-             * @enum {string}
+             * @default 0.4.0
+             * @constant
              */
-            schemaVersion: "0.1.0" | "0.2.0" | "0.3.0";
+            schemaVersion: "0.4.0";
             /** Docid */
             docId: string;
             /** Revision */
@@ -649,7 +653,6 @@ export interface components {
              *     }
              */
             canvas: components["schemas"]["Canvas"];
-            styleSetRef: components["schemas"]["VersionRef"];
             fontManifestRef: components["schemas"]["VersionRef"];
             /** Pages */
             pages: components["schemas"]["Page"][];
@@ -783,6 +786,12 @@ export interface components {
         };
         /** GenerationRequest */
         GenerationRequest: {
+            /**
+             * Schemaversion
+             * @default 0.4.0
+             * @constant
+             */
+            schemaVersion: "0.4.0";
             /** Idempotencykey */
             idempotencyKey: string;
             /**
@@ -797,17 +806,10 @@ export interface components {
              */
             pageCount: number;
             /**
-             * Themeid
-             * @default jade
-             * @enum {string}
-             */
-            themeId: "jade" | "navy";
-            /**
              * Templateid
              * @default auto
-             * @enum {string}
              */
-            templateId: "auto" | "teaching-basic" | "english-studio";
+            templateId: string;
             /** Materialids */
             materialIds?: string[];
             /**
@@ -1056,11 +1058,8 @@ export interface components {
              * @default []
              */
             objectiveIds: string[];
-            /**
-             * Layoutid
-             * @enum {string}
-             */
-            layoutId: "cover" | "text" | "image-text" | "table" | "formula" | "english-cover" | "english-objectives" | "english-picture" | "english-dialogue" | "english-practice" | "english-summary" | "lesson-focus" | "lesson-model" | "lesson-board" | "lesson-gallery";
+            /** Layoutid */
+            layoutId: string;
             /**
              * Layoutvariant
              * @default default
@@ -1914,7 +1913,9 @@ export interface operations {
     };
     definitions_api_definitions_get: {
         parameters: {
-            query?: never;
+            query?: {
+                templateId?: string | null;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -1928,6 +1929,47 @@ export interface operations {
                 };
                 content: {
                     "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_template_asset_api_template_assets__template_id___asset_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                template_id: string;
+                asset_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

@@ -43,6 +43,7 @@ jobs:
           uv run --locked ruff check app tests migrations ../scripts
           uv run --locked ruff format --check app tests migrations ../scripts
           uv run --locked mypy app
+          uv run --locked python -X utf8 -m app.cli check-templates
           uv run --locked pytest
       - name: PostgreSQL integration
         working-directory: backend

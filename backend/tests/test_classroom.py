@@ -11,13 +11,13 @@ from pydantic import SecretStr, ValidationError
 
 from app.core.errors import AppError
 from app.core.storage import LocalStorage
-from app.generation_schemas import (
+from app.repositories.models import Asset, GenerationJob, Material
+from app.schemas.generation import (
     ClassroomDraft,
     ClassroomOutline,
     GenerationRequest,
     LearningVisual,
 )
-from app.repositories.models import Asset, GenerationJob, Material
 from app.services import generation
 from app.services.classroom import expanded_presentation
 from app.services.exports import build_pptx, render_document
@@ -290,7 +290,7 @@ def test_unmatched_image_keeps_text_and_answer_on_the_page(classroom_fixture, vi
     activity.answer = ["It's an elephant."]
     document = make_document((outline, draft))
     page = document.pages[1]
-    assert page.layoutId == "lesson-board"
+    assert page.layoutId == "board"
     assert page.classroom.materialSubjects == []
     assert all(element.type != "image" for element in page.elements)
     assert [
@@ -315,7 +315,7 @@ def test_partly_matched_gallery_reflows_surviving_images_and_labels(classroom_fi
     activity.answer = []
     document = make_document((outline, draft))
     page = document.pages[1]
-    assert page.layoutId == {1: "lesson-focus", 2: "lesson-gallery"}[remaining]
+    assert page.layoutId == {1: "focus", 2: "gallery"}[remaining]
     assert page.classroom.materialSubjects == [visual.subject for visual in kept]
     assert [element.slotId for element in page.elements if element.type == "image"] == [
         f"visual{index}" for index in range(1, remaining + 1)
@@ -388,7 +388,7 @@ def test_generation_worker_uses_new_contract_without_model_calls(
     page = stored["pages"][1]
     images = [element["assetId"] for element in page["elements"] if element["type"] == "image"]
     if missing_image:
-        assert not images and page["layoutId"] == "lesson-board"
+        assert not images and page["layoutId"] == "board"
         assert "illustration_skipped page_id=p2" in application_logs.text
         assert "content_repair_requested" not in application_logs.text
     else:
@@ -401,7 +401,7 @@ def test_subject_text_does_not_implicitly_bind_a_material_image(classroom_fixtur
     draft.pages[1].activity.materials = [LearningVisual(subject="cat", query="cat")]
     draft.pages[1].activity.answer = ["It's a cat."]
     document = make_document((outline, draft))
-    assert document.pages[1].layoutId == "lesson-board"
+    assert document.pages[1].layoutId == "board"
     assert not any(element.type == "image" for element in document.pages[1].elements)
 
 

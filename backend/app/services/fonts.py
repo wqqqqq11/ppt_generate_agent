@@ -5,7 +5,7 @@ from pathlib import Path
 from fontTools.ttLib import TTFont
 
 from app.core.errors import AppError
-from app.schemas import Doc
+from app.schemas.document import Doc
 
 
 @lru_cache(maxsize=4)

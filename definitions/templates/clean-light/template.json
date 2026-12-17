@@ -1,0 +1,18 @@
+{
+  "id": "clean-light",
+  "name": "简洁明亮",
+  "description": "浅色背景、蓝金强调与独立教学区域，适用于图文课堂任务。",
+  "canvas": {
+    "widthPx": 1280,
+    "heightPx": 720,
+    "cssPxPerInch": 96
+  },
+  "files": {
+    "theme": "theme.json",
+    "styles": "styles.json",
+    "tone": "tone.json",
+    "layouts": "layouts.json",
+    "animations": "animations.json"
+  },
+  "assets": []
+}

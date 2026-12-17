@@ -16,7 +16,7 @@ from app.core.settings import Settings
 from app.core.storage import LocalStorage
 from app.repositories.database import make_sessions
 from app.repositories.models import Revision
-from app.schemas import CommandRequest
+from app.schemas.document import CommandRequest
 from app.services.documents import commit_command, create_sample, new_id
 from app.services.textbook_images import TextbookManifest, import_images, search_images
 

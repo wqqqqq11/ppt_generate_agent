@@ -7,7 +7,7 @@ from PIL import Image, ImageOps, UnidentifiedImageError
 from app.core.errors import AppError
 from app.core.storage import LocalStorage
 from app.repositories.models import Asset
-from app.schemas import AssetRef
+from app.schemas.document import AssetRef
 
 
 def reference_asset(db, asset_id):

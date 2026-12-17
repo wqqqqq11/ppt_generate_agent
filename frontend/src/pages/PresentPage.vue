@@ -24,8 +24,9 @@ function key(event: KeyboardEvent) {
 async function load() {
   loading.value=true; error.value=''
   try {
-    const result=await Promise.all([api<Doc>(`/decks/${route.params.id}`),api<Catalog>('/definitions')])
-    doc.value=result[0]; catalog.value=result[1]
+    const document = await api<Doc>('/decks/' + route.params.id)
+    const definitions = await api<Catalog>('/definitions?templateId=' + encodeURIComponent(document.spec.templateId))
+    doc.value=document; catalog.value=definitions
     const requested=Number(route.query.page ?? 1)-1
     index.value=Number.isInteger(requested) ? Math.max(0,Math.min(requested,doc.value.pages.length-1)) : 0
     revealed.value=false

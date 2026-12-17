@@ -48,6 +48,7 @@ COPY backend/migrations/ ./migrations/
 COPY backend/alembic.ini ./
 COPY definitions/ /app/definitions/
 COPY --from=frontend /build/frontend/dist/ /app/frontend/dist/
+RUN uv run --no-sync python -X utf8 -m app.cli check-templates
 USER app:app
 EXPOSE 8000
 CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--no-access-log"]

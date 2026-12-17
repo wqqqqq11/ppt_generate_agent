@@ -26,6 +26,6 @@ async function draw() {
 function resize() { if (outer.value && inner.value) inner.value.style.transform = `scale(${outer.value.clientWidth / 1280})` }
 onMounted(() => { observer = new ResizeObserver(resize); if (outer.value) observer.observe(outer.value); draw(); resize() })
 onBeforeUnmount(() => { observer?.disconnect(); generation++ })
-watch(() => [props.page, props.doc.spec.themeRef.id, props.revealed], draw, { deep: true })
+watch(() => [props.page, props.doc.spec.templateId, props.revealed], draw, { deep: true })
 </script>
 <template><div ref="outer" class="slide-viewport" :aria-hidden="thumbnail || undefined"><div ref="inner" class="slide-logical" /></div></template>

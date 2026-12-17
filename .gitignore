@@ -3,8 +3,8 @@
 /library/
 /var/
 
-# Local template, theme and illustration definitions
-/definitions/
+# Template packages and their managed fixed assets ship with the application.
+# Teaching libraries and business runtime files remain excluded above.
 
 # Secrets and machine-specific configuration
 .env

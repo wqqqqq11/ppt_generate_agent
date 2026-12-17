@@ -23,9 +23,9 @@ from app.core.settings import Settings
 from app.core.storage import LocalStorage
 from app.core.time import now
 from app.repositories.models import Asset, ExportJob, Revision
-from app.schemas import Doc
+from app.schemas.document import Doc
 from app.services.classroom import expanded_presentation
-from app.services.definitions import get_catalog
+from app.services.definitions import get_catalog, template_asset, validate_document_template
 from app.services.documents import fingerprint
 from app.services.fonts import font_manifest, validate_glyphs
 
@@ -95,10 +95,16 @@ def claim_export(job_id: str, settings: Settings, sessions) -> int | None:
 
 
 def render_document(
-    doc: Doc, assets: dict[str, str], settings: Settings
+    doc: Doc, assets: dict[str, str], settings: Settings, *, catalog: dict | None = None
 ) -> tuple[dict, dict[str, bytes]]:
-    catalog = get_catalog()
+    catalog = catalog or get_catalog(doc.spec.templateId)
+    validate_document_template(doc, catalog)
     assets = dict(assets)
+    for asset_id in catalog["assets"]:
+        payload, media_type = template_asset(catalog["id"], asset_id)
+        assets[f"template:{asset_id}"] = (
+            f"data:{media_type};base64,{base64.b64encode(payload).decode()}"
+        )
     missing = [ref.id for ref in doc.assets if ref.id not in assets]
     if missing:
         raise AppError(409, "asset_unavailable", "渲染所需图片尚未加载", assetIds=missing)
@@ -178,7 +184,7 @@ def render_document(
             # Rasterize one visual object at a time on transparency. Other page objects
             # must never be baked into a picture when the teacher changes the layering.
             page.add_style_tag(
-                content=".cw-slide{background:transparent!important}.cw-decoration,.cw-accent,.cw-footer,.cw-element{visibility:hidden!important}.cw-element[data-raster=true]{visibility:visible!important}"
+                content=".cw-slide{background:transparent!important}.cw-decoration,.cw-accent,.cw-footer,.cw-element{visibility:hidden!important}.cw-element[data-raster=true],.cw-decoration[data-raster=true]{visibility:visible!important}"
             )
             for doc_page in doc.pages:
                 for element in doc_page.elements:
@@ -187,6 +193,18 @@ def render_document(
                         locator.evaluate("el => el.dataset.raster = 'true'")
                         rasters[element.id] = locator.screenshot(type="png", omit_background=True)
                         locator.evaluate("el => delete el.dataset.raster")
+            for doc_page in doc.pages:
+                for decoration in catalog["decorations"][doc_page.layoutId]:
+                    if decoration["kind"] != "image":
+                        continue
+                    locator = page.locator(
+                        f'[data-page-id="{doc_page.id}"] [data-decoration-id="{decoration["id"]}"]'
+                    )
+                    locator.evaluate("el => el.dataset.raster = 'true'")
+                    rasters[f"decoration:{doc_page.id}:{decoration['id']}"] = locator.screenshot(
+                        type="png", omit_background=True
+                    )
+                    locator.evaluate("el => delete el.dataset.raster")
             snapshot["browserVersion"] = browser.version
             snapshot["fontFiles"] = font_files
             snapshot["fontFingerprint"] = font_digest
@@ -223,52 +241,74 @@ def text_frame(frame):
 def build_pptx(doc: Doc, snapshot: dict, rasters: dict[str, bytes]) -> tuple[bytes, dict]:
     if fingerprint(doc.model_dump(mode="json")) != snapshot["inputHash"]:
         raise AppError(409, "snapshot_mismatch", "排版快照已过期")
-    catalog = get_catalog()
+    catalog = get_catalog(doc.spec.templateId)
+    validate_document_template(doc, catalog)
     if snapshot["definitionsFingerprint"] != catalog["fingerprint"]:
         raise AppError(409, "definitions_changed", "排版依赖已更新，请重新导出")
-    theme = catalog["themes"][doc.spec.themeRef.id]
+    theme = catalog["palette"]
     prs = Presentation()
     prs.slide_width, prs.slide_height = Emu(px_to_emu(1280)), Emu(px_to_emu(720))
     prs.core_properties.title = doc.title
     prs.core_properties.subject = "教学课件草稿；请完成教学内容与目标软件兼容核验"
     statuses = []
-    for page_number, (source_page, measured_page) in enumerate(
-        zip(doc.pages, snapshot["pages"], strict=True), 1
-    ):
+    for source_page, measured_page in zip(doc.pages, snapshot["pages"], strict=True):
         if source_page.id != measured_page["pageId"]:
             raise AppError(409, "snapshot_mismatch", "页面快照不一致")
         slide = prs.slides.add_slide(prs.slide_layouts[6])
         slide.background.fill.solid()
         slide.background.fill.fore_color.rgb = rgb(theme["background"])
-        accent = slide.shapes.add_shape(
-            MSO_AUTO_SHAPE_TYPE.ROUNDED_RECTANGLE,
-            px_to_emu(78 if source_page.layoutId == "cover" else 64),
-            px_to_emu(108 if source_page.layoutId == "cover" else 30),
-            px_to_emu(64 if source_page.layoutId == "cover" else 44),
-            px_to_emu(6),
-        )
-        accent.fill.solid()
-        accent.fill.fore_color.rgb = rgb(theme["accent"])
-        accent.line.fill.background()
-        for decoration in (
-            catalog.get("decorations", {})
-            .get(doc.spec.themeRef.id, {})
-            .get(source_page.layoutId, [])
-        ):
-            frame = decoration["frame"]
-            shape = slide.shapes.add_shape(
-                {
-                    "rect": MSO_AUTO_SHAPE_TYPE.RECTANGLE,
-                    "roundRect": MSO_AUTO_SHAPE_TYPE.ROUNDED_RECTANGLE,
-                    "ellipse": MSO_AUTO_SHAPE_TYPE.OVAL,
-                }[decoration["preset"]],
-                *[px_to_emu(frame[k]) for k in ("x", "y", "w", "h")],
-            )
-            if decoration["preset"] == "roundRect":
-                shape.adjustments[0] = min(0.5, 24 / min(frame["w"], frame["h"]))
-            shape.fill.solid()
-            shape.fill.fore_color.rgb = rgb(decoration["fill"])
-            shape.line.fill.background()
+        for decoration in catalog["decorations"][source_page.layoutId]:
+            f = decoration["frame"]
+            x, y, w, h = [Emu(px_to_emu(f[key])) for key in ("x", "y", "w", "h")]
+            if decoration["kind"] == "image":
+                key = f"decoration:{source_page.id}:{decoration['id']}"
+                shape = slide.shapes.add_picture(io.BytesIO(rasters[key]), x, y, w, h)
+            elif decoration["kind"] == "text":
+                shape = slide.shapes.add_textbox(x, y, w, h)
+                text_frame(shape.text_frame)
+                paragraph = shape.text_frame.paragraphs[0]
+                paragraph.alignment = {
+                    "left": PP_ALIGN.LEFT,
+                    "center": PP_ALIGN.CENTER,
+                    "right": PP_ALIGN.RIGHT,
+                }[decoration["align"]]
+                paragraph.line_spacing = Pt(decoration["fontSizePt"] * decoration["lineHeight"])
+                measured_decoration = next(
+                    (
+                        item
+                        for item in measured_page["decorations"]
+                        if item["id"] == decoration["id"]
+                    ),
+                    None,
+                )
+                if measured_decoration is None:
+                    raise AppError(409, "snapshot_mismatch", "模板装饰缺少实际排版结果")
+                for line_index, line in enumerate(measured_decoration["lines"]):
+                    if line_index:
+                        paragraph.add_line_break()
+                    run = paragraph.add_run()
+                    run.text = line
+                    set_font(
+                        run, decoration["fontSizePt"], decoration["color"], catalog["fontFamily"]
+                    )
+            else:
+                shape = slide.shapes.add_shape(
+                    {
+                        "rect": MSO_AUTO_SHAPE_TYPE.RECTANGLE,
+                        "roundRect": MSO_AUTO_SHAPE_TYPE.ROUNDED_RECTANGLE,
+                        "ellipse": MSO_AUTO_SHAPE_TYPE.OVAL,
+                    }[decoration["preset"]],
+                    x,
+                    y,
+                    w,
+                    h,
+                )
+                if decoration["preset"] == "roundRect":
+                    shape.adjustments[0] = min(0.5, decoration["radiusPx"] / min(f["w"], f["h"]))
+                shape.fill.solid()
+                shape.fill.fore_color.rgb = rgb(decoration["fill"])
+                shape.line.fill.background()
+            shape.name = f"template_{decoration['id']}"
         for element, measured in zip(source_page.elements, measured_page["elements"], strict=True):
             if element.id != measured["id"]:
                 raise AppError(409, "snapshot_mismatch", "元素快照不一致")
@@ -310,13 +350,11 @@ def build_pptx(doc: Doc, snapshot: dict, rasters: dict[str, bytes]) -> tuple[byt
                                 if tone in {"accent", "success"}
                                 else theme["muted"]
                                 if tone == "muted"
-                                else "#9b410d"
+                                else theme["warning"]
                                 if tone == "warning"
                                 else measured["color"]
                             )
-                            tone_style = (
-                                catalog.get("tones", {}).get(doc.spec.themeRef.id, {}).get(tone, {})
-                            )
+                            tone_style = catalog["tones"][tone]
                             color = (
                                 tone_style.get("color", color)
                                 if tone != "default" or element.role != "caption"
@@ -334,7 +372,10 @@ def build_pptx(doc: Doc, snapshot: dict, rasters: dict[str, bytes]) -> tuple[byt
                                 highlight = OxmlElement("a:highlight")
                                 fill = OxmlElement("a:srgbClr")
                                 fill.set(
-                                    "val", tone_style.get("backgroundColor", "#FFF0B3").lstrip("#")
+                                    "val",
+                                    tone_style.get("backgroundColor", theme["highlight"]).lstrip(
+                                        "#"
+                                    ),
                                 )
                                 highlight.append(fill)
                                 run._r.get_or_add_rPr().append(highlight)
@@ -365,7 +406,7 @@ def build_pptx(doc: Doc, snapshot: dict, rasters: dict[str, bytes]) -> tuple[byt
                         cell.fill.fore_color.rgb = rgb(
                             theme["accent"]
                             if row_index == 0
-                            else "#f1f6f4"
+                            else theme["tableStripe"]
                             if row_index % 2 == 0
                             else theme["background"]
                         )
@@ -378,7 +419,7 @@ def build_pptx(doc: Doc, snapshot: dict, rasters: dict[str, bytes]) -> tuple[byt
                         set_font(
                             run,
                             measured["fontSizePt"],
-                            "#ffffff" if row_index == 0 else theme["text"],
+                            theme["tableHeaderText"] if row_index == 0 else theme["text"],
                             bold=row_index == 0,
                         )
             elif element.type == "shape":
@@ -402,17 +443,6 @@ def build_pptx(doc: Doc, snapshot: dict, rasters: dict[str, bytes]) -> tuple[byt
                         shape._element.spPr.get_or_add_ln().append(arrow)
             shape.name = element.id
             statuses.append(status)
-        for label, footer_x, width in [
-            (f"{doc.spec.subject}  /  {doc.spec.grade}", 64, 1000),
-            (f"{page_number:02d}", 1180, 36),
-        ]:
-            shape = slide.shapes.add_textbox(
-                px_to_emu(footer_x), px_to_emu(674), px_to_emu(width), px_to_emu(22)
-            )
-            text_frame(shape.text_frame)
-            run = shape.text_frame.paragraphs[0].add_run()
-            run.text = label
-            set_font(run, 10.5, theme["muted"])
         if source_page.notes:
             slide.notes_slide.notes_text_frame.text = source_page.notes
     output = io.BytesIO()
@@ -474,14 +504,15 @@ def run_export(job_id: str, settings: Settings, sessions) -> bool:
         update_log_context(stage="export_layout")
         source_page_count = len(doc.pages)
         source_input_hash = fingerprint(doc.model_dump(mode="json"))
-        doc, step_mapping = expanded_presentation(doc)
+        catalog = get_catalog(doc.spec.templateId)
+        doc, step_mapping = expanded_presentation(doc, catalog)
         logger.info(
             "export_layout_started deck_id=%s revision=%s page_count=%s",
             deck_id,
             revision_number,
             len(doc.pages),
         )
-        snapshot, rasters = render_document(doc, assets, settings)
+        snapshot, rasters = render_document(doc, assets, settings, catalog=catalog)
         logger.info("export_layout_passed")
         update_log_context(stage="pptx_building")
         logger.info("pptx_build_started")
@@ -491,6 +522,9 @@ def run_export(job_id: str, settings: Settings, sessions) -> bool:
             presentationSlideCount=len(doc.pages),
             sourceInputHash=source_input_hash,
             steps=step_mapping,
+            templateId=catalog["id"],
+            animationMode="expanded-slides",
+            nativeAnimation=False,
         )
         logger.info(
             "pptx_build_completed byte_length=%s package_check=%s",

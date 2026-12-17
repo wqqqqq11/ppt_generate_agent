@@ -11,20 +11,20 @@ from app.core.errors import AppError
 from app.core.logging import log_job, update_log_context
 from app.core.storage import LocalStorage
 from app.core.time import now
-from app.generation_schemas import (
+from app.repositories.models import Asset, Deck, GenerationJob, Material, Revision
+from app.schemas.document import Doc
+from app.schemas.generation import (
     ClassroomDraft,
     ClassroomOutline,
     GenerationRequest,
     OutlinePage,
     TeachingOutline,
 )
-from app.repositories.models import Asset, Deck, GenerationJob, Material, Revision
-from app.schemas import Doc
-from app.services.classroom import compose_classroom, legacy_content
-from app.services.documents import fingerprint, lock_workspace, new_id
+from app.services.classroom import compose_classroom, metadata_content
+from app.services.definitions import get_catalog, validate_document_template
+from app.services.documents import current_deck_count, fingerprint, lock_workspace, new_id
 from app.services.exports import render_document
 from app.services.llm import generate_json, require_model
-from app.services.templates import apply_template
 from app.services.textbook_catalog import (
     GRADES,
     SUBJECTS,
@@ -96,17 +96,23 @@ def create_generation(db, request, settings):
         if existing.request_hash != digest:
             raise AppError(409, "idempotency_conflict", "同一个请求标识不能用于不同生成需求")
         return existing
+    catalog = get_catalog(request.templateId)
+    request = request.model_copy(update={"templateId": catalog["id"]})
+    payload = request.model_dump(mode="json")
     active = (
         db.scalar(
             select(func.count())
             .select_from(GenerationJob)
-            .where(GenerationJob.status.in_(["queued", "running", "awaiting_confirmation"]))
+            .where(
+                GenerationJob.status.in_(["queued", "running", "awaiting_confirmation"]),
+                GenerationJob.request["schemaVersion"].as_string() == "0.4.0",
+            )
         )
         or 0
     )
     if active >= settings.max_active_generations:
         raise AppError(429, "generation_quota", "请先完成或取消已有生成任务")
-    if (db.scalar(select(func.count()).select_from(Deck)) or 0) >= settings.max_decks:
+    if current_deck_count(db) >= settings.max_decks:
         raise AppError(429, "deck_quota", "课件数量已达上限")
     if request.textbook:
         request = prepare_textbook(db, request, settings)
@@ -146,12 +152,12 @@ def source_context(materials):
     ]
 
 
-def fit_document(document, assets, settings):
+def fit_document(document, assets, settings, catalog=None):
     """Keep default pages unchanged; compact only measured overflow pages within readable bounds."""
     started = perf_counter()
     logger.info("layout_check_started variant=default page_count=%s", len(document.pages))
     try:
-        render_document(document, assets, settings)
+        render_document(document, assets, settings, catalog=catalog)
         logger.info(
             "layout_check_passed variant=default duration_ms=%s",
             round((perf_counter() - started) * 1000),
@@ -180,7 +186,7 @@ def fit_document(document, assets, settings):
         if page.id in affected:
             page.layoutVariant = "compact"
     try:
-        render_document(fitted, assets, settings)
+        render_document(fitted, assets, settings, catalog=catalog)
     except AppError as error:
         logger.warning(
             "layout_check_failed variant=compact code=%s duration_ms=%s diagnostics=%s",
@@ -198,12 +204,14 @@ def fit_document(document, assets, settings):
     return fitted, True
 
 
-def build_document(job, request, outline, draft, materials, use_template=True, asset_choices=None):
+def build_document(job, request, outline, draft, materials, asset_choices=None, catalog=None):
+    catalog = catalog or get_catalog(request.templateId)
+    roles = catalog["layoutRoles"]
     if isinstance(draft, ClassroomDraft):
         base = build_document(
-            job, request, outline, legacy_content(draft), materials, use_template=False
+            job, request, outline, metadata_content(draft), materials, catalog=catalog
         )
-        return compose_classroom(base, outline, draft, materials, asset_choices)
+        return compose_classroom(base, outline, draft, materials, asset_choices, catalog)
     if len(draft.pages) != len(outline.pages):
         raise AppError(422, "page_count", "模型生成页数与确认大纲不一致")
     blocks = {
@@ -244,11 +252,11 @@ def build_document(job, request, outline, draft, materials, use_template=True, a
         page_id = f"p{index + 1}"
         title = content.heading.strip() or planned.title
         title_element = text_element(page_id, "title", "title", [title])
-        layout, body_slot = "text", "main"
+        layout, body_slot = roles["text"], "main"
         elements = [title_element]
         notes = content.notes
         if content.columns:
-            layout, body_slot = "table", "caption"
+            layout, body_slot = roles["table"], "caption"
             if len(content.paragraphs) != 1:
                 raise AppError(422, "draft_invalid", "表格页只允许一句图表说明，请重试生成")
             elements.append(
@@ -264,7 +272,7 @@ def build_document(job, request, outline, draft, materials, use_template=True, a
                 }
             )
         elif content.formula:
-            layout = "formula"
+            layout = roles["formula"]
             elements.append(
                 {
                     "id": f"{page_id}_formula",
@@ -282,7 +290,7 @@ def build_document(job, request, outline, draft, materials, use_template=True, a
             if not source or source[1]["type"] != "image":
                 raise AppError(422, "image_reference", "模型引用了不可用的图片")
             material, image = source
-            layout = "image-text"
+            layout = roles["imageText"]
             assets[image["assetId"]] = {
                 "id": image["assetId"],
                 "sha256": image["sha256"],
@@ -378,8 +386,7 @@ def build_document(job, request, outline, draft, materials, use_template=True, a
                 if textbook
                 else {"publisher": "未指定", "edition": "未指定", "volume": "未指定"},
                 "audience": outline.grade,
-                "themeRef": {"id": request.themeId},
-                "layoutSetRef": {"id": "teaching-basic"},
+                "templateId": catalog["id"],
                 "assumptions": [
                     "AI 生成教学草稿，需教师核验内容、活动与学段适配",
                     f"模型 {job.model}"[:160],
@@ -410,7 +417,6 @@ def build_document(job, request, outline, draft, materials, use_template=True, a
                 "stages": stages,
             },
             "contentPlan": {"id": new_id(), "pages": plans},
-            "styleSetRef": {"id": "teaching-basic"},
             "fontManifestRef": {"id": "noto-sans-sc"},
             "pages": pages,
             "evidence": list(evidence.values()),
@@ -418,7 +424,8 @@ def build_document(job, request, outline, draft, materials, use_template=True, a
             "assets": list(assets.values()),
         }
     )
-    return apply_template(document, request, outline, draft) if use_template else document
+    validate_document_template(document, catalog)
+    return document
 
 
 @log_job
@@ -428,6 +435,9 @@ def run_generation(job_id, settings, sessions):
         job = db.get(GenerationJob, job_id)
         if not job or job.status not in {"queued", "running"}:
             logger.info("generation_skipped reason=not_runnable")
+            return False
+        if job.request.get("schemaVersion") != "0.4.0":
+            logger.info("generation_skipped reason=unsupported_schema")
             return False
         if job.status == "running" and job.lease_until and job.lease_until > now():
             logger.info("generation_skipped reason=lease_active")
@@ -486,6 +496,7 @@ def run_generation(job_id, settings, sessions):
                 logger.info("generation_discarded reason=cancelled_or_lease_lost")
                 return False
             request = GenerationRequest.model_validate(job.request)
+            catalog = get_catalog(request.templateId)
             # Leave time for two layout checks and recording the final task state.
             model_deadline = perf_counter() + max(
                 0,
@@ -651,7 +662,7 @@ def run_generation(job_id, settings, sessions):
                         f"{prefix}/bound-content.json", draft.model_dump_json().encode()
                     )
                 document = build_document(
-                    job, request, outline, draft, materials, asset_choices=choices
+                    job, request, outline, draft, materials, asset_choices=choices, catalog=catalog
                 )
                 document_key = f"{prefix}/document.json"
                 storage.publish(document_key, document.model_dump_json().encode())
@@ -661,7 +672,7 @@ def run_generation(job_id, settings, sessions):
                     document_key,
                 )
                 update_log_context(stage="layout")
-                document, compacted = fit_document(document, assets, settings)
+                document, compacted = fit_document(document, assets, settings, catalog)
                 break
             except AppError as error:
                 if repair or error.code not in {
@@ -689,7 +700,7 @@ def run_generation(job_id, settings, sessions):
         )
         with sessions() as db:
             lock_workspace(db)
-            if (db.scalar(select(func.count()).select_from(Deck)) or 0) >= settings.max_decks:
+            if current_deck_count(db) >= settings.max_decks:
                 raise AppError(429, "deck_quota", "课件数量已达上限")
             db.add(Deck(id=document.docId, title=document.title, revision=1))
             db.flush()
@@ -711,6 +722,8 @@ def run_generation(job_id, settings, sessions):
                         "layout": "passed",
                         "compactLayout": compacted,
                         "pageCount": len(document.pages),
+                        "templateId": catalog["id"],
+                        "templateFingerprint": catalog["fingerprint"],
                         "imageRetrieval": retrieval_report,
                         "citationStatus": "needs-review"
                         if document.citations
