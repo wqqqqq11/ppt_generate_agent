@@ -31,6 +31,8 @@ class Settings(BaseSettings):
     llm_max_tokens: int = Field(default=32768, ge=1)
     llm_schema_retries: int = Field(default=3, ge=0, le=5)
     llm_json_mode: bool = False
+    llm_diagnostic_max_output_bytes: int = Field(default=262144, ge=4096, le=2097152)
+    llm_diagnostic_max_issues: int = Field(default=200, ge=1, le=2000)
     generation_lease_seconds: int = Field(default=900, ge=600, le=1800)
     max_active_generations: int = Field(default=2, ge=1, le=10)
     material_max_bytes: int = Field(default=10 * 1024 * 1024, ge=1024, le=20 * 1024 * 1024)

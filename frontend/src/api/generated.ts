@@ -419,6 +419,63 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** AnimationAction */
+        AnimationAction: {
+            /**
+             * Property
+             * @enum {string}
+             */
+            property: "opacity" | "translateY" | "scale" | "clipCircle" | "randomBars";
+            /** Fromvalue */
+            fromValue: number;
+            /** Tovalue */
+            toValue: number;
+        };
+        /**
+         * AnimationPreset
+         * @description Two-state answer reveal; object entrance effects are declared separately.
+         */
+        AnimationPreset: {
+            /** Initialvisibility */
+            initialVisibility: ("always" | "question" | "answer")[];
+            /** Revealedvisibility */
+            revealedVisibility: ("always" | "question" | "answer")[];
+            /**
+             * Trigger
+             * @constant
+             */
+            trigger: "click";
+            /**
+             * Effect
+             * @constant
+             */
+            effect: "instant";
+            /**
+             * Durationms
+             * @constant
+             */
+            durationMs: 0;
+            /**
+             * Delayms
+             * @constant
+             */
+            delayMs: 0;
+            /**
+             * Pptxmode
+             * @constant
+             */
+            pptxMode: "expanded-slides";
+        };
+        /** AnimationTarget */
+        AnimationTarget: {
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "element" | "decoration";
+            /** Id */
+            id: string;
+        };
         /** AssetRef */
         AssetRef: {
             /** Id */
@@ -433,6 +490,21 @@ export interface components {
             license: string;
             /** Alloweduses */
             allowedUses: ("display" | "export")[];
+        };
+        /** BindingSource */
+        BindingSource: {
+            /**
+             * Field
+             * @enum {string}
+             */
+            field: "heading" | "task" | "content" | "support" | "answer" | "image" | "imageLabel" | "table" | "formula";
+            /**
+             * Start
+             * @default 0
+             */
+            start: number;
+            /** Stop */
+            stop?: number | null;
         };
         /** Block */
         Block: {
@@ -672,6 +744,81 @@ export interface components {
              */
             assets: components["schemas"]["AssetRef"][];
         };
+        /** EffectCapability */
+        EffectCapability: {
+            /** Id */
+            id: string;
+            /**
+             * Web
+             * @enum {string}
+             */
+            web: "exact" | "approximate";
+            /**
+             * Pptx
+             * @constant
+             */
+            pptx: "native";
+        };
+        /** EntranceBinding */
+        EntranceBinding: {
+            /** Target */
+            target: string;
+            /** Effect */
+            effect: string;
+            /** Order */
+            order: number;
+        };
+        /** EntranceEffect */
+        EntranceEffect: {
+            /**
+             * Presetclass
+             * @constant
+             */
+            presetClass: "entr";
+            /** Presetid */
+            presetID: string;
+            /** Presetsubtype */
+            presetSubtype: string;
+            /**
+             * Trigger
+             * @constant
+             */
+            trigger: "click";
+            /** Durationms */
+            durationMs: number;
+            /** Delayms */
+            delayMs: number;
+            /**
+             * Filter
+             * @enum {string}
+             */
+            filter: "fade" | "circle(in)" | "randombar(horizontal)";
+            /**
+             * Motion
+             * @enum {string}
+             */
+            motion: "none" | "float-up" | "zoom";
+            /**
+             * Motionfraction
+             * @default 0
+             */
+            motionFraction: number;
+            /**
+             * Webplayback
+             * @enum {string}
+             */
+            webPlayback: "css" | "instant";
+            /**
+             * Pptxplayback
+             * @constant
+             */
+            pptxPlayback: "native";
+            /**
+             * Behavior
+             * @default
+             */
+            behavior: string;
+        };
         /** Evidence */
         Evidence: {
             /** Id */
@@ -871,6 +1018,48 @@ export interface components {
             /** Label */
             label: string;
         };
+        /** ImageDecoration */
+        ImageDecoration: {
+            /** Color */
+            color?: string | null;
+            /** Bold */
+            bold?: boolean | null;
+            /** Italic */
+            italic?: boolean | null;
+            /** Underline */
+            underline?: boolean | null;
+            /** Fontfamily */
+            fontFamily?: string | null;
+            /** Align */
+            align?: ("left" | "center" | "right") | null;
+            /** Valign */
+            valign?: ("top" | "middle" | "bottom") | null;
+            padding?: components["schemas"]["Insets"] | null;
+            /** Opacity */
+            opacity?: number | null;
+            /** Rotationdeg */
+            rotationDeg?: number | null;
+            /** Fliph */
+            flipH?: boolean | null;
+            /** Flipv */
+            flipV?: boolean | null;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "image";
+            /** Id */
+            id: string;
+            frame: components["schemas"]["Frame"];
+            /** Assetid */
+            assetId: string;
+            /**
+             * Fit
+             * @default contain
+             * @enum {string}
+             */
+            fit: "contain" | "cover";
+        };
         /** ImageElement */
         ImageElement: {
             /** Id */
@@ -931,6 +1120,18 @@ export interface components {
             alt: string;
             crop?: components["schemas"]["Crop"] | null;
         };
+        /** InitialDisplayPlan */
+        InitialDisplayPlan: {
+            /** Prompt */
+            prompt: string;
+            /** Content */
+            content?: string[];
+            /**
+             * Support
+             * @default
+             */
+            support: string;
+        };
         /** InsertElement */
         InsertElement: {
             /**
@@ -943,6 +1144,91 @@ export interface components {
             /** Element */
             element: components["schemas"]["TextElement"] | components["schemas"]["ImageElement"] | components["schemas"]["ShapeElement"] | components["schemas"]["TableElement"] | components["schemas"]["FormulaElement"];
         };
+        /** Insets */
+        Insets: {
+            /**
+             * Left
+             * @default 0
+             */
+            left: number;
+            /**
+             * Top
+             * @default 0
+             */
+            top: number;
+            /**
+             * Right
+             * @default 0
+             */
+            right: number;
+            /**
+             * Bottom
+             * @default 0
+             */
+            bottom: number;
+        };
+        /** LayoutBinding */
+        LayoutBinding: {
+            /** Activities */
+            activities?: string[];
+            /**
+             * Priority
+             * @default 0
+             */
+            priority: number;
+            /**
+             * Minimages
+             * @default 0
+             */
+            minImages: number;
+            /**
+             * Maximages
+             * @default 0
+             */
+            maxImages: number;
+            /**
+             * Mincontentitems
+             * @default 0
+             */
+            minContentItems: number;
+            /** Slots */
+            slots: {
+                [key: string]: components["schemas"]["SlotBinding"];
+            };
+        };
+        /** LayoutCapability */
+        LayoutCapability: {
+            /** Layoutid */
+            layoutId: string;
+            /** Boundslots */
+            boundSlots: number;
+            /** Unboundslots */
+            unboundSlots: string[];
+            /** Entrances */
+            entrances: number;
+        };
+        /** LearningVisual */
+        LearningVisual: {
+            /** Subject */
+            subject: string;
+            /**
+             * Query
+             * @default
+             */
+            query: string;
+            /**
+             * Assetkey
+             * @description 由服务端在本轮教材检索结果中绑定的资产 ID；上传资料图片使用 imageBlockId。
+             */
+            assetKey?: string | null;
+            /** Imageblockid */
+            imageBlockId?: string | null;
+            /**
+             * Label
+             * @default
+             */
+            label: string;
+        };
         /** LessonPlan */
         LessonPlan: {
             /** Id */
@@ -953,6 +1239,22 @@ export interface components {
             objectives: components["schemas"]["Objective"][];
             /** Stages */
             stages: components["schemas"]["Stage"][];
+        };
+        /** ManagedTemplateAsset */
+        ManagedTemplateAsset: {
+            /** Id */
+            id: string;
+            /** Sha256 */
+            sha256: string;
+            /**
+             * Mediatype
+             * @enum {string}
+             */
+            mediaType: "image/png" | "image/jpeg" | "image/webp";
+            /** Alt */
+            alt: string;
+            /** Url */
+            url: string;
         };
         /** MaterialBlock */
         MaterialBlock: {
@@ -1035,6 +1337,7 @@ export interface components {
              * @default
              */
             studentAction: string;
+            teaching?: components["schemas"]["PageTeachingPlan"] | null;
             /**
              * Activitytype
              * @default explain
@@ -1074,6 +1377,43 @@ export interface components {
              */
             notes: string;
             classroom?: components["schemas"]["ClassroomPageInfo"] | null;
+            timeline?: components["schemas"]["PageTimeline"] | null;
+        };
+        /** PageTeachingPlan */
+        PageTeachingPlan: {
+            /** Maintask */
+            mainTask: string;
+            /**
+             * Tasktype
+             * @enum {string}
+             */
+            taskType: "introduce" | "observe" | "demonstrate" | "read-aloud" | "explain" | "practice" | "discuss" | "check" | "summarize";
+            firstDisplay: components["schemas"]["InitialDisplayPlan"];
+            /** Answerreveal */
+            answerReveal: boolean;
+            /** Answerplan */
+            answerPlan?: string[];
+            /**
+             * Contentkind
+             * @default text
+             * @enum {string}
+             */
+            contentKind: "text" | "table" | "formula";
+            /** Materials */
+            materials?: components["schemas"]["LearningVisual"][];
+            /**
+             * Labelvisibility
+             * @default initial
+             * @enum {string}
+             */
+            labelVisibility: "initial" | "answer";
+        };
+        /** PageTimeline */
+        PageTimeline: {
+            /** Initialhidden */
+            initialHidden?: components["schemas"]["AnimationTarget"][];
+            /** Steps */
+            steps?: components["schemas"]["PresentationStep"][];
         };
         /** PlannedObjective */
         PlannedObjective: {
@@ -1108,6 +1448,54 @@ export interface components {
             activities: string[];
             /** Assessment */
             assessment: string;
+        };
+        /** PresentationEffect */
+        PresentationEffect: {
+            /** Id */
+            id: string;
+            /** Actions */
+            actions?: components["schemas"]["AnimationAction"][];
+            /** Durationms */
+            durationMs: number;
+            /** Delayms */
+            delayMs: number;
+            /** Nativefilter */
+            nativeFilter?: ("fade" | "circle(in)" | "randombar(horizontal)") | null;
+            /**
+             * Presetid
+             * @default 1
+             */
+            presetID: string;
+            /**
+             * Presetsubtype
+             * @default 0
+             */
+            presetSubtype: string;
+            /**
+             * Webplayback
+             * @default instant
+             * @enum {string}
+             */
+            webPlayback: "css" | "instant";
+            /**
+             * Webfidelity
+             * @default exact
+             * @enum {string}
+             */
+            webFidelity: "exact" | "approximate";
+        };
+        /** PresentationStep */
+        PresentationStep: {
+            /** Id */
+            id: string;
+            /**
+             * Trigger
+             * @default click
+             * @constant
+             */
+            trigger: "click";
+            /** Animations */
+            animations: components["schemas"]["TargetAnimation"][];
         };
         /** Rename */
         Rename: {
@@ -1154,6 +1542,153 @@ export interface components {
             elementId: string;
             /** Blocks */
             blocks: components["schemas"]["Block"][];
+        };
+        /** ResolvedSlot */
+        ResolvedSlot: {
+            /** Color */
+            color?: string | null;
+            /** Bold */
+            bold?: boolean | null;
+            /** Italic */
+            italic?: boolean | null;
+            /** Underline */
+            underline?: boolean | null;
+            /** Fontfamily */
+            fontFamily?: string | null;
+            /**
+             * Align
+             * @default left
+             * @enum {string}
+             */
+            align: "left" | "center" | "right";
+            /** Valign */
+            valign?: ("top" | "middle" | "bottom") | null;
+            padding?: components["schemas"]["Insets"] | null;
+            /** Opacity */
+            opacity?: number | null;
+            /** Rotationdeg */
+            rotationDeg?: number | null;
+            /** Fliph */
+            flipH?: boolean | null;
+            /** Flipv */
+            flipV?: boolean | null;
+            /** Fontsizept */
+            fontSizePt: number;
+            /** Lineheight */
+            lineHeight: number;
+            /**
+             * Paragraphafterpx
+             * @default 0
+             */
+            paragraphAfterPx: number;
+            /** Cellpaddingpx */
+            cellPaddingPx?: number | null;
+            frame: components["schemas"]["Frame"];
+            /**
+             * Purpose
+             * @default
+             */
+            purpose: string;
+        };
+        /** ResolvedStyle */
+        ResolvedStyle: {
+            /** Color */
+            color?: string | null;
+            /** Bold */
+            bold?: boolean | null;
+            /** Italic */
+            italic?: boolean | null;
+            /** Underline */
+            underline?: boolean | null;
+            /** Fontfamily */
+            fontFamily?: string | null;
+            /**
+             * Align
+             * @default left
+             * @enum {string}
+             */
+            align: "left" | "center" | "right";
+            /** Valign */
+            valign?: ("top" | "middle" | "bottom") | null;
+            padding?: components["schemas"]["Insets"] | null;
+            /** Opacity */
+            opacity?: number | null;
+            /** Rotationdeg */
+            rotationDeg?: number | null;
+            /** Fliph */
+            flipH?: boolean | null;
+            /** Flipv */
+            flipV?: boolean | null;
+            /** Fontsizept */
+            fontSizePt: number;
+            /** Lineheight */
+            lineHeight: number;
+            /**
+             * Paragraphafterpx
+             * @default 0
+             */
+            paragraphAfterPx: number;
+            /** Cellpaddingpx */
+            cellPaddingPx?: number | null;
+        };
+        /** ResolvedTextDecoration */
+        ResolvedTextDecoration: {
+            /** Color */
+            color: string;
+            /** Bold */
+            bold?: boolean | null;
+            /** Italic */
+            italic?: boolean | null;
+            /** Underline */
+            underline?: boolean | null;
+            /** Fontfamily */
+            fontFamily?: string | null;
+            /**
+             * Align
+             * @default left
+             * @enum {string}
+             */
+            align: "left" | "center" | "right";
+            /** Valign */
+            valign?: ("top" | "middle" | "bottom") | null;
+            padding?: components["schemas"]["Insets"] | null;
+            /** Opacity */
+            opacity?: number | null;
+            /** Rotationdeg */
+            rotationDeg?: number | null;
+            /** Fliph */
+            flipH?: boolean | null;
+            /** Flipv */
+            flipV?: boolean | null;
+            /** Fontsizept */
+            fontSizePt: number;
+            /** Lineheight */
+            lineHeight: number;
+            /**
+             * Paragraphafterpx
+             * @default 0
+             */
+            paragraphAfterPx: number;
+            /** Cellpaddingpx */
+            cellPaddingPx?: number | null;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "text";
+            /** Id */
+            id: string;
+            frame: components["schemas"]["Frame"];
+            /**
+             * Content
+             * @enum {string}
+             */
+            content: "subject-grade" | "page-number" | "literal";
+            /**
+             * Text
+             * @default
+             */
+            text: string;
         };
         /** Restore */
         Restore: {
@@ -1248,6 +1783,65 @@ export interface components {
             elementId: string;
             visual: components["schemas"]["VisualOverride"] | null;
         };
+        /** ShapeDecoration */
+        ShapeDecoration: {
+            /** Color */
+            color?: string | null;
+            /** Bold */
+            bold?: boolean | null;
+            /** Italic */
+            italic?: boolean | null;
+            /** Underline */
+            underline?: boolean | null;
+            /** Fontfamily */
+            fontFamily?: string | null;
+            /** Align */
+            align?: ("left" | "center" | "right") | null;
+            /** Valign */
+            valign?: ("top" | "middle" | "bottom") | null;
+            padding?: components["schemas"]["Insets"] | null;
+            /** Opacity */
+            opacity?: number | null;
+            /** Rotationdeg */
+            rotationDeg?: number | null;
+            /** Fliph */
+            flipH?: boolean | null;
+            /** Flipv */
+            flipV?: boolean | null;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "shape";
+            /** Id */
+            id: string;
+            /**
+             * Preset
+             * @enum {string}
+             */
+            preset: "rect" | "roundRect" | "ellipse";
+            frame: components["schemas"]["Frame"];
+            /** Fill */
+            fill?: string | null;
+            /**
+             * Radiuspx
+             * @default 0
+             */
+            radiusPx: number;
+            /** Stroke */
+            stroke?: string | null;
+            /**
+             * Strokewidthpx
+             * @default 0
+             */
+            strokeWidthPx: number;
+            /**
+             * Strokedash
+             * @default solid
+             * @enum {string}
+             */
+            strokeDash: "solid" | "dash" | "dot";
+        };
         /** ShapeElement */
         ShapeElement: {
             /** Id */
@@ -1306,6 +1900,42 @@ export interface components {
              * @default
              */
             label: string;
+        };
+        /** SlotBinding */
+        SlotBinding: {
+            /**
+             * Required
+             * @default false
+             */
+            required: boolean;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "text" | "image" | "table" | "formula";
+            /** Sources */
+            sources: components["schemas"]["BindingSource"][];
+            /**
+             * Role
+             * @enum {string}
+             */
+            role: "title" | "subtitle" | "body" | "caption" | "image" | "table" | "formula";
+            /**
+             * Visibility
+             * @default auto
+             * @enum {string}
+             */
+            visibility: "auto" | "always" | "question" | "answer";
+            /**
+             * Questionwhenanswers
+             * @default false
+             */
+            questionWhenAnswers: boolean;
+            /**
+             * Maxitems
+             * @default 12
+             */
+            maxItems: number;
         };
         /** SourcePolicy */
         SourcePolicy: {
@@ -1421,6 +2051,16 @@ export interface components {
             /** Rows */
             rows: string[][];
         };
+        /** TargetAnimation */
+        TargetAnimation: {
+            target: components["schemas"]["AnimationTarget"];
+            /**
+             * Operation
+             * @enum {string}
+             */
+            operation: "enter" | "show" | "hide";
+            effect: components["schemas"]["PresentationEffect"];
+        };
         /** TeachingOutline */
         TeachingOutline: {
             /** Title */
@@ -1437,6 +2077,123 @@ export interface components {
             stages: components["schemas"]["PlannedStage"][];
             /** Pages */
             pages: components["schemas"]["OutlinePage"][];
+        };
+        /** TemplateAnimations */
+        TemplateAnimations: {
+            /** Presets */
+            presets: {
+                [key: string]: components["schemas"]["AnimationPreset"];
+            };
+            /** Entrances */
+            entrances?: {
+                [key: string]: components["schemas"]["EntranceEffect"];
+            };
+        };
+        /** TemplateCapabilities */
+        TemplateCapabilities: {
+            /**
+             * Status
+             * @constant
+             */
+            status: "supported";
+            /** Layouts */
+            layouts: components["schemas"]["LayoutCapability"][];
+            /** Effects */
+            effects: components["schemas"]["EffectCapability"][];
+            /**
+             * Answerrevealpptx
+             * @constant
+             */
+            answerRevealPptx: "expanded-slides";
+            /** Limits */
+            limits: string[];
+        };
+        /** TemplateCatalog */
+        TemplateCatalog: {
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
+            /** Description */
+            description: string;
+            /** Defaulttemplateid */
+            defaultTemplateId: string;
+            /** Templates */
+            templates: components["schemas"]["TemplateSummary"][];
+            canvas: components["schemas"]["Canvas"];
+            /** Fontfamily */
+            fontFamily: string;
+            /** Palette */
+            palette: {
+                [key: string]: string;
+            };
+            /** Layouts */
+            layouts: {
+                [key: string]: {
+                    [key: string]: components["schemas"]["ResolvedSlot"];
+                };
+            };
+            /** Decorations */
+            decorations: {
+                [key: string]: (components["schemas"]["ShapeDecoration"] | components["schemas"]["ImageDecoration"] | components["schemas"]["ResolvedTextDecoration"])[];
+            };
+            /** Tones */
+            tones: {
+                [key: string]: components["schemas"]["TemplateTone"];
+            };
+            /** Compactstyles */
+            compactStyles: {
+                [key: string]: components["schemas"]["ResolvedStyle"];
+            };
+            freeElementStyle: components["schemas"]["ResolvedStyle"];
+            /** Classroomminimumfontsizept */
+            classroomMinimumFontSizePt: number;
+            /** Layoutroles */
+            layoutRoles: {
+                [key: string]: string;
+            };
+            /** Bindings */
+            bindings: {
+                [key: string]: components["schemas"]["LayoutBinding"];
+            };
+            /** Layoutentrances */
+            layoutEntrances: {
+                [key: string]: components["schemas"]["EntranceBinding"][];
+            };
+            /** Layoutanimations */
+            layoutAnimations: {
+                [key: string]: string;
+            };
+            animations: components["schemas"]["TemplateAnimations"];
+            /** Entranceeffects */
+            entranceEffects: {
+                [key: string]: components["schemas"]["PresentationEffect"];
+            };
+            capabilities: components["schemas"]["TemplateCapabilities"];
+            /** Assets */
+            assets: {
+                [key: string]: components["schemas"]["ManagedTemplateAsset"];
+            };
+            /** Engineversion */
+            engineVersion: string;
+            /** Fingerprint */
+            fingerprint: string;
+        };
+        /** TemplateSummary */
+        TemplateSummary: {
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
+            /** Description */
+            description: string;
+        };
+        /** TemplateTone */
+        TemplateTone: {
+            /** Color */
+            color: string;
+            /** Backgroundcolor */
+            backgroundColor?: string | null;
         };
         /** TextElement */
         TextElement: {
@@ -1572,10 +2329,31 @@ export interface components {
         };
         /** VisualOverride */
         VisualOverride: {
-            /** Fontsizept */
-            fontSizePt?: number | null;
+            /** Color */
+            color?: string | null;
+            /** Bold */
+            bold?: boolean | null;
+            /** Italic */
+            italic?: boolean | null;
+            /** Underline */
+            underline?: boolean | null;
+            /** Fontfamily */
+            fontFamily?: string | null;
             /** Align */
             align?: ("left" | "center" | "right") | null;
+            /** Valign */
+            valign?: ("top" | "middle" | "bottom") | null;
+            padding?: components["schemas"]["Insets"] | null;
+            /** Opacity */
+            opacity?: number | null;
+            /** Rotationdeg */
+            rotationDeg?: number | null;
+            /** Fliph */
+            flipH?: boolean | null;
+            /** Flipv */
+            flipV?: boolean | null;
+            /** Fontsizept */
+            fontSizePt?: number | null;
         };
     };
     responses: never;
@@ -1928,7 +2706,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["TemplateCatalog"];
                 };
             };
             /** @description Validation Error */

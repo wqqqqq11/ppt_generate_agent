@@ -3,7 +3,7 @@ import 'katex/dist/katex.min.css'
 import '@fontsource/noto-sans-sc/400.css'
 import '@fontsource/noto-sans-sc/600.css'
 import './slides.css'
-import type { Catalog, Doc, Element, Page, PageSnapshot, Run, Slot, Theme } from './types'
+import type { Catalog, Doc, Element, Page, PageSnapshot, Run, Theme, Visual } from './types'
 import { animationPreset, resolveSlot } from './layout'
 
 const px = (n: number) => `${n}px`
@@ -29,6 +29,18 @@ function applyRun(span: HTMLElement, run: Run, theme: Theme, tones?: Record<stri
   if (tone?.color) span.style.color = tone.color
   if (tone?.backgroundColor) span.style.backgroundColor = tone.backgroundColor
 }
+function applyVisual(box: HTMLElement, spec: Visual, text = true) {
+  if (spec.color) box.style.color = spec.color
+  if (spec.bold != null) box.style.fontWeight = spec.bold ? '600' : '400'
+  if (spec.italic != null) box.style.fontStyle = spec.italic ? 'italic' : 'normal'
+  if (spec.underline != null) box.style.textDecoration = spec.underline ? 'underline' : 'none'
+  if (spec.fontFamily) box.style.fontFamily = `"${spec.fontFamily}", sans-serif`
+  if (text) {
+    box.style.display = 'flex'; box.style.flexDirection = 'column'
+    box.style.justifyContent = spec.valign === 'middle' ? 'center' : spec.valign === 'bottom' ? 'flex-end' : 'flex-start'
+  }
+  if (spec.padding) box.style.padding = `${spec.padding.top}px ${spec.padding.right}px ${spec.padding.bottom}px ${spec.padding.left}px`
+}
 export function renderSlide(host: HTMLElement, page: Page, doc: Doc, catalog: Catalog, assets: Record<string, string> = {}, revealed = false): HTMLElement {
   const theme = catalog.palette
   if (doc.spec.templateId !== catalog.id) throw new Error('课件与模板包不一致')
@@ -52,7 +64,8 @@ export function renderSlide(host: HTMLElement, page: Page, doc: Doc, catalog: Ca
       width: px(spec.frame.w), height: px(spec.frame.h), pointerEvents: 'none',
     })
     if (spec.kind === 'shape') {
-      decoration.style.background = spec.fill
+      decoration.style.background = spec.fill ?? 'transparent'
+      if (spec.stroke && spec.strokeWidthPx) decoration.style.border = `${spec.strokeWidthPx}px ${spec.strokeDash === 'dash' ? 'dashed' : spec.strokeDash === 'dot' ? 'dotted' : 'solid'} ${spec.stroke}`
       decoration.style.borderRadius = spec.preset === 'ellipse' ? '50%' : spec.preset === 'roundRect' ? px(spec.radiusPx) : '0'
     } else if (spec.kind === 'image') {
       const asset = catalog.assets[spec.assetId]
@@ -75,7 +88,11 @@ export function renderSlide(host: HTMLElement, page: Page, doc: Doc, catalog: Ca
       decoration.style.color = spec.color
       decoration.style.textAlign = spec.align
       decoration.style.whiteSpace = 'pre-wrap'
+      if (spec.bold) span.style.fontWeight = '600'
+      if (spec.italic) span.style.fontStyle = 'italic'
+      if (spec.underline) span.style.textDecoration = 'underline'
     }
+    applyVisual(decoration, spec, spec.kind === 'text')
     slide.append(decoration)
   }
   for (const element of page.elements) {
@@ -85,6 +102,7 @@ export function renderSlide(host: HTMLElement, page: Page, doc: Doc, catalog: Ca
     box.hidden = !visible.includes(element.visibility ?? 'always')
     box.style.cssText = `left:${px(slot.frame.x)};top:${px(slot.frame.y)};width:${px(slot.frame.w)};height:${px(slot.frame.h)};font-size:${slot.fontSizePt}pt;line-height:${slot.lineHeight};`
     box.style.textAlign = slot.align ?? 'left'
+    applyVisual(box, slot, element.type === 'text')
     const content = node('div', 'cw-content')
     if (element.type === 'text') {
       for (const [blockIndex, block] of element.blocks.entries()) {
@@ -94,8 +112,10 @@ export function renderSlide(host: HTMLElement, page: Page, doc: Doc, catalog: Ca
         for (const run of block.runs) {
           const span = node('span')
           applyRun(span, run, theme, catalog.tones)
-          if (element.role === 'caption' && run.tone === 'default') span.style.color = theme.muted
-          if (element.role === 'title') span.style.fontWeight = '600'
+          if (run.tone === 'default' || !run.tone) span.style.color = slot.color ?? (element.role === 'caption' ? theme.muted : theme.text)
+          if (run.bold || slot.bold || slot.bold == null && element.role === 'title') span.style.fontWeight = '600'
+          if (run.italic || slot.italic) span.style.fontStyle = 'italic'
+          if (run.underline || slot.underline) span.style.textDecoration = 'underline'
           p.append(span)
         }
         content.append(p)
@@ -138,8 +158,11 @@ export function renderSlide(host: HTMLElement, page: Page, doc: Doc, catalog: Ca
         tbody.append(tr)
       }
       table.append(tbody); content.append(table)
-      if (slot.cellPaddingPx !== undefined) for (const cell of table.querySelectorAll<HTMLElement>('th,td')) cell.style.padding = px(slot.cellPaddingPx)
-      for (const tr of table.rows) tr.style.height = px(slot.frame.h / (element.rows.length + 1))
+      for (const cell of table.querySelectorAll<HTMLElement>('th,td')) {
+        if (slot.cellPaddingPx !== undefined) cell.style.padding = px(slot.cellPaddingPx)
+        cell.style.textAlign = slot.align ?? 'left'
+      }
+      for (const tr of table.rows) tr.style.height = px((slot.frame.h - (slot.padding?.top ?? 0) - (slot.padding?.bottom ?? 0)) / (element.rows.length + 1))
     } else {
       content.textContent = element.label
       content.style.background = element.preset === 'rect' ? theme.surface : 'transparent'
@@ -170,7 +193,8 @@ function measuredLines(p: HTMLElement, runs: Run[], title: boolean): Run[][] {
   Array.from(p.children).forEach((span, index) => {
     const textNode = span.firstChild
     if (!textNode) return
-    const run = { ...runs[index], bold: title || runs[index]?.bold }
+    const computed = getComputedStyle(span)
+    const run = { ...runs[index], bold: Number(computed.fontWeight) >= 600 || title, italic: computed.fontStyle === 'italic', underline: computed.textDecorationLine.includes('underline') }
     let offset = 0
     for (const char of Array.from(textNode.textContent || '')) {
       const range = document.createRange()
@@ -197,15 +221,17 @@ export function measureSlide(slide: HTMLElement, page: Page, doc: Doc, catalog: 
     if (wasHidden) { box.hidden = false; box.style.visibility = 'hidden' }
     const content = box.querySelector<HTMLElement>('.cw-content')!
     const contentWidth = content.scrollWidth, contentHeight = content.scrollHeight
-    const issue = (code: string, message: string, measuredWidthPx = contentWidth, measuredHeightPx = contentHeight, allowedWidthPx = slot.frame.w, allowedHeightPx = slot.frame.h) => diagnostics.push({ code, message, elementId: element.id, pageId: page.id, severity: 'error', measuredWidthPx, measuredHeightPx, allowedWidthPx, allowedHeightPx })
-    if (contentHeight > slot.frame.h + 2 || contentWidth > slot.frame.w + 2) issue('text_overflow', '内容超出页面槽位，请缩短内容或调整版式')
+    const padding = slot.padding ?? {left:0,top:0,right:0,bottom:0}
+    const availableWidth = slot.frame.w - padding.left - padding.right, availableHeight = slot.frame.h - padding.top - padding.bottom
+    const issue = (code: string, message: string, measuredWidthPx = contentWidth, measuredHeightPx = contentHeight, allowedWidthPx = availableWidth, allowedHeightPx = availableHeight) => diagnostics.push({ code, message, elementId: element.id, pageId: page.id, severity: 'error', measuredWidthPx, measuredHeightPx, allowedWidthPx, allowedHeightPx })
+    if (contentHeight > availableHeight + 2 || contentWidth > availableWidth + 2) issue('text_overflow', '内容超出页面槽位，请缩短内容或调整版式')
     if (slot.frame.x + slot.frame.w > 1280 || slot.frame.y + slot.frame.h > 720) issue('page_overflow', '元素超出页面')
     if (box.dataset.invalid) issue(box.dataset.invalid, '公式无法排版')
     if (element.type === 'table') for (const cell of box.querySelectorAll('td,th')) {
       if (cell.scrollWidth > cell.clientWidth + 2 || cell.scrollHeight > cell.clientHeight + 2) issue('table_overflow', '表格单元格超出可用空间', cell.scrollWidth, cell.scrollHeight, cell.clientWidth, cell.clientHeight)
     }
-    const blocks = element.type === 'text' ? Array.from(content.children).map((p, index) => ({ lines: measuredLines(p as HTMLElement, element.blocks[index]!.runs, element.role === 'title'), paragraphAfterPx: index === element.blocks.length - 1 ? 0 : (slot.paragraphAfterPx ?? 16) })) : []
-    const result = { id: element.id, frame: slot.frame, fontSizePt: slot.fontSizePt, lineHeightPx: slot.fontSizePt * 4 / 3 * slot.lineHeight, align: slot.align ?? 'left', color: element.role === 'caption' ? theme.muted : theme.text, contentWidth, contentHeight, blocks, ...(slot.cellPaddingPx === undefined ? {} : { cellPaddingPx: slot.cellPaddingPx }) }
+    const blocks = element.type === 'text' ? Array.from(content.children).map((p, index) => ({ lines: measuredLines(p as HTMLElement, element.blocks[index]!.runs, false), paragraphAfterPx: index === element.blocks.length - 1 ? 0 : (slot.paragraphAfterPx ?? 16) })) : []
+    const result = { id: element.id, frame: slot.frame, fontSizePt: slot.fontSizePt, lineHeightPx: slot.fontSizePt * 4 / 3 * slot.lineHeight, align: slot.align ?? 'left', color: slot.color ?? (element.role === 'caption' ? theme.muted : theme.text), fontFamily: slot.fontFamily ?? catalog.fontFamily, bold: slot.bold, italic: slot.italic, underline: slot.underline, valign: slot.valign ?? 'top', padding, contentWidth, contentHeight, blocks, ...(slot.cellPaddingPx === undefined ? {} : { cellPaddingPx: slot.cellPaddingPx }) }
     if (wasHidden) { box.hidden = true; box.style.visibility = '' }
     return result
   })

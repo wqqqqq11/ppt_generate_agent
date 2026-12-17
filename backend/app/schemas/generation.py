@@ -1,5 +1,7 @@
 """Small model-facing contracts; document geometry and identifiers stay server-owned."""
 
+import re
+
 from collections.abc import Sequence
 from typing import Annotated, Literal
 
@@ -83,6 +85,81 @@ class PlannedStage(Model):
         return value
 
 
+def answer_is_visible(answers: Sequence[str], visible: Sequence[str]) -> bool:
+    """Shared existing answer-leak rule, used before and after content generation."""
+    def normalized(value: str) -> str:
+        return re.sub(r"[\W_]+", "", value.casefold())
+
+    for answer in answers:
+        key = normalized(answer)
+        if any(key == normalized(line) or len(key) >= 8 and key in normalized(line) for line in visible):
+            return True
+    return False
+
+
+class LearningVisual(Model):
+    subject: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=80)]
+    query: Annotated[str, StringConstraints(max_length=120)] = ""
+    assetKey: Id | None = Field(
+        default=None,
+        description="由服务端在本轮教材检索结果中绑定的资产 ID；上传资料图片使用 imageBlockId。",
+    )
+    imageBlockId: Id | None = None
+    label: Annotated[str, StringConstraints(max_length=36)] = ""
+
+    @model_validator(mode="after")
+    def single_asset_source(self):
+        if self.assetKey and self.imageBlockId:
+            raise ValueError("每张图片只能选择 assetKey 或 imageBlockId 中的一种来源")
+        return self
+
+
+class InitialDisplayPlan(Model):
+    prompt: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)]
+    content: list[Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)]] = Field(default_factory=list, max_length=3)
+    support: Annotated[str, StringConstraints(max_length=100)] = ""
+
+
+class PageTeachingPlan(Model):
+    mainTask: Nonempty
+    taskType: Literal["introduce", "observe", "demonstrate", "read-aloud", "explain", "practice", "discuss", "check", "summarize"]
+    firstDisplay: InitialDisplayPlan
+    answerReveal: bool
+    answerPlan: list[Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)]] = Field(default_factory=list, max_length=2)
+    contentKind: Literal["text", "table", "formula"] = "text"
+    materials: list[LearningVisual] = Field(default_factory=list, max_length=3)
+    labelVisibility: Literal["initial", "answer"] = "initial"
+
+    @model_validator(mode="after")
+    def teaching_sequence(self):
+        if any(visual.assetKey for visual in self.materials):
+            raise ValueError("大纲不填写 assetKey，教学图片由服务端在固定来源中绑定")
+        labels = [visual.label for visual in self.materials if visual.label]
+        if self.taskType in {"introduce", "demonstrate", "read-aloud", "explain", "discuss", "summarize"} and self.answerReveal:
+            raise ValueError("导入、示范、跟读、讲解、开放交流和总结直接展示内容，不设置答案揭示")
+        if not self.answerReveal and (self.answerPlan or self.labelVisibility == "answer"):
+            raise ValueError("不揭示答案的页面必须清空 answerPlan，图片标签首次显示")
+        if self.answerReveal and not (self.answerPlan or labels and self.labelVisibility == "answer"):
+            raise ValueError("答案揭示必须明确答案要点或待揭示的图片标签")
+        if self.contentKind != "text" and self.materials:
+            raise ValueError("表格、公式和图片活动分别成页")
+        if len(self.materials) > 1 and self.firstDisplay.content:
+            raise ValueError("多图活动用任务、图片标签和支架组织，不附加 content")
+        if self.answerPlan and len(self.firstDisplay.content) > 2:
+            raise ValueError("需要答案揭示的页面最多保留两条学习提示")
+        if len(self.materials) > 1 and len(self.answerPlan) > 1:
+            raise ValueError("多图页面仅保留一句简短揭示答案")
+        if len(self.materials) == 1 and labels and self.answerPlan:
+            raise ValueError("单图已有完整揭示答案时，将图片 label 留空")
+        visible = [self.firstDisplay.prompt, *self.firstDisplay.content, self.firstDisplay.support]
+        if self.labelVisibility == "initial":
+            visible.extend(labels)
+        revealed = self.answerPlan + (labels if self.labelVisibility == "answer" else [])
+        if self.answerReveal and answer_is_visible(revealed, visible):
+            raise ValueError("首次显示内容不能包含待揭示的完整答案，请明确示范或作答任务")
+        return self
+
+
 class OutlinePage(Model):
     title: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=56)]
     kind: Literal[
@@ -91,6 +168,7 @@ class OutlinePage(Model):
     stageIndex: int = Field(ge=0)
     summary: Nonempty
     studentAction: str = ""
+    teaching: PageTeachingPlan | None = None
     activityType: Literal[
         "cover",
         "observe",
@@ -162,6 +240,8 @@ class CourseDraft(Model):
 
 
 class ClassroomPlannedPage(OutlinePage):
+    title: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=48)]
+    teaching: PageTeachingPlan
     studentAction: Nonempty
     activityType: Literal[
         "cover",
@@ -174,6 +254,23 @@ class ClassroomPlannedPage(OutlinePage):
         "summary",
     ]
 
+    @model_validator(mode="after")
+    def consistent_presentation(self):
+        if self.activityType in {"cover", "model", "summary"} and self.teaching.answerReveal:
+            raise ValueError("封面、示范和总结不设置答案揭示")
+        revealed = self.teaching.answerPlan + ([item.label for item in self.teaching.materials if item.label] if self.teaching.labelVisibility == "answer" else [])
+        if self.teaching.answerReveal and answer_is_visible(revealed, [self.title]):
+            raise ValueError("页面标题不能直接给出待揭示答案")
+        allowed = {
+            "cover": {"introduce"}, "observe": {"observe", "read-aloud"},
+            "model": {"demonstrate", "read-aloud"}, "explain": {"explain", "demonstrate"},
+            "guided-practice": {"practice"}, "pair-practice": {"practice", "discuss"},
+            "check": {"check"}, "summary": {"summarize"},
+        }
+        if self.teaching.taskType not in allowed[self.activityType]:
+            raise ValueError("主要教学任务必须与活动类别一致，跟读或示范不能混成等待作答的任务")
+        return self
+
 
 class ClassroomOutline(TeachingOutline):
     pages: list[ClassroomPlannedPage] = Field(min_length=4, max_length=20)
@@ -184,22 +281,6 @@ class ClassroomOutline(TeachingOutline):
             raise ValueError("课堂首尾任务必须分别为主题导入和学习总结")
         return self
 
-
-class LearningVisual(Model):
-    subject: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=80)]
-    query: Annotated[str, StringConstraints(max_length=120)] = ""
-    assetKey: Id | None = Field(
-        default=None,
-        description="由服务端在本轮教材检索结果中绑定的资产 ID；上传资料图片使用 imageBlockId。",
-    )
-    imageBlockId: Id | None = None
-    label: Annotated[str, StringConstraints(max_length=36)] = ""
-
-    @model_validator(mode="after")
-    def single_asset_source(self):
-        if self.assetKey and self.imageBlockId:
-            raise ValueError("每张图片只能选择 assetKey 或 imageBlockId 中的一种来源")
-        return self
 
 
 class LearningActivity(Model):
@@ -263,6 +344,39 @@ class ClassroomDraftPage(Model):
 
 class ClassroomDraft(Model):
     pages: list[ClassroomDraftPage] = Field(min_length=4, max_length=20)
+
+
+class PlannedPageContent(Model):
+    pageId: Id
+    content: list[Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)]] = Field(default_factory=list, max_length=3)
+    answer: list[Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)]] = Field(default_factory=list, max_length=2)
+    columns: list[Short] = Field(default_factory=list, max_length=4)
+    rows: list[list[Short]] = Field(default_factory=list, max_length=5)
+    formula: Annotated[str, StringConstraints(max_length=300)] = ""
+    citations: list[SourceQuote] = Field(default_factory=list, max_length=5)
+
+    @model_validator(mode="after")
+    def structured_content(self):
+        if bool(self.columns) != bool(self.rows) or any(len(row) != len(self.columns) for row in self.rows):
+            raise ValueError("表格必须有完整一致的表头和数据")
+        if self.columns and self.formula:
+            raise ValueError("表格与公式分别成页")
+        return self
+
+
+class PlannedClassroomContent(Model):
+    pages: list[PlannedPageContent] = Field(min_length=4, max_length=20)
+
+    @model_validator(mode="after")
+    def unique_pages(self):
+        if len({page.pageId for page in self.pages}) != len(self.pages):
+            raise ValueError("正文页面 ID 不能重复")
+        return self
+
+
+class PlannedContentBatch(PlannedClassroomContent):
+    """One writer request; the assembled whole lesson still requires 4–20 pages."""
+    pages: list[PlannedPageContent] = Field(min_length=1, max_length=20)
 
 
 class MaterialIssue(Model):

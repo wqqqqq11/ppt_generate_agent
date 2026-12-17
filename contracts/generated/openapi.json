@@ -403,7 +403,9 @@
             "description": "Successful Response",
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/TemplateCatalog"
+                }
               }
             }
           },
@@ -976,6 +978,135 @@
   },
   "components": {
     "schemas": {
+      "AnimationAction": {
+        "properties": {
+          "property": {
+            "type": "string",
+            "enum": [
+              "opacity",
+              "translateY",
+              "scale",
+              "clipCircle",
+              "randomBars"
+            ],
+            "title": "Property"
+          },
+          "fromValue": {
+            "type": "number",
+            "maximum": 2.0,
+            "minimum": -2.0,
+            "title": "Fromvalue"
+          },
+          "toValue": {
+            "type": "number",
+            "maximum": 2.0,
+            "minimum": -2.0,
+            "title": "Tovalue"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "property",
+          "fromValue",
+          "toValue"
+        ],
+        "title": "AnimationAction"
+      },
+      "AnimationPreset": {
+        "properties": {
+          "initialVisibility": {
+            "items": {
+              "type": "string",
+              "enum": [
+                "always",
+                "question",
+                "answer"
+              ]
+            },
+            "type": "array",
+            "maxItems": 3,
+            "minItems": 1,
+            "title": "Initialvisibility"
+          },
+          "revealedVisibility": {
+            "items": {
+              "type": "string",
+              "enum": [
+                "always",
+                "question",
+                "answer"
+              ]
+            },
+            "type": "array",
+            "maxItems": 3,
+            "minItems": 1,
+            "title": "Revealedvisibility"
+          },
+          "trigger": {
+            "type": "string",
+            "const": "click",
+            "title": "Trigger"
+          },
+          "effect": {
+            "type": "string",
+            "const": "instant",
+            "title": "Effect"
+          },
+          "durationMs": {
+            "type": "integer",
+            "const": 0,
+            "title": "Durationms"
+          },
+          "delayMs": {
+            "type": "integer",
+            "const": 0,
+            "title": "Delayms"
+          },
+          "pptxMode": {
+            "type": "string",
+            "const": "expanded-slides",
+            "title": "Pptxmode"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "initialVisibility",
+          "revealedVisibility",
+          "trigger",
+          "effect",
+          "durationMs",
+          "delayMs",
+          "pptxMode"
+        ],
+        "title": "AnimationPreset",
+        "description": "Two-state answer reveal; object entrance effects are declared separately."
+      },
+      "AnimationTarget": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "element",
+              "decoration"
+            ],
+            "title": "Kind"
+          },
+          "id": {
+            "type": "string",
+            "pattern": "^[a-zA-Z0-9_-]{1,80}$",
+            "title": "Id"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "kind",
+          "id"
+        ],
+        "title": "AnimationTarget"
+      },
       "AssetRef": {
         "properties": {
           "id": {
@@ -1024,6 +1155,51 @@
           "allowedUses"
         ],
         "title": "AssetRef"
+      },
+      "BindingSource": {
+        "properties": {
+          "field": {
+            "type": "string",
+            "enum": [
+              "heading",
+              "task",
+              "content",
+              "support",
+              "answer",
+              "image",
+              "imageLabel",
+              "table",
+              "formula"
+            ],
+            "title": "Field"
+          },
+          "start": {
+            "type": "integer",
+            "maximum": 32.0,
+            "minimum": 0.0,
+            "title": "Start",
+            "default": 0
+          },
+          "stop": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 33.0,
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stop"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "field"
+        ],
+        "title": "BindingSource"
       },
       "Block": {
         "properties": {
@@ -1629,6 +1805,159 @@
         ],
         "title": "Doc"
       },
+      "EffectCapability": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-zA-Z0-9_-]{1,80}$",
+            "title": "Id"
+          },
+          "web": {
+            "type": "string",
+            "enum": [
+              "exact",
+              "approximate"
+            ],
+            "title": "Web"
+          },
+          "pptx": {
+            "type": "string",
+            "const": "native",
+            "title": "Pptx"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "web",
+          "pptx"
+        ],
+        "title": "EffectCapability"
+      },
+      "EntranceBinding": {
+        "properties": {
+          "target": {
+            "type": "string",
+            "pattern": "^(slot|decoration):[A-Za-z0-9_-]{1,80}$",
+            "title": "Target"
+          },
+          "effect": {
+            "type": "string",
+            "pattern": "^[a-zA-Z0-9_-]{1,80}$",
+            "title": "Effect"
+          },
+          "order": {
+            "type": "integer",
+            "maximum": 128.0,
+            "minimum": 1.0,
+            "title": "Order"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "target",
+          "effect",
+          "order"
+        ],
+        "title": "EntranceBinding"
+      },
+      "EntranceEffect": {
+        "properties": {
+          "presetClass": {
+            "type": "string",
+            "const": "entr",
+            "title": "Presetclass"
+          },
+          "presetID": {
+            "type": "string",
+            "pattern": "^[0-9]{1,4}$",
+            "title": "Presetid"
+          },
+          "presetSubtype": {
+            "type": "string",
+            "pattern": "^[0-9]{1,4}$",
+            "title": "Presetsubtype"
+          },
+          "trigger": {
+            "type": "string",
+            "const": "click",
+            "title": "Trigger"
+          },
+          "durationMs": {
+            "type": "integer",
+            "maximum": 30000.0,
+            "minimum": 1.0,
+            "title": "Durationms"
+          },
+          "delayMs": {
+            "type": "integer",
+            "maximum": 30000.0,
+            "minimum": 0.0,
+            "title": "Delayms"
+          },
+          "filter": {
+            "type": "string",
+            "enum": [
+              "fade",
+              "circle(in)",
+              "randombar(horizontal)"
+            ],
+            "title": "Filter"
+          },
+          "motion": {
+            "type": "string",
+            "enum": [
+              "none",
+              "float-up",
+              "zoom"
+            ],
+            "title": "Motion"
+          },
+          "motionFraction": {
+            "type": "number",
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Motionfraction",
+            "default": 0
+          },
+          "webPlayback": {
+            "type": "string",
+            "enum": [
+              "css",
+              "instant"
+            ],
+            "title": "Webplayback"
+          },
+          "pptxPlayback": {
+            "type": "string",
+            "const": "native",
+            "title": "Pptxplayback"
+          },
+          "behavior": {
+            "type": "string",
+            "maxLength": 1000,
+            "title": "Behavior",
+            "default": ""
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "presetClass",
+          "presetID",
+          "presetSubtype",
+          "trigger",
+          "durationMs",
+          "delayMs",
+          "filter",
+          "motion",
+          "webPlayback",
+          "pptxPlayback"
+        ],
+        "title": "EntranceEffect"
+      },
       "Evidence": {
         "properties": {
           "id": {
@@ -2169,6 +2498,198 @@
         ],
         "title": "ImageAssetView"
       },
+      "ImageDecoration": {
+        "properties": {
+          "color": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^#[0-9A-Fa-f]{6}$"
+              },
+              {
+                "type": "string",
+                "pattern": "^\\{(?:palette|scale|space)\\.[A-Za-z0-9_-]+\\}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Color"
+          },
+          "bold": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bold"
+          },
+          "italic": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Italic"
+          },
+          "underline": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Underline"
+          },
+          "fontFamily": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 100,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fontfamily"
+          },
+          "align": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "left",
+                  "center",
+                  "right"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Align"
+          },
+          "valign": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "top",
+                  "middle",
+                  "bottom"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Valign"
+          },
+          "padding": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Insets"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "opacity": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 1.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Opacity"
+          },
+          "rotationDeg": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 360.0,
+                "minimum": -360.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rotationdeg"
+          },
+          "flipH": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fliph"
+          },
+          "flipV": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Flipv"
+          },
+          "kind": {
+            "type": "string",
+            "const": "image",
+            "title": "Kind"
+          },
+          "id": {
+            "type": "string",
+            "pattern": "^[a-zA-Z0-9_-]{1,80}$",
+            "title": "Id"
+          },
+          "frame": {
+            "$ref": "#/components/schemas/Frame"
+          },
+          "assetId": {
+            "type": "string",
+            "pattern": "^[a-zA-Z0-9_-]{1,80}$",
+            "title": "Assetid"
+          },
+          "fit": {
+            "type": "string",
+            "enum": [
+              "contain",
+              "cover"
+            ],
+            "title": "Fit",
+            "default": "contain"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "kind",
+          "id",
+          "frame",
+          "assetId"
+        ],
+        "title": "ImageDecoration"
+      },
       "ImageElement": {
         "properties": {
           "id": {
@@ -2327,6 +2848,38 @@
         ],
         "title": "ImageElement"
       },
+      "InitialDisplayPlan": {
+        "properties": {
+          "prompt": {
+            "type": "string",
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Prompt"
+          },
+          "content": {
+            "items": {
+              "type": "string",
+              "maxLength": 100,
+              "minLength": 1
+            },
+            "type": "array",
+            "maxItems": 3,
+            "title": "Content"
+          },
+          "support": {
+            "type": "string",
+            "maxLength": 100,
+            "title": "Support",
+            "default": ""
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "prompt"
+        ],
+        "title": "InitialDisplayPlan"
+      },
       "InsertElement": {
         "properties": {
           "op": {
@@ -2379,6 +2932,186 @@
         ],
         "title": "InsertElement"
       },
+      "Insets": {
+        "properties": {
+          "left": {
+            "type": "number",
+            "maximum": 256.0,
+            "minimum": 0.0,
+            "title": "Left",
+            "default": 0
+          },
+          "top": {
+            "type": "number",
+            "maximum": 256.0,
+            "minimum": 0.0,
+            "title": "Top",
+            "default": 0
+          },
+          "right": {
+            "type": "number",
+            "maximum": 256.0,
+            "minimum": 0.0,
+            "title": "Right",
+            "default": 0
+          },
+          "bottom": {
+            "type": "number",
+            "maximum": 256.0,
+            "minimum": 0.0,
+            "title": "Bottom",
+            "default": 0
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "Insets"
+      },
+      "LayoutBinding": {
+        "properties": {
+          "activities": {
+            "items": {
+              "type": "string",
+              "pattern": "^[a-zA-Z0-9_-]{1,80}$"
+            },
+            "type": "array",
+            "maxItems": 32,
+            "title": "Activities"
+          },
+          "priority": {
+            "type": "integer",
+            "maximum": 1000.0,
+            "minimum": -1000.0,
+            "title": "Priority",
+            "default": 0
+          },
+          "minImages": {
+            "type": "integer",
+            "maximum": 32.0,
+            "minimum": 0.0,
+            "title": "Minimages",
+            "default": 0
+          },
+          "maxImages": {
+            "type": "integer",
+            "maximum": 32.0,
+            "minimum": 0.0,
+            "title": "Maximages",
+            "default": 0
+          },
+          "minContentItems": {
+            "type": "integer",
+            "maximum": 32.0,
+            "minimum": 0.0,
+            "title": "Mincontentitems",
+            "default": 0
+          },
+          "slots": {
+            "patternProperties": {
+              "^[a-zA-Z0-9_-]{1,80}$": {
+                "$ref": "#/components/schemas/SlotBinding"
+              }
+            },
+            "type": "object",
+            "maxProperties": 64,
+            "minProperties": 1,
+            "title": "Slots"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "slots"
+        ],
+        "title": "LayoutBinding"
+      },
+      "LayoutCapability": {
+        "properties": {
+          "layoutId": {
+            "type": "string",
+            "pattern": "^[a-zA-Z0-9_-]{1,80}$",
+            "title": "Layoutid"
+          },
+          "boundSlots": {
+            "type": "integer",
+            "title": "Boundslots"
+          },
+          "unboundSlots": {
+            "items": {
+              "type": "string",
+              "pattern": "^[a-zA-Z0-9_-]{1,80}$"
+            },
+            "type": "array",
+            "title": "Unboundslots"
+          },
+          "entrances": {
+            "type": "integer",
+            "title": "Entrances"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "layoutId",
+          "boundSlots",
+          "unboundSlots",
+          "entrances"
+        ],
+        "title": "LayoutCapability"
+      },
+      "LearningVisual": {
+        "properties": {
+          "subject": {
+            "type": "string",
+            "maxLength": 80,
+            "minLength": 1,
+            "title": "Subject"
+          },
+          "query": {
+            "type": "string",
+            "maxLength": 120,
+            "title": "Query",
+            "default": ""
+          },
+          "assetKey": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[a-zA-Z0-9_-]{1,80}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Assetkey",
+            "description": "由服务端在本轮教材检索结果中绑定的资产 ID；上传资料图片使用 imageBlockId。"
+          },
+          "imageBlockId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[a-zA-Z0-9_-]{1,80}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Imageblockid"
+          },
+          "label": {
+            "type": "string",
+            "maxLength": 36,
+            "title": "Label",
+            "default": ""
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "subject"
+        ],
+        "title": "LearningVisual"
+      },
       "LessonPlan": {
         "properties": {
           "id": {
@@ -2415,6 +3148,48 @@
           "stages"
         ],
         "title": "LessonPlan"
+      },
+      "ManagedTemplateAsset": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-zA-Z0-9_-]{1,80}$",
+            "title": "Id"
+          },
+          "sha256": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$",
+            "title": "Sha256"
+          },
+          "mediaType": {
+            "type": "string",
+            "enum": [
+              "image/png",
+              "image/jpeg",
+              "image/webp"
+            ],
+            "title": "Mediatype"
+          },
+          "alt": {
+            "type": "string",
+            "maxLength": 160,
+            "title": "Alt"
+          },
+          "url": {
+            "type": "string",
+            "title": "Url"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "sha256",
+          "mediaType",
+          "alt",
+          "url"
+        ],
+        "title": "ManagedTemplateAsset"
       },
       "MaterialBlock": {
         "properties": {
@@ -2667,6 +3442,16 @@
             "title": "Studentaction",
             "default": ""
           },
+          "teaching": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PageTeachingPlan"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "activityType": {
             "type": "string",
             "enum": [
@@ -2787,6 +3572,16 @@
                 "type": "null"
               }
             ]
+          },
+          "timeline": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PageTimeline"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "additionalProperties": false,
@@ -2798,6 +3593,107 @@
           "elements"
         ],
         "title": "Page"
+      },
+      "PageTeachingPlan": {
+        "properties": {
+          "mainTask": {
+            "type": "string",
+            "maxLength": 160,
+            "minLength": 1,
+            "title": "Maintask"
+          },
+          "taskType": {
+            "type": "string",
+            "enum": [
+              "introduce",
+              "observe",
+              "demonstrate",
+              "read-aloud",
+              "explain",
+              "practice",
+              "discuss",
+              "check",
+              "summarize"
+            ],
+            "title": "Tasktype"
+          },
+          "firstDisplay": {
+            "$ref": "#/components/schemas/InitialDisplayPlan"
+          },
+          "answerReveal": {
+            "type": "boolean",
+            "title": "Answerreveal"
+          },
+          "answerPlan": {
+            "items": {
+              "type": "string",
+              "maxLength": 100,
+              "minLength": 1
+            },
+            "type": "array",
+            "maxItems": 2,
+            "title": "Answerplan"
+          },
+          "contentKind": {
+            "type": "string",
+            "enum": [
+              "text",
+              "table",
+              "formula"
+            ],
+            "title": "Contentkind",
+            "default": "text"
+          },
+          "materials": {
+            "items": {
+              "$ref": "#/components/schemas/LearningVisual"
+            },
+            "type": "array",
+            "maxItems": 3,
+            "title": "Materials"
+          },
+          "labelVisibility": {
+            "type": "string",
+            "enum": [
+              "initial",
+              "answer"
+            ],
+            "title": "Labelvisibility",
+            "default": "initial"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "mainTask",
+          "taskType",
+          "firstDisplay",
+          "answerReveal"
+        ],
+        "title": "PageTeachingPlan"
+      },
+      "PageTimeline": {
+        "properties": {
+          "initialHidden": {
+            "items": {
+              "$ref": "#/components/schemas/AnimationTarget"
+            },
+            "type": "array",
+            "maxItems": 128,
+            "title": "Initialhidden"
+          },
+          "steps": {
+            "items": {
+              "$ref": "#/components/schemas/PresentationStep"
+            },
+            "type": "array",
+            "maxItems": 128,
+            "title": "Steps"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "PageTimeline"
       },
       "PlannedObjective": {
         "properties": {
@@ -2911,6 +3807,120 @@
         ],
         "title": "PlannedStage"
       },
+      "PresentationEffect": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-zA-Z0-9_-]{1,80}$",
+            "title": "Id"
+          },
+          "actions": {
+            "items": {
+              "$ref": "#/components/schemas/AnimationAction"
+            },
+            "type": "array",
+            "maxItems": 8,
+            "title": "Actions"
+          },
+          "durationMs": {
+            "type": "integer",
+            "maximum": 30000.0,
+            "minimum": 0.0,
+            "title": "Durationms"
+          },
+          "delayMs": {
+            "type": "integer",
+            "maximum": 30000.0,
+            "minimum": 0.0,
+            "title": "Delayms"
+          },
+          "nativeFilter": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "fade",
+                  "circle(in)",
+                  "randombar(horizontal)"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nativefilter"
+          },
+          "presetID": {
+            "type": "string",
+            "pattern": "^[0-9]{1,4}$",
+            "title": "Presetid",
+            "default": "1"
+          },
+          "presetSubtype": {
+            "type": "string",
+            "pattern": "^[0-9]{1,4}$",
+            "title": "Presetsubtype",
+            "default": "0"
+          },
+          "webPlayback": {
+            "type": "string",
+            "enum": [
+              "css",
+              "instant"
+            ],
+            "title": "Webplayback",
+            "default": "instant"
+          },
+          "webFidelity": {
+            "type": "string",
+            "enum": [
+              "exact",
+              "approximate"
+            ],
+            "title": "Webfidelity",
+            "default": "exact"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "durationMs",
+          "delayMs"
+        ],
+        "title": "PresentationEffect"
+      },
+      "PresentationStep": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-zA-Z0-9_-]{1,80}$",
+            "title": "Id"
+          },
+          "trigger": {
+            "type": "string",
+            "const": "click",
+            "title": "Trigger",
+            "default": "click"
+          },
+          "animations": {
+            "items": {
+              "$ref": "#/components/schemas/TargetAnimation"
+            },
+            "type": "array",
+            "maxItems": 128,
+            "minItems": 1,
+            "title": "Animations"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "animations"
+        ],
+        "title": "PresentationStep"
+      },
       "Rename": {
         "properties": {
           "op": {
@@ -3022,6 +4032,604 @@
           "blocks"
         ],
         "title": "ReplaceText"
+      },
+      "ResolvedSlot": {
+        "properties": {
+          "color": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^#[0-9A-Fa-f]{6}$"
+              },
+              {
+                "type": "string",
+                "pattern": "^\\{(?:palette|scale|space)\\.[A-Za-z0-9_-]+\\}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Color"
+          },
+          "bold": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bold"
+          },
+          "italic": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Italic"
+          },
+          "underline": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Underline"
+          },
+          "fontFamily": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 100,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fontfamily"
+          },
+          "align": {
+            "type": "string",
+            "enum": [
+              "left",
+              "center",
+              "right"
+            ],
+            "title": "Align",
+            "default": "left"
+          },
+          "valign": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "top",
+                  "middle",
+                  "bottom"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Valign"
+          },
+          "padding": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Insets"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "opacity": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 1.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Opacity"
+          },
+          "rotationDeg": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 360.0,
+                "minimum": -360.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rotationdeg"
+          },
+          "flipH": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fliph"
+          },
+          "flipV": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Flipv"
+          },
+          "fontSizePt": {
+            "type": "number",
+            "maximum": 96.0,
+            "minimum": 8.0,
+            "title": "Fontsizept"
+          },
+          "lineHeight": {
+            "type": "number",
+            "maximum": 2.0,
+            "minimum": 1.0,
+            "title": "Lineheight"
+          },
+          "paragraphAfterPx": {
+            "type": "number",
+            "maximum": 1280.0,
+            "minimum": 0.0,
+            "title": "Paragraphafterpx",
+            "default": 0
+          },
+          "cellPaddingPx": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 64.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cellpaddingpx"
+          },
+          "frame": {
+            "$ref": "#/components/schemas/Frame"
+          },
+          "purpose": {
+            "type": "string",
+            "title": "Purpose",
+            "default": ""
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "fontSizePt",
+          "lineHeight",
+          "frame"
+        ],
+        "title": "ResolvedSlot"
+      },
+      "ResolvedStyle": {
+        "properties": {
+          "color": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^#[0-9A-Fa-f]{6}$"
+              },
+              {
+                "type": "string",
+                "pattern": "^\\{(?:palette|scale|space)\\.[A-Za-z0-9_-]+\\}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Color"
+          },
+          "bold": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bold"
+          },
+          "italic": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Italic"
+          },
+          "underline": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Underline"
+          },
+          "fontFamily": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 100,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fontfamily"
+          },
+          "align": {
+            "type": "string",
+            "enum": [
+              "left",
+              "center",
+              "right"
+            ],
+            "title": "Align",
+            "default": "left"
+          },
+          "valign": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "top",
+                  "middle",
+                  "bottom"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Valign"
+          },
+          "padding": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Insets"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "opacity": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 1.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Opacity"
+          },
+          "rotationDeg": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 360.0,
+                "minimum": -360.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rotationdeg"
+          },
+          "flipH": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fliph"
+          },
+          "flipV": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Flipv"
+          },
+          "fontSizePt": {
+            "type": "number",
+            "maximum": 96.0,
+            "minimum": 8.0,
+            "title": "Fontsizept"
+          },
+          "lineHeight": {
+            "type": "number",
+            "maximum": 2.0,
+            "minimum": 1.0,
+            "title": "Lineheight"
+          },
+          "paragraphAfterPx": {
+            "type": "number",
+            "maximum": 1280.0,
+            "minimum": 0.0,
+            "title": "Paragraphafterpx",
+            "default": 0
+          },
+          "cellPaddingPx": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 64.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cellpaddingpx"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "fontSizePt",
+          "lineHeight"
+        ],
+        "title": "ResolvedStyle"
+      },
+      "ResolvedTextDecoration": {
+        "properties": {
+          "color": {
+            "type": "string",
+            "pattern": "^#[0-9A-Fa-f]{6}$",
+            "title": "Color"
+          },
+          "bold": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bold"
+          },
+          "italic": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Italic"
+          },
+          "underline": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Underline"
+          },
+          "fontFamily": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 100,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fontfamily"
+          },
+          "align": {
+            "type": "string",
+            "enum": [
+              "left",
+              "center",
+              "right"
+            ],
+            "title": "Align",
+            "default": "left"
+          },
+          "valign": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "top",
+                  "middle",
+                  "bottom"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Valign"
+          },
+          "padding": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Insets"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "opacity": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 1.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Opacity"
+          },
+          "rotationDeg": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 360.0,
+                "minimum": -360.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rotationdeg"
+          },
+          "flipH": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fliph"
+          },
+          "flipV": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Flipv"
+          },
+          "fontSizePt": {
+            "type": "number",
+            "maximum": 96.0,
+            "minimum": 8.0,
+            "title": "Fontsizept"
+          },
+          "lineHeight": {
+            "type": "number",
+            "maximum": 2.0,
+            "minimum": 1.0,
+            "title": "Lineheight"
+          },
+          "paragraphAfterPx": {
+            "type": "number",
+            "maximum": 1280.0,
+            "minimum": 0.0,
+            "title": "Paragraphafterpx",
+            "default": 0
+          },
+          "cellPaddingPx": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 64.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cellpaddingpx"
+          },
+          "kind": {
+            "type": "string",
+            "const": "text",
+            "title": "Kind"
+          },
+          "id": {
+            "type": "string",
+            "pattern": "^[a-zA-Z0-9_-]{1,80}$",
+            "title": "Id"
+          },
+          "frame": {
+            "$ref": "#/components/schemas/Frame"
+          },
+          "content": {
+            "type": "string",
+            "enum": [
+              "subject-grade",
+              "page-number",
+              "literal"
+            ],
+            "title": "Content"
+          },
+          "text": {
+            "type": "string",
+            "maxLength": 160,
+            "title": "Text",
+            "default": ""
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "color",
+          "fontSizePt",
+          "lineHeight",
+          "kind",
+          "id",
+          "frame",
+          "content"
+        ],
+        "title": "ResolvedTextDecoration"
       },
       "Restore": {
         "properties": {
@@ -3236,6 +4844,249 @@
         ],
         "title": "SetVisual"
       },
+      "ShapeDecoration": {
+        "properties": {
+          "color": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^#[0-9A-Fa-f]{6}$"
+              },
+              {
+                "type": "string",
+                "pattern": "^\\{(?:palette|scale|space)\\.[A-Za-z0-9_-]+\\}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Color"
+          },
+          "bold": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bold"
+          },
+          "italic": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Italic"
+          },
+          "underline": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Underline"
+          },
+          "fontFamily": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 100,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fontfamily"
+          },
+          "align": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "left",
+                  "center",
+                  "right"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Align"
+          },
+          "valign": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "top",
+                  "middle",
+                  "bottom"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Valign"
+          },
+          "padding": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Insets"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "opacity": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 1.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Opacity"
+          },
+          "rotationDeg": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 360.0,
+                "minimum": -360.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rotationdeg"
+          },
+          "flipH": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fliph"
+          },
+          "flipV": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Flipv"
+          },
+          "kind": {
+            "type": "string",
+            "const": "shape",
+            "title": "Kind"
+          },
+          "id": {
+            "type": "string",
+            "pattern": "^[a-zA-Z0-9_-]{1,80}$",
+            "title": "Id"
+          },
+          "preset": {
+            "type": "string",
+            "enum": [
+              "rect",
+              "roundRect",
+              "ellipse"
+            ],
+            "title": "Preset"
+          },
+          "frame": {
+            "$ref": "#/components/schemas/Frame"
+          },
+          "fill": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^#[0-9A-Fa-f]{6}$"
+              },
+              {
+                "type": "string",
+                "pattern": "^\\{(?:palette|scale|space)\\.[A-Za-z0-9_-]+\\}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fill"
+          },
+          "radiusPx": {
+            "type": "number",
+            "maximum": 720.0,
+            "minimum": 0.0,
+            "title": "Radiuspx",
+            "default": 0
+          },
+          "stroke": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^#[0-9A-Fa-f]{6}$"
+              },
+              {
+                "type": "string",
+                "pattern": "^\\{(?:palette|scale|space)\\.[A-Za-z0-9_-]+\\}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stroke"
+          },
+          "strokeWidthPx": {
+            "type": "number",
+            "maximum": 32.0,
+            "minimum": 0.0,
+            "title": "Strokewidthpx",
+            "default": 0
+          },
+          "strokeDash": {
+            "type": "string",
+            "enum": [
+              "solid",
+              "dash",
+              "dot"
+            ],
+            "title": "Strokedash",
+            "default": "solid"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "kind",
+          "id",
+          "preset",
+          "frame"
+        ],
+        "title": "ShapeDecoration"
+      },
       "ShapeElement": {
         "properties": {
           "id": {
@@ -3378,6 +5229,78 @@
           "preset"
         ],
         "title": "ShapeElement"
+      },
+      "SlotBinding": {
+        "properties": {
+          "required": {
+            "type": "boolean",
+            "title": "Required",
+            "default": false
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "text",
+              "image",
+              "table",
+              "formula"
+            ],
+            "title": "Kind"
+          },
+          "sources": {
+            "items": {
+              "$ref": "#/components/schemas/BindingSource"
+            },
+            "type": "array",
+            "maxItems": 12,
+            "minItems": 1,
+            "title": "Sources"
+          },
+          "role": {
+            "type": "string",
+            "enum": [
+              "title",
+              "subtitle",
+              "body",
+              "caption",
+              "image",
+              "table",
+              "formula"
+            ],
+            "title": "Role"
+          },
+          "visibility": {
+            "type": "string",
+            "enum": [
+              "auto",
+              "always",
+              "question",
+              "answer"
+            ],
+            "title": "Visibility",
+            "default": "auto"
+          },
+          "questionWhenAnswers": {
+            "type": "boolean",
+            "title": "Questionwhenanswers",
+            "default": false
+          },
+          "maxItems": {
+            "type": "integer",
+            "maximum": 32.0,
+            "minimum": 1.0,
+            "title": "Maxitems",
+            "default": 12
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "kind",
+          "sources",
+          "role"
+        ],
+        "title": "SlotBinding"
       },
       "SourcePolicy": {
         "properties": {
@@ -3679,6 +5602,33 @@
         ],
         "title": "TableElement"
       },
+      "TargetAnimation": {
+        "properties": {
+          "target": {
+            "$ref": "#/components/schemas/AnimationTarget"
+          },
+          "operation": {
+            "type": "string",
+            "enum": [
+              "enter",
+              "show",
+              "hide"
+            ],
+            "title": "Operation"
+          },
+          "effect": {
+            "$ref": "#/components/schemas/PresentationEffect"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "target",
+          "operation",
+          "effect"
+        ],
+        "title": "TargetAnimation"
+      },
       "TeachingOutline": {
         "properties": {
           "title": {
@@ -3745,6 +5695,366 @@
           "pages"
         ],
         "title": "TeachingOutline"
+      },
+      "TemplateAnimations": {
+        "properties": {
+          "presets": {
+            "patternProperties": {
+              "^[a-zA-Z0-9_-]{1,80}$": {
+                "$ref": "#/components/schemas/AnimationPreset"
+              }
+            },
+            "type": "object",
+            "maxProperties": 32,
+            "minProperties": 1,
+            "title": "Presets"
+          },
+          "entrances": {
+            "patternProperties": {
+              "^[a-zA-Z0-9_-]{1,80}$": {
+                "$ref": "#/components/schemas/EntranceEffect"
+              }
+            },
+            "type": "object",
+            "maxProperties": 64,
+            "title": "Entrances"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "presets"
+        ],
+        "title": "TemplateAnimations"
+      },
+      "TemplateCapabilities": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "const": "supported",
+            "title": "Status"
+          },
+          "layouts": {
+            "items": {
+              "$ref": "#/components/schemas/LayoutCapability"
+            },
+            "type": "array",
+            "title": "Layouts"
+          },
+          "effects": {
+            "items": {
+              "$ref": "#/components/schemas/EffectCapability"
+            },
+            "type": "array",
+            "title": "Effects"
+          },
+          "answerRevealPptx": {
+            "type": "string",
+            "const": "expanded-slides",
+            "title": "Answerrevealpptx"
+          },
+          "limits": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Limits"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "status",
+          "layouts",
+          "effects",
+          "answerRevealPptx",
+          "limits"
+        ],
+        "title": "TemplateCapabilities"
+      },
+      "TemplateCatalog": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-zA-Z0-9_-]{1,80}$",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "description": {
+            "type": "string",
+            "title": "Description"
+          },
+          "defaultTemplateId": {
+            "type": "string",
+            "pattern": "^[a-zA-Z0-9_-]{1,80}$",
+            "title": "Defaulttemplateid"
+          },
+          "templates": {
+            "items": {
+              "$ref": "#/components/schemas/TemplateSummary"
+            },
+            "type": "array",
+            "title": "Templates"
+          },
+          "canvas": {
+            "$ref": "#/components/schemas/Canvas"
+          },
+          "fontFamily": {
+            "type": "string",
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Fontfamily"
+          },
+          "palette": {
+            "patternProperties": {
+              "^[a-zA-Z0-9_-]{1,80}$": {
+                "type": "string",
+                "pattern": "^#[0-9A-Fa-f]{6}$"
+              }
+            },
+            "type": "object",
+            "title": "Palette"
+          },
+          "layouts": {
+            "patternProperties": {
+              "^[a-zA-Z0-9_-]{1,80}$": {
+                "patternProperties": {
+                  "^[a-zA-Z0-9_-]{1,80}$": {
+                    "$ref": "#/components/schemas/ResolvedSlot"
+                  }
+                },
+                "type": "object"
+              }
+            },
+            "type": "object",
+            "title": "Layouts"
+          },
+          "decorations": {
+            "patternProperties": {
+              "^[a-zA-Z0-9_-]{1,80}$": {
+                "items": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/ShapeDecoration"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ImageDecoration"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ResolvedTextDecoration"
+                    }
+                  ],
+                  "discriminator": {
+                    "propertyName": "kind",
+                    "mapping": {
+                      "image": "#/components/schemas/ImageDecoration",
+                      "shape": "#/components/schemas/ShapeDecoration",
+                      "text": "#/components/schemas/ResolvedTextDecoration"
+                    }
+                  }
+                },
+                "type": "array"
+              }
+            },
+            "type": "object",
+            "title": "Decorations"
+          },
+          "tones": {
+            "patternProperties": {
+              "^[a-zA-Z0-9_-]{1,80}$": {
+                "$ref": "#/components/schemas/TemplateTone"
+              }
+            },
+            "type": "object",
+            "title": "Tones"
+          },
+          "compactStyles": {
+            "patternProperties": {
+              "^[a-zA-Z0-9_-]{1,80}$": {
+                "$ref": "#/components/schemas/ResolvedStyle"
+              }
+            },
+            "type": "object",
+            "title": "Compactstyles"
+          },
+          "freeElementStyle": {
+            "$ref": "#/components/schemas/ResolvedStyle"
+          },
+          "classroomMinimumFontSizePt": {
+            "type": "number",
+            "title": "Classroomminimumfontsizept"
+          },
+          "layoutRoles": {
+            "patternProperties": {
+              "^[a-zA-Z0-9_-]{1,80}$": {
+                "type": "string",
+                "pattern": "^[a-zA-Z0-9_-]{1,80}$"
+              }
+            },
+            "type": "object",
+            "title": "Layoutroles"
+          },
+          "bindings": {
+            "patternProperties": {
+              "^[a-zA-Z0-9_-]{1,80}$": {
+                "$ref": "#/components/schemas/LayoutBinding"
+              }
+            },
+            "type": "object",
+            "title": "Bindings"
+          },
+          "layoutEntrances": {
+            "patternProperties": {
+              "^[a-zA-Z0-9_-]{1,80}$": {
+                "items": {
+                  "$ref": "#/components/schemas/EntranceBinding"
+                },
+                "type": "array"
+              }
+            },
+            "type": "object",
+            "title": "Layoutentrances"
+          },
+          "layoutAnimations": {
+            "patternProperties": {
+              "^[a-zA-Z0-9_-]{1,80}$": {
+                "type": "string",
+                "pattern": "^[a-zA-Z0-9_-]{1,80}$"
+              }
+            },
+            "type": "object",
+            "title": "Layoutanimations"
+          },
+          "animations": {
+            "$ref": "#/components/schemas/TemplateAnimations"
+          },
+          "entranceEffects": {
+            "patternProperties": {
+              "^[a-zA-Z0-9_-]{1,80}$": {
+                "$ref": "#/components/schemas/PresentationEffect"
+              }
+            },
+            "type": "object",
+            "title": "Entranceeffects"
+          },
+          "capabilities": {
+            "$ref": "#/components/schemas/TemplateCapabilities"
+          },
+          "assets": {
+            "patternProperties": {
+              "^[a-zA-Z0-9_-]{1,80}$": {
+                "$ref": "#/components/schemas/ManagedTemplateAsset"
+              }
+            },
+            "type": "object",
+            "title": "Assets"
+          },
+          "engineVersion": {
+            "type": "string",
+            "title": "Engineversion"
+          },
+          "fingerprint": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$",
+            "title": "Fingerprint"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "description",
+          "defaultTemplateId",
+          "templates",
+          "canvas",
+          "fontFamily",
+          "palette",
+          "layouts",
+          "decorations",
+          "tones",
+          "compactStyles",
+          "freeElementStyle",
+          "classroomMinimumFontSizePt",
+          "layoutRoles",
+          "bindings",
+          "layoutEntrances",
+          "layoutAnimations",
+          "animations",
+          "entranceEffects",
+          "capabilities",
+          "assets",
+          "engineVersion",
+          "fingerprint"
+        ],
+        "title": "TemplateCatalog"
+      },
+      "TemplateSummary": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-zA-Z0-9_-]{1,80}$",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "description": {
+            "type": "string",
+            "title": "Description"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "description"
+        ],
+        "title": "TemplateSummary"
+      },
+      "TemplateTone": {
+        "properties": {
+          "color": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^#[0-9A-Fa-f]{6}$"
+              },
+              {
+                "type": "string",
+                "pattern": "^\\{(?:palette|scale|space)\\.[A-Za-z0-9_-]+\\}$"
+              }
+            ],
+            "title": "Color"
+          },
+          "backgroundColor": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^#[0-9A-Fa-f]{6}$"
+              },
+              {
+                "type": "string",
+                "pattern": "^\\{(?:palette|scale|space)\\.[A-Za-z0-9_-]+\\}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Backgroundcolor"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "color"
+        ],
+        "title": "TemplateTone"
       },
       "TextElement": {
         "properties": {
@@ -4110,18 +6420,63 @@
       },
       "VisualOverride": {
         "properties": {
-          "fontSizePt": {
+          "color": {
             "anyOf": [
               {
-                "type": "number",
-                "maximum": 72.0,
-                "minimum": 18.0
+                "type": "string",
+                "pattern": "^#[0-9A-Fa-f]{6}$"
               },
               {
                 "type": "null"
               }
             ],
-            "title": "Fontsizept"
+            "title": "Color"
+          },
+          "bold": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bold"
+          },
+          "italic": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Italic"
+          },
+          "underline": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Underline"
+          },
+          "fontFamily": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 100,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fontfamily"
           },
           "align": {
             "anyOf": [
@@ -4138,6 +6493,93 @@
               }
             ],
             "title": "Align"
+          },
+          "valign": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "top",
+                  "middle",
+                  "bottom"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Valign"
+          },
+          "padding": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Insets"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "opacity": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 1.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Opacity"
+          },
+          "rotationDeg": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 360.0,
+                "minimum": -360.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rotationdeg"
+          },
+          "flipH": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fliph"
+          },
+          "flipV": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Flipv"
+          },
+          "fontSizePt": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 72.0,
+                "minimum": 18.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fontsizept"
           }
         },
         "additionalProperties": false,

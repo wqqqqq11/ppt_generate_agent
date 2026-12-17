@@ -5,6 +5,8 @@ from typing import Annotated, Literal
 from pydantic import Field, StringConstraints, model_validator
 
 from app.schemas.common import Canvas, Frame, Id, Model, Short, Text, VersionRef
+from app.schemas.presentation import PageTimeline
+from app.schemas.visual import Color, ObjectVisual
 
 
 class Run(Model):
@@ -21,7 +23,8 @@ class Block(Model):
     runs: list[Run] = Field(min_length=1, max_length=64)
 
 
-class VisualOverride(Model):
+class VisualOverride(ObjectVisual):
+    color: Color | None = None
     fontSizePt: float | None = Field(default=None, ge=18, le=72)
     align: Literal["left", "center", "right"] | None = None
 
@@ -134,6 +137,7 @@ class Page(Model):
     elements: list[Element] = Field(min_length=1, max_length=64)
     notes: Text = ""
     classroom: ClassroomPageInfo | None = None
+    timeline: PageTimeline | None = None
 
 
 class SourceSelection(Model):
@@ -297,6 +301,14 @@ class Doc(Model):
             ):
                 raise ValueError("无效的环节引用")
         for page in self.pages:
+            if page.timeline:
+                local_ids = {e.id for e in page.elements}
+                targets = [
+                    *page.timeline.initialHidden,
+                    *[a.target for step in page.timeline.steps for a in step.animations],
+                ]
+                if any(t.kind == "element" and t.id not in local_ids for t in targets):
+                    raise ValueError("动画引用不存在的页面元素")
             slots = [e.slotId for e in page.elements if e.slotId is not None]
             if len(set(slots)) != len(slots):
                 raise ValueError("槽位重复")

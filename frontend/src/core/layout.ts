@@ -15,8 +15,9 @@ export function resolveSlot(page: Page, element: Element, catalog: Catalog): Slo
     }
   }
   if (element.frameOverride) slot.frame = element.frameOverride
-  if (element.visualOverride?.fontSizePt != null) slot.fontSizePt = element.visualOverride.fontSizePt
-  if (element.visualOverride?.align) slot.align = element.visualOverride.align
+  if (element.visualOverride) for (const [key, value] of Object.entries(element.visualOverride)) {
+    if (value != null) Object.assign(slot, { [key]: value })
+  }
   return slot
 }
 

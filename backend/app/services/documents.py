@@ -279,11 +279,17 @@ def commit_command(
     }
     data["assets"] = [ref for ref in data["assets"] if ref["id"] in used_assets]
     data["schemaVersion"] = "0.4.0"
+    for page in data["pages"]:
+        page["timeline"] = None
     try:
         validated = Doc.model_validate(data)
     except ValidationError:
         raise AppError(422, "document_invalid", "修改违反文档结构或引用规则，请检查内容") from None
-    validate_document_template(validated, get_catalog(validated.spec.templateId))
+    from app.services.timelines import resolve_timelines
+
+    catalog = get_catalog(validated.spec.templateId)
+    validated = resolve_timelines(validated, catalog)
+    validate_document_template(validated, catalog)
     # Compare-and-swap protects PostgreSQL and SQLite, independently of in-memory reads.
     changed = db.execute(
         update(Deck)

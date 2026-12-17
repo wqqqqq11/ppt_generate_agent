@@ -34,6 +34,7 @@ from app.schemas.document import (
     HistoryEntry,
     ImageAssetView,
 )
+from app.schemas.template import TemplateCatalog
 from app.services.asset_library import reference_asset, upload_image
 from app.services.definitions import get_catalog, template_asset
 from app.services.documents import (
@@ -191,7 +192,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             raise AppError(503, "database_unavailable", "数据库或迁移尚未就绪") from None
         return {"status": "ready"}
 
-    @app.get("/api/definitions")
+    @app.get("/api/definitions", response_model=TemplateCatalog, response_model_exclude_none=True)
     def definitions(templateId: str | None = None):
         return get_catalog(templateId)
 

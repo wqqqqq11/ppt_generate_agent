@@ -2,9 +2,11 @@
 
 import base64
 import hashlib
+import io
 import logging
 from functools import lru_cache
 
+from PIL import Image
 from sqlalchemy import func, select
 
 from app.core.errors import AppError
@@ -35,6 +37,10 @@ def warmup_textbook_model(settings):
 
 
 def retrieve_visuals(db, draft, snapshot, settings):
+    return retrieve_planned_visuals(db, [page.activity.materials for page in draft.pages], snapshot, settings)
+
+
+def retrieve_planned_visuals(db, visual_groups, snapshot, settings):
     if db.get_bind().dialect.name != "postgresql":
         raise AppError(503, "textbook_vector_db", "教材图片检索需要 PostgreSQL 与 pgvector")
     try:
@@ -65,8 +71,8 @@ def retrieve_visuals(db, draft, snapshot, settings):
         )
     refs, encoded, report, cache = {}, {}, [], {}
     storage = LocalStorage(settings.data_root)
-    for index, page in enumerate(draft.pages, 1):
-        for visual in page.activity.materials:
+    for index, visuals in enumerate(visual_groups, 1):
+        for visual in visuals:
             query = f"{visual.subject}. {visual.query}".strip()
             if query not in cache:
                 try:
@@ -105,7 +111,11 @@ def retrieve_visuals(db, draft, snapshot, settings):
                         ) from error
                     if hashlib.sha256(payload).hexdigest() != asset.sha256:
                         raise AppError(409, "asset_hash_mismatch", "教材图片完整性校验失败")
+                    with Image.open(io.BytesIO(payload)) as source_image:
+                        width, height = source_image.size
                     refs[asset.id] = {
+                        "width": width,
+                        "height": height,
                         "id": asset.id,
                         "sha256": asset.sha256,
                         "mediaType": asset.media_type,

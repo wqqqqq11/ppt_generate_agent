@@ -42,6 +42,12 @@ const waiting = computed(() => !!job.value && ['queued', 'running'].includes(job
 const locked = computed(() => active.value || busy.value || opening.value)
 const canSubmit = computed(() => !!config.value?.configured && !!selectedUnit.value?.available && !locked.value && !templatesLoading.value && !templatesError.value && !!templateCatalog.value?.templates.some(item => item.id === templateId.value) && !catalogLoading.value && !catalogError.value && Number.isInteger(pageCount.value) && pageCount.value >= 4 && pageCount.value <= 20)
 const layoutIssues = computed(() => (job.value?.report?.details as { diagnostics?: Diagnostic[] } | undefined)?.diagnostics ?? [])
+const failedPageNumber = computed(() => {
+  const index = (job.value?.report?.details as {pageIndex?: number} | undefined)?.pageIndex
+  return typeof index === 'number' && Number.isInteger(index) && index >= 0 ? index + 1 : undefined
+})
+const needsPagePlanning = computed(() => !!job.value?.plan?.pages.some(page => !page.teaching))
+const taskTypeNames: Record<string, string> = {introduce:'主题导入',observe:'观察发现',demonstrate:'示范', 'read-aloud':'跟读',explain:'讲解',practice:'练习',discuss:'开放交流',check:'掌握检查',summarize:'总结'}
 const step = computed(() => !job.value || job.value.stage === 'planning' ? 1 : job.value.status === 'awaiting_confirmation' ? 2 : 3)
 const stageLabel = computed(() => {
   if (!job.value) return ''
@@ -50,7 +56,7 @@ const stageLabel = computed(() => {
   if (job.value.status === 'cancelled') return '任务已取消'
   if (job.value.status === 'failed') return '生成未完成'
   if (job.value.status === 'queued') return job.value.stage === 'planning' ? '等待规划教学大纲' : '等待生成课件页面'
-  return job.value.stage === 'planning' ? '正在阅读教材，规划教学大纲' : '正在匹配教材配图并生成页面'
+  return job.value.stage === 'planning' ? '正在阅读教材，规划教学大纲' : '正在编排页面、匹配教材配图并生成正文'
 })
 const missingPictures = computed(() => {
   const items = job.value?.report?.imageRetrieval
@@ -256,17 +262,27 @@ onUnmounted(() => { disposed = true; ++openVersion; clearTimeout(timer) })
           <div v-if="pollingError" class="generation-warning" role="alert">状态更新暂时中断，正在自动重连。<button type="button" class="text-button" @click="refresh(job.id)">立即刷新</button></div>
           <p v-if="!job.request.textbook" class="field-help">这是一条历史教学需求任务：{{ job.prompt }}</p>
           <p v-if="job.status === 'failed'" class="error-message" role="alert">{{ job.report?.message || '生成未完成，请稍后重试。' }}</p>
+          <p v-if="job.status === 'failed' && failedPageNumber" class="field-help">出错页面：第 {{ failedPageNumber }} 页</p>
           <ul v-if="job.status === 'failed' && layoutIssues.length" class="generation-layout-issues"><li v-for="(issue, index) in layoutIssues" :key="index"><strong>页面 {{ issue.pageId }}</strong><p>{{ issue.message }}</p></li></ul>
+          <p v-if="needsPagePlanning && !waiting" class="field-help">这份大纲还需补齐逐页任务与呈现安排。补齐后将再次等待你确认。</p>
           <div v-if="job.plan" class="teaching-outline">
             <h3>{{ job.plan.title }}</h3><p class="outline-meta"><span>{{ job.plan.grade }} · {{ job.plan.subject }}</span><span>{{ job.plan.pages.length }} 页</span></p>
             <h4><span>01</span>教学目标与评价</h4><ul class="outline-objectives"><li v-for="(objective, index) in job.plan.objectives" :key="index"><strong>{{ objective.description }}</strong><p>{{ objective.assessment }}</p></li></ul>
             <h4><span>02</span>课堂过程</h4><ol class="teaching-stages"><li v-for="(stage, index) in job.plan.stages" :key="index"><div><strong>{{ stage.name }}</strong></div><p>{{ stage.activities.join('；') }}</p><p class="stage-assessment">评价：{{ stage.assessment }}</p></li></ol>
-            <h4><span>03</span>页面安排</h4><ol class="outline-pages"><li v-for="(page, index) in job.plan.pages" :key="index"><span class="outline-page-number">{{ String(index + 1).padStart(2, '0') }}</span><div><strong>{{ page.title }}</strong><p>{{ page.studentAction || page.summary }}</p></div></li></ol>
+            <h4><span>03</span>页面安排</h4><ol class="outline-pages"><li v-for="(page, index) in job.plan.pages" :key="index"><span class="outline-page-number">{{ String(index + 1).padStart(2, '0') }}</span><div><strong>{{ page.title }}</strong><p>{{ page.teaching?.mainTask || page.studentAction || page.summary }}</p><template v-if="page.teaching"><p class="outline-teaching-mode">{{ taskTypeNames[page.teaching.taskType] || page.teaching.taskType }} · {{ page.teaching.answerReveal ? '作答后揭示答案' : '直接展示，无答案揭示' }}</p><details class="outline-display-plan"><summary>首次显示与答案安排</summary><p>任务：{{ page.teaching.firstDisplay.prompt }}</p><p v-if="page.teaching.firstDisplay.content?.length">首次展示：{{ page.teaching.firstDisplay.content.join('；') }}</p><p v-if="page.teaching.firstDisplay.support">作答支架：{{ page.teaching.firstDisplay.support }}</p><p v-if="page.teaching.answerPlan?.length">揭示内容：{{ page.teaching.answerPlan.join('；') }}</p><p v-if="page.teaching.materials?.length">教材图片：{{ page.teaching.materials.map(item=>item.subject).join('；') }}</p></details></template></div></li></ol>
           </div>
-          <div class="generation-actions"><button v-if="job.status === 'awaiting_confirmation'" class="primary" :disabled="busy" @click="action('confirm')"><LoaderCircle v-if="busy" :size="16" class="spin-icon" aria-hidden="true" /><CheckCheck v-else :size="17" aria-hidden="true" />确认大纲，生成课件</button><button v-if="active" type="button" class="secondary" :disabled="busy" @click="action('cancel')">取消任务</button><button v-if="job.status === 'failed' && job.attempt < 6" type="button" class="secondary" :disabled="busy" @click="action('retry')"><RefreshCw :size="16" aria-hidden="true" />重试当前任务</button><RouterLink v-if="job.status === 'succeeded' && job.deckId" class="primary" :to="'/decks/' + job.deckId">打开课件<ArrowRight :size="17" aria-hidden="true" /></RouterLink></div>
+          <div class="generation-actions"><button v-if="job.status === 'awaiting_confirmation'" class="primary" :disabled="busy" @click="action('confirm')"><LoaderCircle v-if="busy" :size="16" class="spin-icon" aria-hidden="true" /><CheckCheck v-else :size="17" aria-hidden="true" />{{ needsPagePlanning ? '补齐逐页安排' : '确认大纲，生成课件' }}</button><button v-if="active" type="button" class="secondary" :disabled="busy" @click="action('cancel')">取消任务</button><button v-if="job.status === 'failed' && job.attempt < 6" type="button" class="secondary" :disabled="busy" @click="action('retry')"><RefreshCw :size="16" aria-hidden="true" />重试当前任务</button><RouterLink v-if="job.status === 'succeeded' && job.deckId" class="primary" :to="'/decks/' + job.deckId">打开课件<ArrowRight :size="17" aria-hidden="true" /></RouterLink></div>
           <p v-if="job.status === 'succeeded'" class="field-help">课件已完成排版检查，请核对教材内容和配图后导出 PPTX。<template v-if="missingPictures">有 {{ missingPictures }} 处未找到相似度足够的教材配图，已省略，请在编辑页核对。</template></p>
         </template>
       </section>
     </div>
   </main>
 </template>
+
+<style scoped>
+.outline-teaching-mode{font-size:.85rem;font-weight:600}
+.outline-display-plan{margin-top:.4rem;font-size:.86rem}
+.outline-display-plan>summary{cursor:pointer;line-height:1.6}
+.outline-display-plan>summary:focus-visible{outline:2px solid currentColor;outline-offset:3px}
+.outline-display-plan p{overflow-wrap:anywhere;margin:.35rem 0}
+</style>

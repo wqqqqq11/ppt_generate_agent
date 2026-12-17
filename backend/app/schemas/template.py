@@ -5,9 +5,9 @@ from typing import Annotated, Literal
 from pydantic import Field, StringConstraints, model_validator
 
 from app.schemas.common import Canvas, Frame, Id, Model, Short
+from app.schemas.presentation import PresentationEffect
+from app.schemas.visual import Color, FontName, ObjectVisual, Token
 
-Color = Annotated[str, StringConstraints(pattern=r"^#[0-9A-Fa-f]{6}$")]
-Token = Annotated[str, StringConstraints(pattern=r"^\{(?:palette|scale|space)\.[A-Za-z0-9_-]+\}$")]
 Size = Annotated[float, Field(ge=0, le=1280)]
 Visibility = Literal["always", "question", "answer"]
 
@@ -31,6 +31,7 @@ class TemplateFiles(Model):
     tone: Literal["tone.json"]
     layouts: Literal["layouts.json"]
     animations: Literal["animations.json"]
+    bindings: Literal["bindings.json"]
 
 
 class TemplateAsset(Model):
@@ -59,7 +60,7 @@ class TemplateManifest(Model):
 
 
 class TemplateTheme(Model):
-    fontFamily: Literal["Noto Sans SC"]
+    fontFamily: FontName
     palette: dict[Id, Color]
     scale: dict[Id, Annotated[float, Field(ge=8, le=96)]]
     space: dict[Id, Annotated[float, Field(ge=0, le=128)]]
@@ -83,7 +84,7 @@ class TemplateTheme(Model):
         return self
 
 
-class TemplateStyle(Model):
+class TemplateStyle(ObjectVisual):
     extends: Id | None = None
     fontSizePt: Annotated[float, Field(ge=8, le=96)] | Token | None = None
     lineHeight: Annotated[float, Field(ge=1, le=2)] | None = None
@@ -103,14 +104,14 @@ class TemplateTone(Model):
     backgroundColor: Color | Token | None = None
 
 
-class TemplateSlot(Model):
+class TemplateSlot(ObjectVisual):
     style: Id
     frame: Frame
     align: Literal["left", "center", "right"] = "left"
+    purpose: Annotated[str, StringConstraints(max_length=1000)] = ""
 
 
-class ResolvedSlot(Model):
-    frame: Frame
+class ResolvedStyle(ObjectVisual):
     fontSizePt: float = Field(ge=8, le=96)
     lineHeight: float = Field(ge=1, le=2)
     paragraphAfterPx: float = Field(default=0, ge=0, le=1280)
@@ -118,16 +119,24 @@ class ResolvedSlot(Model):
     align: Literal["left", "center", "right"] = "left"
 
 
-class ShapeDecoration(Model):
+class ResolvedSlot(ResolvedStyle):
+    frame: Frame
+    purpose: str = ""
+
+
+class ShapeDecoration(ObjectVisual):
     kind: Literal["shape"]
     id: Id
     preset: Literal["rect", "roundRect", "ellipse"]
     frame: Frame
-    fill: Color | Token
+    fill: Color | Token | None = None
     radiusPx: float = Field(default=0, ge=0, le=720)
+    stroke: Color | Token | None = None
+    strokeWidthPx: float = Field(default=0, ge=0, le=32)
+    strokeDash: Literal["solid", "dash", "dot"] = "solid"
 
 
-class ImageDecoration(Model):
+class ImageDecoration(ObjectVisual):
     kind: Literal["image"]
     id: Id
     frame: Frame
@@ -135,7 +144,7 @@ class ImageDecoration(Model):
     fit: Literal["contain", "cover"] = "contain"
 
 
-class TextDecoration(Model):
+class TextDecoration(ObjectVisual):
     kind: Literal["text"]
     id: Id
     frame: Frame
@@ -156,6 +165,7 @@ class TemplateLayout(Model):
     slots: dict[Id, TemplateSlot] = Field(min_length=1, max_length=64)
     decorations: list[Decoration] = Field(default_factory=list, max_length=64)
     animationPreset: Id
+    entrances: list["EntranceBinding"] = Field(default_factory=list, max_length=64)
 
     @model_validator(mode="after")
     def unique_decorations(self):
@@ -164,25 +174,13 @@ class TemplateLayout(Model):
         return self
 
 
-class LayoutRoles(Model):
-    cover: Id
-    text: Id
-    imageText: Id
-    table: Id
-    formula: Id
-    focus: Id
-    model: Id
-    board: Id
-    gallery: Id
-
-
 class TemplateLayouts(Model):
-    roles: LayoutRoles
+    roles: dict[Id, Id]
     layouts: dict[Id, TemplateLayout] = Field(min_length=1, max_length=64)
 
 
 class AnimationPreset(Model):
-    """The executable scope is two-state click reveal, not native PPT animation."""
+    """Two-state answer reveal; object entrance effects are declared separately."""
 
     initialVisibility: list[Visibility] = Field(min_length=1, max_length=3)
     revealedVisibility: list[Visibility] = Field(min_length=1, max_length=3)
@@ -207,3 +205,180 @@ class AnimationPreset(Model):
 
 class TemplateAnimations(Model):
     presets: dict[Id, AnimationPreset] = Field(min_length=1, max_length=32)
+    entrances: dict[Id, "EntranceEffect"] = Field(default_factory=dict, max_length=64)
+
+
+class EntranceEffect(Model):
+    presetClass: Literal["entr"]
+    presetID: Annotated[str, StringConstraints(pattern=r"^[0-9]{1,4}$")]
+    presetSubtype: Annotated[str, StringConstraints(pattern=r"^[0-9]{1,4}$")]
+    trigger: Literal["click"]
+    durationMs: int = Field(ge=1, le=30000)
+    delayMs: int = Field(ge=0, le=30000)
+    filter: Literal["fade", "circle(in)", "randombar(horizontal)"]
+    motion: Literal["none", "float-up", "zoom"]
+    motionFraction: float = Field(default=0, ge=0, le=1)
+    webPlayback: Literal["css", "instant"]
+    pptxPlayback: Literal["native"]
+    behavior: Annotated[str, StringConstraints(max_length=1000)] = ""
+
+
+class EntranceBinding(Model):
+    target: Annotated[str, StringConstraints(pattern=r"^(slot|decoration):[A-Za-z0-9_-]{1,80}$")]
+    effect: Id
+    order: int = Field(ge=1, le=128)
+
+
+SemanticField = Literal[
+    "heading", "task", "content", "support", "answer", "image", "imageLabel", "table", "formula"
+]
+
+
+class BindingSource(Model):
+    field: SemanticField
+    start: int = Field(default=0, ge=0, le=32)
+    stop: int | None = Field(default=None, ge=1, le=33)
+
+    @model_validator(mode="after")
+    def valid_slice(self):
+        if self.stop is not None and self.stop <= self.start:
+            raise ValueError("内容绑定的 stop 必须大于 start")
+        if self.field in {"heading", "task", "support", "table", "formula"} and (
+            self.start or self.stop is not None
+        ):
+            raise ValueError("标量内容不允许使用列表切片")
+        return self
+
+
+class SlotBinding(Model):
+    required: bool = False
+    kind: Literal["text", "image", "table", "formula"]
+    sources: list[BindingSource] = Field(min_length=1, max_length=12)
+    role: Literal["title", "subtitle", "body", "caption", "image", "table", "formula"]
+    visibility: Literal["auto", "always", "question", "answer"] = "auto"
+    questionWhenAnswers: bool = False
+    maxItems: int = Field(default=12, ge=1, le=32)
+
+    @model_validator(mode="after")
+    def source_types(self):
+        allowed = {
+            "text": {"heading", "task", "content", "support", "answer", "imageLabel"},
+            "image": {"image"},
+            "table": {"table"},
+            "formula": {"formula"},
+        }
+        if not {s.field for s in self.sources} <= allowed[self.kind]:
+            raise ValueError("槽位类型与内容来源不匹配")
+        if self.kind != "text" and len(self.sources) != 1:
+            raise ValueError("非文字绑定只允许一个内容来源")
+        if any(s.field == "answer" for s in self.sources) and (
+            len(self.sources) != 1 or self.visibility not in {"auto", "answer"}
+        ):
+            raise ValueError("答案只能绑定到独立的揭示区域")
+        fields = {source.field for source in self.sources}
+        if "imageLabel" in fields and len(fields) > 1 and self.visibility == "auto":
+            raise ValueError("自动揭示的图片标签不能与任务正文混入同一个区域")
+        if "answer" in fields and self.questionWhenAnswers:
+            raise ValueError("答案区域不能标记为待作答时显示")
+        if (self.kind == "text") != (self.role in {"title", "subtitle", "body", "caption"}):
+            raise ValueError("槽位类型与元素角色不匹配")
+        return self
+
+
+class LayoutBinding(Model):
+    activities: list[Id] = Field(default_factory=list, max_length=32)
+    priority: int = Field(default=0, ge=-1000, le=1000)
+    minImages: int = Field(default=0, ge=0, le=32)
+    maxImages: int = Field(default=0, ge=0, le=32)
+    minContentItems: int = Field(default=0, ge=0, le=32)
+    slots: dict[Id, SlotBinding] = Field(min_length=1, max_length=64)
+
+    @model_validator(mode="after")
+    def image_range(self):
+        if self.minImages > self.maxImages:
+            raise ValueError("图片数量范围无效")
+        return self
+
+
+class TemplateBindings(Model):
+    layouts: dict[Id, LayoutBinding] = Field(min_length=1, max_length=64)
+
+
+TemplateLayout.model_rebuild()
+TemplateAnimations.model_rebuild()
+
+
+class ResolvedTextDecoration(ResolvedStyle):
+    kind: Literal["text"]
+    id: Id
+    frame: Frame
+    color: Color
+    content: Literal["subject-grade", "page-number", "literal"]
+    text: Short = ""
+
+
+ResolvedDecoration = Annotated[
+    ShapeDecoration | ImageDecoration | ResolvedTextDecoration, Field(discriminator="kind")
+]
+
+
+class TemplateSummary(Model):
+    id: Id
+    name: str
+    description: str
+
+
+class ManagedTemplateAsset(Model):
+    id: Id
+    sha256: Annotated[str, StringConstraints(pattern=r"^[a-f0-9]{64}$")]
+    mediaType: Literal["image/png", "image/jpeg", "image/webp"]
+    alt: Short
+    url: str
+
+
+class LayoutCapability(Model):
+    layoutId: Id
+    boundSlots: int
+    unboundSlots: list[Id]
+    entrances: int
+
+
+class EffectCapability(Model):
+    id: Id
+    web: Literal["exact", "approximate"]
+    pptx: Literal["native"]
+
+
+class TemplateCapabilities(Model):
+    status: Literal["supported"]
+    layouts: list[LayoutCapability]
+    effects: list[EffectCapability]
+    answerRevealPptx: Literal["expanded-slides"]
+    limits: list[str]
+
+
+class TemplateCatalog(Model):
+    id: Id
+    name: str
+    description: str
+    defaultTemplateId: Id
+    templates: list[TemplateSummary]
+    canvas: Canvas
+    fontFamily: FontName
+    palette: dict[Id, Color]
+    layouts: dict[Id, dict[Id, ResolvedSlot]]
+    decorations: dict[Id, list[ResolvedDecoration]]
+    tones: dict[Id, TemplateTone]
+    compactStyles: dict[Id, ResolvedStyle]
+    freeElementStyle: ResolvedStyle
+    classroomMinimumFontSizePt: float
+    layoutRoles: dict[Id, Id]
+    bindings: dict[Id, LayoutBinding]
+    layoutEntrances: dict[Id, list[EntranceBinding]]
+    layoutAnimations: dict[Id, Id]
+    animations: TemplateAnimations
+    entranceEffects: dict[Id, PresentationEffect]
+    capabilities: TemplateCapabilities
+    assets: dict[Id, ManagedTemplateAsset]
+    engineVersion: str
+    fingerprint: Annotated[str, StringConstraints(pattern=r"^[a-f0-9]{64}$")]

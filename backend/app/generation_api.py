@@ -17,6 +17,7 @@ from app.services.documents import fingerprint, lock_workspace
 from app.services.generation import create_generation
 from app.services.llm import require_model
 from app.services.materials import import_material
+from app.services.page_planning import needs_teaching_plan
 from app.services.textbook_catalog import textbook_catalog, unit_request_prompt
 
 logger = logging.getLogger("ppt_agent.generation.api")
@@ -133,7 +134,7 @@ def generation_router(settings, sessions):
                 .where(GenerationJob.id == job_id, GenerationJob.status == "awaiting_confirmation")
                 .values(
                     status="queued",
-                    stage="drafting",
+                    stage="planning" if needs_teaching_plan(job.plan) else "drafting",
                     dispatched_at=None,
                     report=None,
                     updated_at=now(),
@@ -143,7 +144,7 @@ def generation_router(settings, sessions):
             if changed.rowcount != 1:
                 raise AppError(409, "generation_changed", "任务状态已变化，请刷新")
             logger.info(
-                "outline_confirmed status=queued", extra={"job_id": job_id, "stage": "drafting"}
+                "outline_confirmed status=queued", extra={"job_id": job_id, "stage": "planning" if needs_teaching_plan(job.plan) else "drafting"}
             )
         elif job.status not in {"queued", "running", "succeeded"}:
             raise AppError(409, "generation_state", "当前任务无法确认大纲")
@@ -191,7 +192,7 @@ def generation_router(settings, sessions):
             update(GenerationJob)
             .where(GenerationJob.id == job_id, GenerationJob.status == "failed")
             .values(
-                status="queued", dispatched_at=None, error_code=None, report=None, updated_at=now()
+                status="queued", stage="planning" if needs_teaching_plan(job.plan) else "drafting", dispatched_at=None, error_code=None, report=None, updated_at=now()
             )
         )
         db.commit()

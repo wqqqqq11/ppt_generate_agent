@@ -164,6 +164,7 @@ def main():
                         "name": catalog["name"],
                         "layoutCount": len(catalog["layouts"]),
                         "assetCount": len(catalog["assets"]),
+                        "capabilities": catalog["capabilities"],
                         "fingerprint": catalog["fingerprint"],
                     }
                 )

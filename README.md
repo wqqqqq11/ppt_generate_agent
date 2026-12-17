@@ -4,7 +4,7 @@
 
 开发文档以当前代码为基线：[技术路线与专题导航](docs/PPT生成Agent技术路线.md)、[实现状态与限制](docs/IMPLEMENTATION.md)。日常启停和入库操作以本文为准。
 
-后端数据契约集中在 backend/app/schemas/，按 common、document、generation、template 分工；API、服务和管理脚本显式引用对应模块。
+后端数据契约集中在 backend/app/schemas/，按 common、visual、presentation、document、generation、template 分工；API、服务和管理脚本显式引用对应模块。
 
 首次使用时，将 `.env.example` 复制为 `.env`，填写其中的数据库和 Redis 配置。
 
@@ -111,7 +111,7 @@ docker compose --env-file .env -f docker/compose.yaml --profile app up -d --buil
 
 系统按 PDF 页码提取单元原生文字并保留逐页引用，Markdown 用于来源完整性核对。任务固定本轮正文和图片候选范围；单元内容、原件或入库版本后续变化不会替换在途任务的来源。系统根据单元内容和指定页数规划目标、教学环节及页面，确认大纲后才生成 PPT。
 
-教材配图通过中英文文本向量检索，仅查询本轮固定的单元图片。相似度不足时省略并在完成提示中说明；查询文字、图片 ID、来源页码和分数保存在任务报告 `imageRetrieval` 中。沿用现有三张教材表与资料快照表，无新增数据库迁移。历史自由输入任务仍可查看、确认、取消和重试。
+教材配图通过中英文文本向量检索，仅查询本轮固定的单元图片。相似度不足时不绑定；草稿声明的教学图片不能绑定时明确失败并保留草稿，不跨单元兜底；查询文字、图片 ID、来源页码和分数保存在任务报告 `imageRetrieval` 中。沿用现有三张教材表与资料快照表，无新增数据库迁移。历史自由输入任务仍可查看、确认、取消和重试。
 
 人工检查可从一个已入库单元开始：核对大纲的单元内容、教学目标和页面安排，确认后打开课件核对正文和配图，再导出 PPTX 检查办公软件中的显示效果。新建任务和文档不包含授课时长、环节分钟数或单课时范围字段。当前文档与生成请求协议为 0.4.0，旧模板、旧课件及旧生成任务不再兼容或展示；原数据库记录和教材素材没有被清理。
 
@@ -121,7 +121,7 @@ docker compose --env-file .env -f docker/compose.yaml --profile app up -d --buil
 
 ## 完整模板包
 
-模板以 definitions/templates/<模板ID>/ 为一个完整交付单元，入口 template.json 引用同目录的 theme.json、styles.json、tone.json、layouts.json、animations.json 与固定素材。目录不按学科分类、不设模板版本、不使用全局主题或跨包继承。当前提供 clean-light（简洁明亮），包含 9 个版式角色；不再保留青绿、深蓝配色入口。新建课件在设置中选择完整模板，编辑器显示当前模板名称。
+模板以 definitions/templates/<模板ID>/ 为一个完整交付单元，入口 template.json 引用同目录的 theme.json、styles.json、tone.json、layouts.json、bindings.json、animations.json 与固定素材。目录不按学科分类、不设模板版本、不使用全局主题或跨包继承。当前提供 clean-light（小学课堂），接入已有母版解析的 12 个版式、2 个装饰素材和 4 种入场效果；不再保留青绿、深蓝配色入口。新建课件在设置中选择完整模板，编辑器显示当前模板名称。
 
 [模板包协议、维护和能力边界](docs/PPT生成Agent技术路线/09-完整模板包.md)。在 backend 目录做静态配置校验：
 
@@ -129,10 +129,14 @@ docker compose --env-file .env -f docker/compose.yaml --profile app up -d --buil
 uv run --locked python -X utf8 -m app.cli check-templates
 ~~~
 
-命令不连接数据库、不调用模型、不生成 PPT。修改模板或代码后，在根目录按本文的 up --build --wait 命令重建全部应用服务。
+命令校验严格字段、引用、绑定、几何、素材和双端执行能力，报告未绑定槽位与网页近似效果；不连接数据库、不调用模型、不生成 PPT。修改模板或代码后，在根目录按本文的 up --build --wait 命令重建全部应用服务。
+
+生成失败时保留任务 ID、任务报告和对应 Worker 日志。非预期异常会记录完整堆栈，报告 details 包含 exceptionType，KeyError 还包含 missingKey；这些诊断用于区分程序错误与内容、引用或排版校验失败。
 
 字体由前端依赖提供；构建时自动将依赖自带许可证复制到 frontend/dist/licenses/Noto-Sans-SC-LICENSE.txt，并随前端一起进入 Docker 镜像。不再在 definitions/fonts 下维护许可证副本。
 
-模板中的动画配置当前只执行点击切换问题与答案，PPTX 导出仍使用分步投影片，并在报告中标明 nativeAnimation=false。原生动画及用户九页 PPT 的导入解析尚未实现。PageBlueprint、按插槽容量生成及局部修复仍是后续工程。
+模板通过 bindings.json 将教学语义绑定到具体区域，不再要求固定角色和槽位名。编译检查完整内容覆盖、类型、条数、估算容量和同时可见区域重叠，之后仍做真实排版；不能装入时明确失败，不截断或删除内容。实际图片比例参与兼容版式评分。逻辑页数继续由任务决定，不固定为原母版九页。
 
-人工验收请新建任务，检查模板名称、默认主题、标题/正文、教材图片、装饰及页脚；编辑保存并刷新，演示中检查答案显隐，最后导出到实际 PowerPoint/WPS 检查独立对象与显示效果。人工样本、截图和报告保存到 outputs/；UI 证据保存到 outputs/verification/。
+网页按点击顺序播放入场，圆形裁切和随机线条的网页呈现按能力报告标为近似。PPTX 写入四种受控原生入场；答案按原包声明继续展开成问题/答案投影片，报告模式为 native-entrances-expanded-reveal。原生代码已接入，实际 PowerPoint/WPS 效果尚未验证。大纲现在逐页明确主要任务、首次展示材料和是否揭示答案；确认后先固定教材素材、版式及区域容量，再生成正文。直接展示和跟读页不生成答案。原有答案泄露、引用和真实排版门禁保留，首次生成时每页最多修复一次，其他页不重生成。旧大纲缺少逐页安排时先重新规划并再次确认；自动母版导入仍未实现。definitions/ 按当前 .gitignore 保持本地目录，部署/交付须携带完整模板包。
+
+人工验收请新建任务，检查模板名称、默认主题、标题/正文、教材图片、装饰及页脚；编辑保存并刷新，演示中逐次检查封面四个入场、后退和答案显隐，最后导出到实际 PowerPoint/WPS 检查独立对象与显示效果。人工样本、截图和报告保存到 outputs/；UI 证据保存到 outputs/verification/。

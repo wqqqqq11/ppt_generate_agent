@@ -7,8 +7,10 @@ import unicodedata
 
 from app.core.errors import AppError
 from app.schemas.document import Doc
-from app.schemas.generation import CourseDraft, DraftPage
+from app.schemas.generation import answer_is_visible
 from app.services.definitions import get_catalog, validate_document_template
+from app.services.template_binding import compile_bindings
+from app.services.timelines import page_timeline, resolve_timelines
 
 logger = logging.getLogger("ppt_agent.assets")
 
@@ -46,7 +48,7 @@ def visual_subjects(visual):
     return subjects(visual.subject)
 
 
-def validate_task(page, index, visuals):
+def validate_task(page, index, visuals, *, blueprint=None):
     activity = page.activity
     displayed = [
         page.heading,
@@ -84,23 +86,14 @@ def validate_task(page, index, visuals):
     ):
         raise AppError(422, "draft_invalid", "页面标题应直接面向学生", pageIndex=index)
 
-    def normalized(value):
-        return re.sub(r"[\W_]+", "", value.casefold())
-
     visible = [page.heading, activity.prompt, *activity.content, activity.responseFrame]
-    if activity.kind in {"observe", "guided-practice", "check"}:
-        for answer in activity.answer:
-            key = normalized(answer)
-            if any(
-                key == normalized(line) or len(key) >= 8 and key in normalized(line)
-                for line in visible
-            ):
-                raise AppError(
-                    422,
-                    "draft_invalid",
-                    "答案提前出现在问题或语言支架中，请把完整答案只放入揭示步骤",
-                    pageIndex=index,
-                )
+    if blueprint and blueprint.teaching.labelVisibility == "initial":
+        visible.extend(visual.label for visual in visuals if visual.label)
+    revealed = list(activity.answer)
+    if blueprint and blueprint.teaching.labelVisibility == "answer":
+        revealed.extend(visual.label for visual in visuals if visual.label)
+    if (activity.kind in {"observe", "guided-practice", "check"} or blueprint and blueprint.teaching.answerReveal) and answer_is_visible(revealed, visible):
+        raise AppError(422, "draft_invalid", "答案提前出现在问题或语言支架中，请把完整答案只放入揭示步骤", pageIndex=index)
     for visual in visuals:
         if len(visual_subjects(visual)) > 1:
             raise AppError(
@@ -136,26 +129,6 @@ def validate_task(page, index, visuals):
             )
 
 
-def metadata_content(draft):
-    """Internal adapter for shared lesson/citation metadata, never the model contract."""
-    return CourseDraft(
-        pages=[
-            DraftPage(
-                heading=p.heading,
-                paragraphs=[p.activity.prompt]
-                if p.columns
-                else [p.activity.prompt, *p.activity.content],
-                notes="",
-                columns=p.columns,
-                rows=p.rows,
-                formula=p.formula,
-                citations=p.citations,
-            )
-            for p in draft.pages
-        ]
-    )
-
-
 def resolve_visual(visual, available, asset_choices=None):
     if asset_choices is not None:
         return asset_choices.get(visual.assetKey)
@@ -175,9 +148,10 @@ def resolve_visual(visual, available, asset_choices=None):
     return None
 
 
-def compose_classroom(document, outline, draft, materials, asset_choices=None, catalog=None):
+def compose_classroom(
+    document, outline, draft, materials, asset_choices=None, catalog=None, *, asset_sizes=None, blueprints=None
+):
     catalog = catalog or get_catalog(document.spec.templateId)
-    roles = catalog["layoutRoles"]
     data = document.model_dump(mode="json")
     available = {
         block["id"]: (material, block)
@@ -192,16 +166,19 @@ def compose_classroom(document, outline, draft, materials, asset_choices=None, c
         for offset, visual in enumerate(activity.materials, start=1):
             ref = resolve_visual(visual, available, asset_choices)
             if ref is None:
-                logger.info(
-                    "illustration_skipped page_id=%s image_index=%s source=%s",
-                    page["id"],
-                    offset,
-                    "upload" if visual.imageBlockId else "catalog",
+                raise AppError(
+                    422,
+                    "template_material_unbound",
+                    "教学图片未能绑定到本轮允许的素材，不能静默删除",
+                    pageIndex=index,
+                    imageIndex=offset,
+                    subject=visual.subject,
                 )
-                continue
+            ref = {**ref, **(asset_sizes or {}).get(ref["id"], {})}
             resolved.append((visual, ref))
         visuals = [visual for visual, _ in resolved]
-        validate_task(source, index, visuals)
+        blueprint = blueprints[index] if blueprints is not None else None
+        validate_task(source, index, visuals, blueprint=blueprint)
         if planned.studentAction and planned.activityType != activity.kind:
             raise AppError(
                 422, "draft_invalid", "课堂活动必须遵守已确认的页面任务", pageIndex=index
@@ -209,122 +186,26 @@ def compose_classroom(document, outline, draft, materials, asset_choices=None, c
         page["notes"] = ""
         page["classroom"] = {
             "activity": activity.kind,
-            "studentAction": planned.studentAction or activity.prompt,
+            "studentAction": blueprint.teaching.firstDisplay.prompt if blueprint else planned.studentAction or activity.prompt,
             "materialSubjects": [visual.subject for visual in visuals],
         }
-        if source.columns or source.formula:
-            for element in page["elements"]:
-                if element["type"] == "text" and element["role"] != "title":
-                    element["visibility"] = "question" if activity.answer else "always"
-            if activity.answer:
-                original = next(
-                    e for e in page["elements"] if e["type"] == "text" and e["role"] != "title"
+        old_ids = {element["id"] for element in page["elements"]}
+        page["layoutId"], page["elements"] = compile_bindings(source, resolved, page["id"], catalog, blueprint=blueprint)
+        # The teaching task carries the page evidence; remap claims after changing physical slots.
+        target = next(
+            (e for e in page["elements"] if e["type"] == "text" and e["role"] != "title"),
+            page["elements"][0],
+        )
+        for citation in data["citations"]:
+            if citation["elementId"] in old_ids:
+                citation.update(elementId=target["id"], claimId=target["id"], blockId=None)
+                target["citationIds"].append(citation["id"])
+        for _, ref in resolved:
+            if ref["id"] not in {asset["id"] for asset in data["assets"]}:
+                data["assets"].append(
+                    {key: value for key, value in ref.items() if key not in {"width", "height"}}
                 )
-                answer = {
-                    **original,
-                    "id": page["id"] + "_answer",
-                    "visibility": "answer",
-                    "citationIds": [],
-                    "blocks": [
-                        {"id": page["id"] + "_answer_b", "runs": [{"text": line, "tone": "accent"}]}
-                        for line in activity.answer
-                    ],
-                    "slotId": None,
-                    "frameOverride": None,
-                }
-                # The answer uses the same registered region as the question caption/body.
-                answer["slotId"] = original["slotId"]
-                original["slotId"] = "question"
-                page["elements"].append(answer)
-            continue
-        old_main = next(e for e in page["elements"] if e["id"] == page["id"] + "_main")
-        page["elements"] = []
-
-        def text(
-            slot,
-            value,
-            role="body",
-            visibility="always",
-            element_id=None,
-            target=page,
-            citation_ids=old_main["citationIds"],
-        ):
-            if not value:
-                return
-            lines = value if isinstance(value, list) else [value]
-            identifier = element_id or target["id"] + "_" + slot
-            target["elements"].append(
-                {
-                    "id": identifier,
-                    "slotId": slot,
-                    "type": "text",
-                    "role": role,
-                    "origin": "generated",
-                    "lastEditedBy": "agent",
-                    "visibility": visibility,
-                    "blocks": [
-                        {
-                            "id": identifier + f"_b{i}",
-                            "runs": [
-                                {"text": line, "tone": "accent" if slot == "answer" else "default"}
-                            ],
-                        }
-                        for i, line in enumerate(lines)
-                    ],
-                    "citationIds": citation_ids if slot == "main" else [],
-                }
-            )
-
-        page["layoutId"] = (
-            roles["gallery"]
-            if len(visuals) > 1
-            else roles["cover"]
-            if activity.kind == "cover"
-            else roles["model"]
-            if activity.content and visuals
-            else roles["focus"]
-            if visuals
-            else roles["board"]
-        )
-        text("title", source.heading, "title")
-        text("main", activity.prompt)
-        for offset, line in enumerate(activity.content):
-            text(f"content{offset + 1}", line)
-        text(
-            "response",
-            activity.responseFrame,
-            visibility="question"
-            if activity.answer
-            or any(visual.label for visual in visuals)
-            and activity.kind in {"observe", "check", "guided-practice"}
-            else "always",
-        )
-        text("answer", activity.answer, visibility="answer")
-        for offset, (visual, ref) in enumerate(resolved, start=1):
-            if ref["id"] not in {a["id"] for a in data["assets"]}:
-                data["assets"].append(ref)
-            slot = f"visual{offset}"
-            page["elements"].append(
-                {
-                    "id": page["id"] + "_" + slot,
-                    "slotId": slot,
-                    "role": "image",
-                    "type": "image",
-                    "origin": "generated",
-                    "lastEditedBy": "agent",
-                    "assetId": ref["id"],
-                    "alt": visual.subject,
-                    "purpose": "instructional",
-                }
-            )
-            text(
-                f"label{offset}",
-                visual.label,
-                visibility="answer"
-                if activity.kind in {"observe", "check", "guided-practice"}
-                else "always",
-            )
-    result = Doc.model_validate(data)
+    result = resolve_timelines(Doc.model_validate(data), catalog)
     validate_document_template(result, catalog)
     return result
 
@@ -332,6 +213,7 @@ def compose_classroom(document, outline, draft, materials, asset_choices=None, c
 def expanded_presentation(document, catalog=None):
     """Deterministic question/reveal slides; hidden answers never leak onto question slides."""
     catalog = catalog or get_catalog(document.spec.templateId)
+    document = resolve_timelines(document, catalog)
     validate_document_template(document, catalog)
     data = document.model_dump(mode="json")
     source_pages = data["pages"]
@@ -359,6 +241,7 @@ def expanded_presentation(document, catalog=None):
                 "id": identifier(page["id"] + ":" + phase),
                 "notes": "" if page.get("classroom") else page["notes"],
                 "elements": [],
+                "timeline": None,
             }
             element_ids = {}
             for element in page["elements"]:
@@ -403,4 +286,7 @@ def expanded_presentation(document, catalog=None):
         raise AppError(422, "presentation_limit", "分步展示超过 40 页，请减少活动页或答案步骤")
     data.update(pages=pages, citations=citations)
     data["contentPlan"]["pages"] = plans
-    return Doc.model_validate(data), mapping
+    result = Doc.model_validate(data)
+    for page in result.pages:
+        page.timeline = page_timeline(page, catalog, reveal=False)
+    return result, mapping

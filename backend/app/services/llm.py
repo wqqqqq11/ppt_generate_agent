@@ -2,16 +2,23 @@ import json
 import logging
 from time import perf_counter
 from urllib.parse import urlsplit
+from uuid import uuid4
 
 from openai import APIConnectionError, APIStatusError, APITimeoutError, OpenAI, omit
 from openai.types.chat import ChatCompletionMessageParam
 from pydantic import ValidationError
 
 from app.core.errors import AppError
+from app.services.model_diagnostics import ModelDiagnostics, standalone_diagnostics
 
 logger = logging.getLogger("ppt_agent.llm")
 # The locked SDK honors provider Retry-After delays of up to two minutes.
 SDK_RETRY_DELAY_BUDGET_SECONDS = 120
+MODEL_CONTEXT_MAX_BYTES = 100_000
+
+
+def model_context_bytes(contract, user) -> int:
+    return len(json.dumps(contract.model_json_schema(), ensure_ascii=False).encode()) + len(json.dumps(user, ensure_ascii=False).encode())
 
 
 def require_model(settings):
@@ -38,11 +45,31 @@ def require_model(settings):
         )
 
 
-def generate_json(settings, contract, system, user, *, model, endpoint, deadline=None):
+def generate_json(
+    settings,
+    contract,
+    system,
+    user,
+    *,
+    model,
+    endpoint,
+    deadline=None,
+    diagnostics: ModelDiagnostics | None = None,
+):
     started = perf_counter()
+    diagnostics = diagnostics if diagnostics is not None else standalone_diagnostics(settings)
+    call_id = uuid4().hex
     try:
         result = _generate_json(
-            settings, contract, system, user, model=model, endpoint=endpoint, deadline=deadline
+            settings,
+            contract,
+            system,
+            user,
+            model=model,
+            endpoint=endpoint,
+            deadline=deadline,
+            diagnostics=diagnostics,
+            call_id=call_id,
         )
         logger.info(
             "model_output_validated contract=%s duration_ms=%s",
@@ -51,6 +78,7 @@ def generate_json(settings, contract, system, user, *, model, endpoint, deadline
         )
         return result
     except AppError as error:
+        error.details.update(diagnostics.error_details())
         logger.error(
             "model_call_failed contract=%s code=%s duration_ms=%s",
             contract.__name__,
@@ -60,7 +88,18 @@ def generate_json(settings, contract, system, user, *, model, endpoint, deadline
         raise
 
 
-def _generate_json(settings, contract, system, user, *, model, endpoint, deadline=None):
+def _generate_json(
+    settings,
+    contract,
+    system,
+    user,
+    *,
+    model,
+    endpoint,
+    deadline=None,
+    diagnostics: ModelDiagnostics,
+    call_id: str,
+):
     require_model(settings)
     schema = json.dumps(contract.model_json_schema(), ensure_ascii=False)
     messages: list[ChatCompletionMessageParam] = [
@@ -72,7 +111,7 @@ def _generate_json(settings, contract, system, user, *, model, endpoint, deadlin
         },
         {"role": "user", "content": json.dumps(user, ensure_ascii=False)},
     ]
-    if len(schema.encode()) + len(json.dumps(user, ensure_ascii=False).encode()) > 100_000:
+    if model_context_bytes(contract, user) > MODEL_CONTEXT_MAX_BYTES:
         raise AppError(422, "context_limit", "资料与需求超过本轮上下文预算，请拆分或缩小资料范围")
     original_messages = messages.copy()
     max_attempts = settings.llm_schema_retries + 1
@@ -147,12 +186,32 @@ def _generate_json(settings, contract, system, user, *, model, endpoint, deadlin
             choice = response.choices[0]
             if choice.finish_reason == "length":
                 raise AppError(502, "model_truncated", "模型输出被截断，请减少页数后重试")
-            content = (choice.message.content or "").strip()
+            raw_output = choice.message.content or ""
+            content = raw_output.strip()
             if content.startswith("```"):
                 content = content.split("\n", 1)[-1].rsplit("```", 1)[0].strip()
             try:
                 return contract.model_validate_json(content)
             except ValidationError as error:
+                diagnostics.record_schema_failure(
+                    call_id=call_id,
+                    contract=contract.__name__,
+                    model=model,
+                    schema=schema,
+                    schema_attempt=attempt + 1,
+                    max_attempts=max_attempts,
+                    error=error,
+                    raw_output=raw_output,
+                    validation_input=content,
+                    response_id=getattr(response, "id", None),
+                    finish_reason=choice.finish_reason,
+                    usage={
+                        "promptTokens": usage.prompt_tokens if usage else None,
+                        "completionTokens": usage.completion_tokens if usage else None,
+                        "totalTokens": usage.total_tokens if usage else None,
+                        "reasoningTokens": details.reasoning_tokens if details else None,
+                    },
+                )
                 logger.warning(
                     "model_schema_invalid contract=%s schema_attempt=%s max_attempts=%s issue_count=%s repair_next=%s",
                     contract.__name__,

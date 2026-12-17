@@ -17,6 +17,8 @@ from app.schemas.template import (
     ResolvedSlot,
     TemplateAnimations,
     TemplateAsset,
+    TemplateBindings,
+    TemplateCatalog,
     TemplateLayouts,
     TemplateManifest,
     TemplateRegistry,
@@ -188,13 +190,19 @@ def _load_catalog(template_id: str | None) -> dict:
         for slot_id, slot in layout.slots.items():
             if slot.style not in resolved:
                 raise ValueError(f"版式 {identifier} 的槽位 {slot_id} 引用未知样式")
-            rules = {**resolved[slot.style], "frame": slot.frame.model_dump(), "align": slot.align}
+            rules = resolve_tokens(
+                {
+                    **resolved[slot.style],
+                    **slot.model_dump(exclude={"style"}, exclude_none=True, exclude_unset=True),
+                },
+                theme,
+            )
             _check_frame(rules["frame"])
             slots[slot_id] = ResolvedSlot.model_validate(rules).model_dump(exclude_none=True)
         layouts[identifier] = slots
         decorations[identifier] = []
         for decoration in layout.decorations:
-            rules = decoration.model_dump(mode="json")
+            rules = decoration.model_dump(mode="json", exclude_none=True, exclude_unset=True)
             _check_frame(rules["frame"])
             if rules["kind"] == "text":
                 style_id = rules.pop("style")
@@ -205,29 +213,16 @@ def _load_catalog(template_id: str | None) -> dict:
                 raise ValueError("图片装饰引用未登记素材")
             rules = resolve_tokens(rules, theme)
             if rules["kind"] in {"shape", "text"}:
-                color = rules["fill" if rules["kind"] == "shape" else "color"]
-                if not isinstance(color, str) or not re.fullmatch(r"#[0-9A-Fa-f]{6}", color):
+                color = rules.get("fill" if rules["kind"] == "shape" else "color")
+                if color is not None and (
+                    not isinstance(color, str) or not re.fullmatch(r"#[0-9A-Fa-f]{6}", color)
+                ):
                     raise ValueError("装饰颜色必须引用有效主题颜色")
             decorations[identifier].append(rules)
         layout_animations[identifier] = layout.animationPreset
-    if set(pack.roles.model_dump().values()) - layouts.keys():
+    if set(pack.roles.values()) - layouts.keys():
         raise ValueError("教学版式角色引用不存在的版式")
-    common = {"title", "main", "response"}
-    required_slots = {
-        "cover": common | {"visual1", "label1", "content1", "content2", "content3"},
-        "text": {"title", "main"},
-        "imageText": {"title", "main", "visual"},
-        "table": {"title", "main", "caption", "question"},
-        "formula": {"title", "main", "formula", "question"},
-        "focus": common | {"answer", "visual1", "label1"},
-        "model": common | {"answer", "visual1", "label1", "content1", "content2", "content3"},
-        "board": common | {"answer", "content1", "content2", "content3"},
-        "gallery": common
-        | {"answer", "visual1", "visual2", "visual3", "label1", "label2", "label3"},
-    }
-    for role, identifier in pack.roles.model_dump().items():
-        if missing := required_slots[role] - layouts[identifier].keys():
-            raise ValueError(f"版式角色 {role} 缺少槽位：{', '.join(sorted(missing))}")
+    bindings = _read(root, manifest.files.bindings, TemplateBindings)
     assets = {}
     for asset in manifest.assets:
         _asset_bytes(root, asset)
@@ -250,12 +245,24 @@ def _load_catalog(template_id: str | None) -> dict:
         "compactStyles": compact,
         "freeElementStyle": resolved[styles_file.freeElementStyle],
         "classroomMinimumFontSizePt": styles_file.classroomMinimumFontSizePt,
-        "layoutRoles": pack.roles.model_dump(),
+        "layoutRoles": pack.roles,
+        "bindings": bindings.model_dump(mode="json")["layouts"],
+        "layoutEntrances": {
+            key: [item.model_dump() for item in value.entrances]
+            for key, value in pack.layouts.items()
+        },
         "layoutAnimations": layout_animations,
         "animations": animations.model_dump(mode="json"),
         "assets": assets,
-        "engineVersion": "0.2.0",
+        "engineVersion": "0.3.0",
     }
+    from app.services.template_capabilities import validate_capabilities
+
+    catalog["capabilities"] = validate_capabilities(catalog)
+    catalog = TemplateCatalog.model_validate({**catalog, "fingerprint": "0" * 64}).model_dump(
+        mode="json", exclude_none=True
+    )
+    catalog.pop("fingerprint")
     catalog["fingerprint"] = hashlib.sha256(
         json.dumps(catalog, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode()
     ).hexdigest()
@@ -297,7 +304,21 @@ def validate_document_template(doc: Doc, catalog: dict) -> None:
                 pageId=page.id,
                 layoutId=page.layoutId,
             )
+        decorations = {item["id"] for item in catalog["decorations"][page.layoutId]}
+        if page.timeline:
+            targets = [
+                *page.timeline.initialHidden,
+                *[a.target for step in page.timeline.steps for a in step.animations],
+            ]
+            if any(t.kind == "decoration" and t.id not in decorations for t in targets):
+                raise AppError(
+                    422, "animation_target_missing", "动画引用不存在的装饰", pageId=page.id
+                )
         for element in page.elements:
+            if element.visualOverride:
+                from app.services.template_capabilities import validate_visual_override
+
+                validate_visual_override(element.visualOverride, element.type)
             if element.slotId is not None and element.slotId not in slots:
                 raise AppError(
                     422,
