@@ -124,6 +124,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/generations/{job_id}/regenerate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Regenerate */
+        post: operations["regenerate_api_generations__job_id__regenerate_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/decks/{deck_id}/generation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Deck Generation */
+        get: operations["deck_generation_api_decks__deck_id__generation_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/generations/{job_id}/cancel": {
         parameters: {
             query?: never;
@@ -152,6 +186,212 @@ export interface paths {
         put?: never;
         /** Retry */
         post: operations["retry_api_generations__job_id__retry_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/native/config": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Config */
+        get: operations["config_api_native_config_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/templates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Templates */
+        get: operations["templates_api_templates_get"];
+        put?: never;
+        /** Upload */
+        post: operations["upload_api_templates_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/templates/{template_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Template */
+        get: operations["template_api_templates__template_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/templates/{template_id}/retry": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Retry Import */
+        post: operations["retry_import_api_templates__template_id__retry_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/templates/{template_id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Cancel Import */
+        post: operations["cancel_import_api_templates__template_id__cancel_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/templates/{template_id}/preview/{page_number}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Preview Page */
+        get: operations["preview_page_api_templates__template_id__preview__page_number__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/native/decks/{deck_id}/revisions/{revision}/file": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Native Download */
+        get: operations["native_download_api_native_decks__deck_id__revisions__revision__file_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/native/decks/{deck_id}/revisions/{revision}/preview/{page_number}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Deck Preview */
+        get: operations["deck_preview_api_native_decks__deck_id__revisions__revision__preview__page_number__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/native/decks/{deck_id}/web": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Browser View */
+        get: operations["browser_view_api_native_decks__deck_id__web_get"];
+        put?: never;
+        /** Browser Save */
+        post: operations["browser_save_api_native_decks__deck_id__web_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/native/decks/{deck_id}/revisions/{revision}/background/{page_number}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Browser Background */
+        get: operations["browser_background_api_native_decks__deck_id__revisions__revision__background__page_number__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/native/decks/{deck_id}/revisions/{revision}/media/{sha256}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Browser Media */
+        get: operations["browser_media_api_native_decks__deck_id__revisions__revision__media__sha256__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/native/decks/{deck_id}/restore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Restore */
+        post: operations["restore_api_native_decks__deck_id__restore_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -192,40 +432,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/definitions": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Definitions */
-        get: operations["definitions_api_definitions_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/template-assets/{template_id}/{asset_id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Get Template Asset */
-        get: operations["get_template_asset_api_template_assets__template_id___asset_id__get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/decks": {
         parameters: {
             query?: never;
@@ -236,8 +442,7 @@ export interface paths {
         /** List Decks */
         get: operations["list_decks_api_decks_get"];
         put?: never;
-        /** New Deck */
-        post: operations["new_deck_api_decks_post"];
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -255,23 +460,6 @@ export interface paths {
         get: operations["get_deck_api_decks__deck_id__get"];
         put?: never;
         post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/decks/{deck_id}/commands": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Change Deck */
-        post: operations["change_deck_api_decks__deck_id__commands_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -346,136 +534,10 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/decks/{deck_id}/exports": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** List Exports */
-        get: operations["list_exports_api_decks__deck_id__exports_get"];
-        put?: never;
-        /** Request Export */
-        post: operations["request_export_api_decks__deck_id__exports_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/exports/{export_id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Get Export */
-        get: operations["get_export_api_exports__export_id__get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/exports/{export_id}/cancel": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Cancel Export */
-        post: operations["cancel_export_api_exports__export_id__cancel_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/exports/{export_id}/download": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Download */
-        get: operations["download_api_exports__export_id__download_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
-        /** AnimationAction */
-        AnimationAction: {
-            /**
-             * Property
-             * @enum {string}
-             */
-            property: "opacity" | "translateY" | "scale" | "clipCircle" | "randomBars";
-            /** Fromvalue */
-            fromValue: number;
-            /** Tovalue */
-            toValue: number;
-        };
-        /**
-         * AnimationPreset
-         * @description Two-state answer reveal; object entrance effects are declared separately.
-         */
-        AnimationPreset: {
-            /** Initialvisibility */
-            initialVisibility: ("always" | "question" | "answer")[];
-            /** Revealedvisibility */
-            revealedVisibility: ("always" | "question" | "answer")[];
-            /**
-             * Trigger
-             * @constant
-             */
-            trigger: "click";
-            /**
-             * Effect
-             * @constant
-             */
-            effect: "instant";
-            /**
-             * Durationms
-             * @constant
-             */
-            durationMs: 0;
-            /**
-             * Delayms
-             * @constant
-             */
-            delayMs: 0;
-            /**
-             * Pptxmode
-             * @constant
-             */
-            pptxMode: "expanded-slides";
-        };
-        /** AnimationTarget */
-        AnimationTarget: {
-            /**
-             * Kind
-             * @enum {string}
-             */
-            kind: "element" | "decoration";
-            /** Id */
-            id: string;
-        };
         /** AssetRef */
         AssetRef: {
             /** Id */
@@ -490,34 +552,6 @@ export interface components {
             license: string;
             /** Alloweduses */
             allowedUses: ("display" | "export")[];
-        };
-        /** BindingSource */
-        BindingSource: {
-            /**
-             * Field
-             * @enum {string}
-             */
-            field: "heading" | "task" | "content" | "support" | "answer" | "image" | "imageLabel" | "table" | "formula";
-            /**
-             * Start
-             * @default 0
-             */
-            start: number;
-            /** Stop */
-            stop?: number | null;
-        };
-        /** Block */
-        Block: {
-            /** Id */
-            id: string;
-            /**
-             * Type
-             * @default paragraph
-             * @enum {string}
-             */
-            type: "paragraph" | "heading" | "quote" | "code";
-            /** Runs */
-            runs: components["schemas"]["Run"][];
         };
         /** Body_image_upload_api_images_post */
         Body_image_upload_api_images_post: {
@@ -535,94 +569,18 @@ export interface components {
              */
             file: string;
         };
-        /** Canvas */
-        Canvas: {
+        /** Body_upload_api_templates_post */
+        Body_upload_api_templates_post: {
             /**
-             * Widthpx
-             * @default 1280
-             * @constant
+             * File
+             * Format: binary
              */
-            widthPx: 1280;
-            /**
-             * Heightpx
-             * @default 720
-             * @constant
-             */
-            heightPx: 720;
-            /**
-             * Csspxperinch
-             * @default 96
-             * @constant
-             */
-            cssPxPerInch: 96;
-        };
-        /** Citation */
-        Citation: {
-            /** Id */
-            id: string;
-            /** Claimid */
-            claimId: string;
-            /** Elementid */
-            elementId: string;
-            /** Blockid */
-            blockId?: string | null;
-            /** Evidenceid */
-            evidenceId: string;
-            /** Quote */
-            quote: string;
-            /**
-             * Status
-             * @enum {string}
-             */
-            status: "supported" | "unsupported" | "conflicting" | "needs-review";
-        };
-        /** ClassroomPageInfo */
-        ClassroomPageInfo: {
-            /**
-             * Activity
-             * @enum {string}
-             */
-            activity: "cover" | "observe" | "model" | "guided-practice" | "pair-practice" | "check" | "explain" | "summary";
-            /** Studentaction */
-            studentAction: string;
-            /**
-             * Materialsubjects
-             * @default []
-             */
-            materialSubjects: string[];
-            /**
-             * Missingmaterials
-             * @default []
-             */
-            missingMaterials: string[];
-        };
-        /** CommandRequest */
-        CommandRequest: {
-            /** Baserevision */
-            baseRevision: number;
-            /** Idempotencykey */
-            idempotencyKey: string;
-            /** Reason */
-            reason: string;
-            /** Operations */
-            operations: (components["schemas"]["ReplaceText"] | components["schemas"]["SetNotes"] | components["schemas"]["Rename"] | components["schemas"]["Restore"] | components["schemas"]["SetFrame"] | components["schemas"]["SetVisual"] | components["schemas"]["SetCrop"] | components["schemas"]["SetProtection"] | components["schemas"]["InsertElement"] | components["schemas"]["DeleteElement"] | components["schemas"]["ReorderElements"] | components["schemas"]["ReplaceImage"])[];
+            file: string;
         };
         /** ConfirmOutline */
         ConfirmOutline: {
             /** Planhash */
             planHash: string;
-        };
-        /** ContentPlan */
-        ContentPlan: {
-            /** Id */
-            id: string;
-            /** Pages */
-            pages: components["schemas"]["PlannedPage"][];
-        };
-        /** CreateDeck */
-        CreateDeck: {
-            /** Idempotencykey */
-            idempotencyKey: string;
         };
         /** Crop */
         Crop: {
@@ -647,32 +605,6 @@ export interface components {
              */
             h: number;
         };
-        /** DeckSpec */
-        DeckSpec: {
-            /** Topic */
-            topic: string;
-            /** Subject */
-            subject: string;
-            /** Grade */
-            grade: string;
-            textbook: components["schemas"]["TextbookRef"];
-            /**
-             * Lessonkind
-             * @default new
-             * @enum {string}
-             */
-            lessonKind: "new" | "review" | "exercise" | "other";
-            /** Audience */
-            audience: string;
-            /** Templateid */
-            templateId: string;
-            /**
-             * Assumptions
-             * @default []
-             */
-            assumptions: string[];
-            sourcePolicy: components["schemas"]["SourcePolicy"];
-        };
         /** DeckSummary */
         DeckSummary: {
             /** Id */
@@ -690,255 +622,14 @@ export interface components {
             /** Updatedat */
             updatedAt: string;
         };
-        /** DeleteElement */
-        DeleteElement: {
-            /**
-             * @description discriminator enum property added by openapi-typescript
-             * @enum {string}
-             */
-            op: "deleteElement";
-            /** Elementid */
-            elementId: string;
-        };
-        /** Doc */
-        Doc: {
-            /**
-             * Schemaversion
-             * @default 0.4.0
-             * @constant
-             */
-            schemaVersion: "0.4.0";
-            /** Docid */
-            docId: string;
-            /** Revision */
-            revision: number;
-            /** Title */
-            title: string;
-            spec: components["schemas"]["DeckSpec"];
-            lessonPlan: components["schemas"]["LessonPlan"];
-            contentPlan: components["schemas"]["ContentPlan"];
-            /**
-             * @default {
-             *       "widthPx": 1280,
-             *       "heightPx": 720,
-             *       "cssPxPerInch": 96
-             *     }
-             */
-            canvas: components["schemas"]["Canvas"];
-            fontManifestRef: components["schemas"]["VersionRef"];
-            /** Pages */
-            pages: components["schemas"]["Page"][];
-            /**
-             * Evidence
-             * @default []
-             */
-            evidence: components["schemas"]["Evidence"][];
-            /**
-             * Citations
-             * @default []
-             */
-            citations: components["schemas"]["Citation"][];
-            /**
-             * Assets
-             * @default []
-             */
-            assets: components["schemas"]["AssetRef"][];
-        };
-        /** EffectCapability */
-        EffectCapability: {
-            /** Id */
-            id: string;
-            /**
-             * Web
-             * @enum {string}
-             */
-            web: "exact" | "approximate";
-            /**
-             * Pptx
-             * @constant
-             */
-            pptx: "native";
-        };
-        /** EntranceBinding */
-        EntranceBinding: {
-            /** Target */
-            target: string;
-            /** Effect */
-            effect: string;
-            /** Order */
-            order: number;
-        };
-        /** EntranceEffect */
-        EntranceEffect: {
-            /**
-             * Presetclass
-             * @constant
-             */
-            presetClass: "entr";
-            /** Presetid */
-            presetID: string;
-            /** Presetsubtype */
-            presetSubtype: string;
-            /**
-             * Trigger
-             * @constant
-             */
-            trigger: "click";
-            /** Durationms */
-            durationMs: number;
-            /** Delayms */
-            delayMs: number;
-            /**
-             * Filter
-             * @enum {string}
-             */
-            filter: "fade" | "circle(in)" | "randombar(horizontal)";
-            /**
-             * Motion
-             * @enum {string}
-             */
-            motion: "none" | "float-up" | "zoom";
-            /**
-             * Motionfraction
-             * @default 0
-             */
-            motionFraction: number;
-            /**
-             * Webplayback
-             * @enum {string}
-             */
-            webPlayback: "css" | "instant";
-            /**
-             * Pptxplayback
-             * @constant
-             */
-            pptxPlayback: "native";
-            /**
-             * Behavior
-             * @default
-             */
-            behavior: string;
-        };
-        /** Evidence */
-        Evidence: {
-            /** Id */
-            id: string;
-            /** Sourceid */
-            sourceId: string;
-            /** Sourceversion */
-            sourceVersion: string;
-            /** Title */
-            title: string;
-            /** Excerpt */
-            excerpt: string;
-            /** Blockid */
-            blockId: string;
-            /** Contenthash */
-            contentHash: string;
-        };
-        /** ExportRequest */
-        ExportRequest: {
-            /** Revision */
-            revision: number;
-            /** Idempotencykey */
-            idempotencyKey: string;
-            /**
-             * Acceptlossy
-             * @default false
-             */
-            acceptLossy: boolean;
-        };
-        /** ExportView */
-        ExportView: {
-            /** Id */
-            id: string;
-            /** Deckid */
-            deckId: string;
-            /** Revision */
-            revision: number;
-            /** Status */
-            status: string;
-            /** Attempt */
-            attempt: number;
-            /** Errorcode */
-            errorCode?: string | null;
-            /** Report */
-            report?: {
-                [key: string]: unknown;
-            } | null;
-        };
-        /** FormulaElement */
-        FormulaElement: {
-            /** Id */
-            id: string;
-            /** Slotid */
-            slotId?: string | null;
-            /**
-             * Role
-             * @enum {string}
-             */
-            role: "title" | "subtitle" | "body" | "caption" | "image" | "formula" | "table" | "decoration";
-            /**
-             * Locked
-             * @default false
-             */
-            locked: boolean;
-            /**
-             * Origin
-             * @default manual
-             * @enum {string}
-             */
-            origin: "generated" | "manual" | "imported";
-            /**
-             * Lasteditedby
-             * @default user
-             * @enum {string}
-             */
-            lastEditedBy: "user" | "agent" | "importer";
-            /**
-             * Citationids
-             * @default []
-             */
-            citationIds: string[];
-            /**
-             * Visibility
-             * @default always
-             * @enum {string}
-             */
-            visibility: "always" | "question" | "answer";
-            frameOverride?: components["schemas"]["Frame"] | null;
-            visualOverride?: components["schemas"]["VisualOverride"] | null;
-            /** Aiprotectedfields */
-            aiProtectedFields?: ("content" | "geometry" | "appearance" | "asset" | "crop")[];
-            /**
-             * @description discriminator enum property added by openapi-typescript
-             * @enum {string}
-             */
-            type: "formula";
-            /** Latex */
-            latex: string;
-            /** Description */
-            description: string;
-        };
-        /** Frame */
-        Frame: {
-            /** X */
-            x: number;
-            /** Y */
-            y: number;
-            /** W */
-            w: number;
-            /** H */
-            h: number;
-        };
         /** GenerationRequest */
         GenerationRequest: {
             /**
              * Schemaversion
-             * @default 0.4.0
+             * @default 0.5.0
              * @constant
              */
-            schemaVersion: "0.4.0";
+            schemaVersion: "0.5.0";
             /** Idempotencykey */
             idempotencyKey: string;
             /**
@@ -1018,108 +709,6 @@ export interface components {
             /** Label */
             label: string;
         };
-        /** ImageDecoration */
-        ImageDecoration: {
-            /** Color */
-            color?: string | null;
-            /** Bold */
-            bold?: boolean | null;
-            /** Italic */
-            italic?: boolean | null;
-            /** Underline */
-            underline?: boolean | null;
-            /** Fontfamily */
-            fontFamily?: string | null;
-            /** Align */
-            align?: ("left" | "center" | "right") | null;
-            /** Valign */
-            valign?: ("top" | "middle" | "bottom") | null;
-            padding?: components["schemas"]["Insets"] | null;
-            /** Opacity */
-            opacity?: number | null;
-            /** Rotationdeg */
-            rotationDeg?: number | null;
-            /** Fliph */
-            flipH?: boolean | null;
-            /** Flipv */
-            flipV?: boolean | null;
-            /**
-             * @description discriminator enum property added by openapi-typescript
-             * @enum {string}
-             */
-            kind: "image";
-            /** Id */
-            id: string;
-            frame: components["schemas"]["Frame"];
-            /** Assetid */
-            assetId: string;
-            /**
-             * Fit
-             * @default contain
-             * @enum {string}
-             */
-            fit: "contain" | "cover";
-        };
-        /** ImageElement */
-        ImageElement: {
-            /** Id */
-            id: string;
-            /** Slotid */
-            slotId?: string | null;
-            /**
-             * Role
-             * @enum {string}
-             */
-            role: "title" | "subtitle" | "body" | "caption" | "image" | "formula" | "table" | "decoration";
-            /**
-             * Locked
-             * @default false
-             */
-            locked: boolean;
-            /**
-             * Origin
-             * @default manual
-             * @enum {string}
-             */
-            origin: "generated" | "manual" | "imported";
-            /**
-             * Lasteditedby
-             * @default user
-             * @enum {string}
-             */
-            lastEditedBy: "user" | "agent" | "importer";
-            /**
-             * Citationids
-             * @default []
-             */
-            citationIds: string[];
-            /**
-             * Visibility
-             * @default always
-             * @enum {string}
-             */
-            visibility: "always" | "question" | "answer";
-            frameOverride?: components["schemas"]["Frame"] | null;
-            visualOverride?: components["schemas"]["VisualOverride"] | null;
-            /** Aiprotectedfields */
-            aiProtectedFields?: ("content" | "geometry" | "appearance" | "asset" | "crop")[];
-            /**
-             * @description discriminator enum property added by openapi-typescript
-             * @enum {string}
-             */
-            type: "image";
-            /** Assetid */
-            assetId: string;
-            /**
-             * Purpose
-             * @default instructional
-             * @enum {string}
-             */
-            purpose: "decorative" | "instructional";
-            /** Alt */
-            alt: string;
-            crop?: components["schemas"]["Crop"] | null;
-        };
         /** InitialDisplayPlan */
         InitialDisplayPlan: {
             /** Prompt */
@@ -1131,81 +720,6 @@ export interface components {
              * @default
              */
             support: string;
-        };
-        /** InsertElement */
-        InsertElement: {
-            /**
-             * @description discriminator enum property added by openapi-typescript
-             * @enum {string}
-             */
-            op: "insertElement";
-            /** Pageid */
-            pageId: string;
-            /** Element */
-            element: components["schemas"]["TextElement"] | components["schemas"]["ImageElement"] | components["schemas"]["ShapeElement"] | components["schemas"]["TableElement"] | components["schemas"]["FormulaElement"];
-        };
-        /** Insets */
-        Insets: {
-            /**
-             * Left
-             * @default 0
-             */
-            left: number;
-            /**
-             * Top
-             * @default 0
-             */
-            top: number;
-            /**
-             * Right
-             * @default 0
-             */
-            right: number;
-            /**
-             * Bottom
-             * @default 0
-             */
-            bottom: number;
-        };
-        /** LayoutBinding */
-        LayoutBinding: {
-            /** Activities */
-            activities?: string[];
-            /**
-             * Priority
-             * @default 0
-             */
-            priority: number;
-            /**
-             * Minimages
-             * @default 0
-             */
-            minImages: number;
-            /**
-             * Maximages
-             * @default 0
-             */
-            maxImages: number;
-            /**
-             * Mincontentitems
-             * @default 0
-             */
-            minContentItems: number;
-            /** Slots */
-            slots: {
-                [key: string]: components["schemas"]["SlotBinding"];
-            };
-        };
-        /** LayoutCapability */
-        LayoutCapability: {
-            /** Layoutid */
-            layoutId: string;
-            /** Boundslots */
-            boundSlots: number;
-            /** Unboundslots */
-            unboundSlots: string[];
-            /** Entrances */
-            entrances: number;
         };
         /** LearningVisual */
         LearningVisual: {
@@ -1228,33 +742,6 @@ export interface components {
              * @default
              */
             label: string;
-        };
-        /** LessonPlan */
-        LessonPlan: {
-            /** Id */
-            id: string;
-            /** Revision */
-            revision: number;
-            /** Objectives */
-            objectives: components["schemas"]["Objective"][];
-            /** Stages */
-            stages: components["schemas"]["Stage"][];
-        };
-        /** ManagedTemplateAsset */
-        ManagedTemplateAsset: {
-            /** Id */
-            id: string;
-            /** Sha256 */
-            sha256: string;
-            /**
-             * Mediatype
-             * @enum {string}
-             */
-            mediaType: "image/png" | "image/jpeg" | "image/webp";
-            /** Alt */
-            alt: string;
-            /** Url */
-            url: string;
         };
         /** MaterialBlock */
         MaterialBlock: {
@@ -1310,14 +797,115 @@ export interface components {
             /** Blocks */
             blocks: components["schemas"]["MaterialBlock"][];
         };
-        /** Objective */
-        Objective: {
+        /** NativeDeck */
+        NativeDeck: {
+            /**
+             * Schemaversion
+             * @default native-pptx/1
+             * @constant
+             */
+            schemaVersion: "native-pptx/1";
+            /** Docid */
+            docId: string;
+            /** Revision */
+            revision: number;
+            /** Title */
+            title: string;
+            /** Subject */
+            subject: string;
+            /** Grade */
+            grade: string;
+            /** Templateid */
+            templateId: string;
+            /** Templatename */
+            templateName: string;
+            /** Pptxsha256 */
+            pptxSha256: string;
+            /** Pagecount */
+            pageCount: number;
+            /**
+             * Semanticstatus
+             * @default generated
+             * @enum {string}
+             */
+            semanticStatus: "generated" | "stale-after-edit";
+            /** Metadata */
+            metadata: {
+                [key: string]: unknown;
+            };
+            /** Render */
+            render: {
+                [key: string]: unknown;
+            };
+        };
+        /** NativeRuntimeConfig */
+        NativeRuntimeConfig: {
+            /** Maxuploadbytes */
+            maxUploadBytes: number;
+            /**
+             * Editor
+             * @default browser-native
+             * @constant
+             */
+            editor: "browser-native";
+            /**
+             * Savepolicy
+             * @default 网页编辑保存为新的不可变 PPTX 修订
+             */
+            savePolicy: string;
+            /**
+             * Renderer
+             * @default LibreOffice Impress
+             */
+            renderer: string;
+            /**
+             * Compatibility
+             * @default 浏览器分步播放为近似呈现；目标 PowerPoint/WPS 效果需人工验收
+             */
+            compatibility: string;
+        };
+        /** NativeTemplateSummary */
+        NativeTemplateSummary: {
             /** Id */
             id: string;
+            /** Name */
+            name: string;
             /** Description */
             description: string;
-            /** Assessment */
-            assessment: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "queued" | "processing" | "enabled" | "failed" | "cancelled";
+            /**
+             * Stage
+             * @enum {string}
+             */
+            stage: "queued" | "scanning" | "binding" | "rendering" | "complete" | "failed" | "cancelled";
+            /** Pagecount */
+            pageCount: number;
+            /**
+             * Usablepagecount
+             * @default 0
+             */
+            usablePageCount: number;
+            /**
+             * Completedpages
+             * @default 0
+             */
+            completedPages: number;
+            /**
+             * Previewready
+             * @default false
+             */
+            previewReady: boolean;
+            /**
+             * Previewpage
+             * @default 1
+             */
+            previewPage: number;
+            /** Error */
+            error?: string | null;
         };
         /** OutlinePage */
         OutlinePage: {
@@ -1344,40 +932,6 @@ export interface components {
              * @enum {string}
              */
             activityType: "cover" | "observe" | "model" | "guided-practice" | "pair-practice" | "check" | "explain" | "summary";
-        };
-        /** Page */
-        Page: {
-            /** Id */
-            id: string;
-            /** Title */
-            title: string;
-            /**
-             * Stageids
-             * @default []
-             */
-            stageIds: string[];
-            /**
-             * Objectiveids
-             * @default []
-             */
-            objectiveIds: string[];
-            /** Layoutid */
-            layoutId: string;
-            /**
-             * Layoutvariant
-             * @default default
-             * @enum {string}
-             */
-            layoutVariant: "default" | "compact";
-            /** Elements */
-            elements: (components["schemas"]["TextElement"] | components["schemas"]["ImageElement"] | components["schemas"]["ShapeElement"] | components["schemas"]["TableElement"] | components["schemas"]["FormulaElement"])[];
-            /**
-             * Notes
-             * @default
-             */
-            notes: string;
-            classroom?: components["schemas"]["ClassroomPageInfo"] | null;
-            timeline?: components["schemas"]["PageTimeline"] | null;
         };
         /** PageTeachingPlan */
         PageTeachingPlan: {
@@ -1408,37 +962,12 @@ export interface components {
              */
             labelVisibility: "initial" | "answer";
         };
-        /** PageTimeline */
-        PageTimeline: {
-            /** Initialhidden */
-            initialHidden?: components["schemas"]["AnimationTarget"][];
-            /** Steps */
-            steps?: components["schemas"]["PresentationStep"][];
-        };
         /** PlannedObjective */
         PlannedObjective: {
             /** Description */
             description: string;
             /** Assessment */
             assessment: string;
-        };
-        /** PlannedPage */
-        PlannedPage: {
-            /** Id */
-            id: string;
-            /** Title */
-            title: string;
-            /** Stageids */
-            stageIds: string[];
-            /** Objectiveids */
-            objectiveIds: string[];
-            /** Summary */
-            summary: string;
-            /**
-             * Dependsonpageids
-             * @default []
-             */
-            dependsOnPageIds: string[];
         };
         /** PlannedStage */
         PlannedStage: {
@@ -1449,617 +978,21 @@ export interface components {
             /** Assessment */
             assessment: string;
         };
-        /** PresentationEffect */
-        PresentationEffect: {
-            /** Id */
-            id: string;
-            /** Actions */
-            actions?: components["schemas"]["AnimationAction"][];
-            /** Durationms */
-            durationMs: number;
-            /** Delayms */
-            delayMs: number;
-            /** Nativefilter */
-            nativeFilter?: ("fade" | "circle(in)" | "randombar(horizontal)") | null;
-            /**
-             * Presetid
-             * @default 1
-             */
-            presetID: string;
-            /**
-             * Presetsubtype
-             * @default 0
-             */
-            presetSubtype: string;
-            /**
-             * Webplayback
-             * @default instant
-             * @enum {string}
-             */
-            webPlayback: "css" | "instant";
-            /**
-             * Webfidelity
-             * @default exact
-             * @enum {string}
-             */
-            webFidelity: "exact" | "approximate";
+        /** RegenerateOutline */
+        RegenerateOutline: {
+            /** Planhash */
+            planHash: string;
+            /** Idempotencykey */
+            idempotencyKey: string;
         };
-        /** PresentationStep */
-        PresentationStep: {
-            /** Id */
-            id: string;
-            /**
-             * Trigger
-             * @default click
-             * @constant
-             */
-            trigger: "click";
-            /** Animations */
-            animations: components["schemas"]["TargetAnimation"][];
-        };
-        /** Rename */
-        Rename: {
-            /**
-             * @description discriminator enum property added by openapi-typescript
-             * @enum {string}
-             */
-            op: "renameDeck";
-            /** Title */
-            title: string;
-        };
-        /** ReorderElements */
-        ReorderElements: {
-            /**
-             * @description discriminator enum property added by openapi-typescript
-             * @enum {string}
-             */
-            op: "reorderElements";
-            /** Pageid */
-            pageId: string;
-            /** Elementids */
-            elementIds: string[];
-        };
-        /** ReplaceImage */
-        ReplaceImage: {
-            /**
-             * @description discriminator enum property added by openapi-typescript
-             * @enum {string}
-             */
-            op: "replaceImage";
-            /** Elementid */
-            elementId: string;
-            /** Assetid */
-            assetId: string;
-        };
-        /** ReplaceText */
-        ReplaceText: {
-            /**
-             * @description discriminator enum property added by openapi-typescript
-             * @enum {string}
-             */
-            op: "replaceText";
-            /** Elementid */
-            elementId: string;
-            /** Blocks */
-            blocks: components["schemas"]["Block"][];
-        };
-        /** ResolvedSlot */
-        ResolvedSlot: {
-            /** Color */
-            color?: string | null;
-            /** Bold */
-            bold?: boolean | null;
-            /** Italic */
-            italic?: boolean | null;
-            /** Underline */
-            underline?: boolean | null;
-            /** Fontfamily */
-            fontFamily?: string | null;
-            /**
-             * Align
-             * @default left
-             * @enum {string}
-             */
-            align: "left" | "center" | "right";
-            /** Valign */
-            valign?: ("top" | "middle" | "bottom") | null;
-            padding?: components["schemas"]["Insets"] | null;
-            /** Opacity */
-            opacity?: number | null;
-            /** Rotationdeg */
-            rotationDeg?: number | null;
-            /** Fliph */
-            flipH?: boolean | null;
-            /** Flipv */
-            flipV?: boolean | null;
-            /** Fontsizept */
-            fontSizePt: number;
-            /** Lineheight */
-            lineHeight: number;
-            /**
-             * Paragraphafterpx
-             * @default 0
-             */
-            paragraphAfterPx: number;
-            /** Cellpaddingpx */
-            cellPaddingPx?: number | null;
-            frame: components["schemas"]["Frame"];
-            /**
-             * Purpose
-             * @default
-             */
-            purpose: string;
-        };
-        /** ResolvedStyle */
-        ResolvedStyle: {
-            /** Color */
-            color?: string | null;
-            /** Bold */
-            bold?: boolean | null;
-            /** Italic */
-            italic?: boolean | null;
-            /** Underline */
-            underline?: boolean | null;
-            /** Fontfamily */
-            fontFamily?: string | null;
-            /**
-             * Align
-             * @default left
-             * @enum {string}
-             */
-            align: "left" | "center" | "right";
-            /** Valign */
-            valign?: ("top" | "middle" | "bottom") | null;
-            padding?: components["schemas"]["Insets"] | null;
-            /** Opacity */
-            opacity?: number | null;
-            /** Rotationdeg */
-            rotationDeg?: number | null;
-            /** Fliph */
-            flipH?: boolean | null;
-            /** Flipv */
-            flipV?: boolean | null;
-            /** Fontsizept */
-            fontSizePt: number;
-            /** Lineheight */
-            lineHeight: number;
-            /**
-             * Paragraphafterpx
-             * @default 0
-             */
-            paragraphAfterPx: number;
-            /** Cellpaddingpx */
-            cellPaddingPx?: number | null;
-        };
-        /** ResolvedTextDecoration */
-        ResolvedTextDecoration: {
-            /** Color */
-            color: string;
-            /** Bold */
-            bold?: boolean | null;
-            /** Italic */
-            italic?: boolean | null;
-            /** Underline */
-            underline?: boolean | null;
-            /** Fontfamily */
-            fontFamily?: string | null;
-            /**
-             * Align
-             * @default left
-             * @enum {string}
-             */
-            align: "left" | "center" | "right";
-            /** Valign */
-            valign?: ("top" | "middle" | "bottom") | null;
-            padding?: components["schemas"]["Insets"] | null;
-            /** Opacity */
-            opacity?: number | null;
-            /** Rotationdeg */
-            rotationDeg?: number | null;
-            /** Fliph */
-            flipH?: boolean | null;
-            /** Flipv */
-            flipV?: boolean | null;
-            /** Fontsizept */
-            fontSizePt: number;
-            /** Lineheight */
-            lineHeight: number;
-            /**
-             * Paragraphafterpx
-             * @default 0
-             */
-            paragraphAfterPx: number;
-            /** Cellpaddingpx */
-            cellPaddingPx?: number | null;
-            /**
-             * @description discriminator enum property added by openapi-typescript
-             * @enum {string}
-             */
-            kind: "text";
-            /** Id */
-            id: string;
-            frame: components["schemas"]["Frame"];
-            /**
-             * Content
-             * @enum {string}
-             */
-            content: "subject-grade" | "page-number" | "literal";
-            /**
-             * Text
-             * @default
-             */
-            text: string;
-        };
-        /** Restore */
-        Restore: {
-            /**
-             * @description discriminator enum property added by openapi-typescript
-             * @enum {string}
-             */
-            op: "restoreRevision";
+        /** RestoreNativeRevision */
+        RestoreNativeRevision: {
+            /** Baserevision */
+            baseRevision: number;
             /** Revision */
             revision: number;
-        };
-        /** Run */
-        Run: {
-            /** Text */
-            text: string;
-            /**
-             * Bold
-             * @default false
-             */
-            bold: boolean;
-            /**
-             * Italic
-             * @default false
-             */
-            italic: boolean;
-            /**
-             * Underline
-             * @default false
-             */
-            underline: boolean;
-            /**
-             * Tone
-             * @default default
-             * @enum {string}
-             */
-            tone: "default" | "accent" | "muted" | "highlight" | "success" | "warning";
-        };
-        /** SetCrop */
-        SetCrop: {
-            /**
-             * @description discriminator enum property added by openapi-typescript
-             * @enum {string}
-             */
-            op: "setImageCrop";
-            /** Elementid */
-            elementId: string;
-            crop: components["schemas"]["Crop"] | null;
-        };
-        /** SetFrame */
-        SetFrame: {
-            /**
-             * @description discriminator enum property added by openapi-typescript
-             * @enum {string}
-             */
-            op: "setFrameOverride";
-            /** Elementid */
-            elementId: string;
-            frame: components["schemas"]["Frame"] | null;
-        };
-        /** SetNotes */
-        SetNotes: {
-            /**
-             * @description discriminator enum property added by openapi-typescript
-             * @enum {string}
-             */
-            op: "setNotes";
-            /** Pageid */
-            pageId: string;
-            /** Notes */
-            notes: string;
-        };
-        /** SetProtection */
-        SetProtection: {
-            /**
-             * @description discriminator enum property added by openapi-typescript
-             * @enum {string}
-             */
-            op: "setElementProtection";
-            /** Elementid */
-            elementId: string;
-            /** Locked */
-            locked: boolean;
-        };
-        /** SetVisual */
-        SetVisual: {
-            /**
-             * @description discriminator enum property added by openapi-typescript
-             * @enum {string}
-             */
-            op: "setVisualOverride";
-            /** Elementid */
-            elementId: string;
-            visual: components["schemas"]["VisualOverride"] | null;
-        };
-        /** ShapeDecoration */
-        ShapeDecoration: {
-            /** Color */
-            color?: string | null;
-            /** Bold */
-            bold?: boolean | null;
-            /** Italic */
-            italic?: boolean | null;
-            /** Underline */
-            underline?: boolean | null;
-            /** Fontfamily */
-            fontFamily?: string | null;
-            /** Align */
-            align?: ("left" | "center" | "right") | null;
-            /** Valign */
-            valign?: ("top" | "middle" | "bottom") | null;
-            padding?: components["schemas"]["Insets"] | null;
-            /** Opacity */
-            opacity?: number | null;
-            /** Rotationdeg */
-            rotationDeg?: number | null;
-            /** Fliph */
-            flipH?: boolean | null;
-            /** Flipv */
-            flipV?: boolean | null;
-            /**
-             * @description discriminator enum property added by openapi-typescript
-             * @enum {string}
-             */
-            kind: "shape";
-            /** Id */
-            id: string;
-            /**
-             * Preset
-             * @enum {string}
-             */
-            preset: "rect" | "roundRect" | "ellipse";
-            frame: components["schemas"]["Frame"];
-            /** Fill */
-            fill?: string | null;
-            /**
-             * Radiuspx
-             * @default 0
-             */
-            radiusPx: number;
-            /** Stroke */
-            stroke?: string | null;
-            /**
-             * Strokewidthpx
-             * @default 0
-             */
-            strokeWidthPx: number;
-            /**
-             * Strokedash
-             * @default solid
-             * @enum {string}
-             */
-            strokeDash: "solid" | "dash" | "dot";
-        };
-        /** ShapeElement */
-        ShapeElement: {
-            /** Id */
-            id: string;
-            /** Slotid */
-            slotId?: string | null;
-            /**
-             * Role
-             * @enum {string}
-             */
-            role: "title" | "subtitle" | "body" | "caption" | "image" | "formula" | "table" | "decoration";
-            /**
-             * Locked
-             * @default false
-             */
-            locked: boolean;
-            /**
-             * Origin
-             * @default manual
-             * @enum {string}
-             */
-            origin: "generated" | "manual" | "imported";
-            /**
-             * Lasteditedby
-             * @default user
-             * @enum {string}
-             */
-            lastEditedBy: "user" | "agent" | "importer";
-            /**
-             * Citationids
-             * @default []
-             */
-            citationIds: string[];
-            /**
-             * Visibility
-             * @default always
-             * @enum {string}
-             */
-            visibility: "always" | "question" | "answer";
-            frameOverride?: components["schemas"]["Frame"] | null;
-            visualOverride?: components["schemas"]["VisualOverride"] | null;
-            /** Aiprotectedfields */
-            aiProtectedFields?: ("content" | "geometry" | "appearance" | "asset" | "crop")[];
-            /**
-             * @description discriminator enum property added by openapi-typescript
-             * @enum {string}
-             */
-            type: "shape";
-            /**
-             * Preset
-             * @enum {string}
-             */
-            preset: "rect" | "line" | "arrow";
-            /**
-             * Label
-             * @default
-             */
-            label: string;
-        };
-        /** SlotBinding */
-        SlotBinding: {
-            /**
-             * Required
-             * @default false
-             */
-            required: boolean;
-            /**
-             * Kind
-             * @enum {string}
-             */
-            kind: "text" | "image" | "table" | "formula";
-            /** Sources */
-            sources: components["schemas"]["BindingSource"][];
-            /**
-             * Role
-             * @enum {string}
-             */
-            role: "title" | "subtitle" | "body" | "caption" | "image" | "table" | "formula";
-            /**
-             * Visibility
-             * @default auto
-             * @enum {string}
-             */
-            visibility: "auto" | "always" | "question" | "answer";
-            /**
-             * Questionwhenanswers
-             * @default false
-             */
-            questionWhenAnswers: boolean;
-            /**
-             * Maxitems
-             * @default 12
-             */
-            maxItems: number;
-        };
-        /** SourcePolicy */
-        SourcePolicy: {
-            /**
-             * Mode
-             * @default strict
-             * @enum {string}
-             */
-            mode: "strict" | "supplemented";
-            /**
-             * Sourcerefs
-             * @default []
-             */
-            sourceRefs: components["schemas"]["SourceSelection"][];
-            /**
-             * Knowledgescoperefs
-             * @default []
-             */
-            knowledgeScopeRefs: components["schemas"]["VersionRef"][];
-            /**
-             * Assetlibraryrefs
-             * @default []
-             */
-            assetLibraryRefs: components["schemas"]["VersionRef"][];
-        };
-        /** SourceSelection */
-        SourceSelection: {
-            /** Sourceid */
-            sourceId: string;
-            /** Version */
-            version: string;
-            /**
-             * Usage
-             * @enum {string}
-             */
-            usage: "evidence" | "rewrite" | "asset" | "template";
-            /** Includedblockids */
-            includedBlockIds?: string[] | null;
-            /**
-             * Excludedblockids
-             * @default []
-             */
-            excludedBlockIds: string[];
-        };
-        /** Stage */
-        Stage: {
-            /** Id */
-            id: string;
-            /** Name */
-            name: string;
-            /** Objectiveids */
-            objectiveIds: string[];
-            /** Activities */
-            activities: string[];
-            /** Assessment */
-            assessment: string;
-            /**
-             * Evidenceids
-             * @default []
-             */
-            evidenceIds: string[];
-        };
-        /** TableElement */
-        TableElement: {
-            /** Id */
-            id: string;
-            /** Slotid */
-            slotId?: string | null;
-            /**
-             * Role
-             * @enum {string}
-             */
-            role: "title" | "subtitle" | "body" | "caption" | "image" | "formula" | "table" | "decoration";
-            /**
-             * Locked
-             * @default false
-             */
-            locked: boolean;
-            /**
-             * Origin
-             * @default manual
-             * @enum {string}
-             */
-            origin: "generated" | "manual" | "imported";
-            /**
-             * Lasteditedby
-             * @default user
-             * @enum {string}
-             */
-            lastEditedBy: "user" | "agent" | "importer";
-            /**
-             * Citationids
-             * @default []
-             */
-            citationIds: string[];
-            /**
-             * Visibility
-             * @default always
-             * @enum {string}
-             */
-            visibility: "always" | "question" | "answer";
-            frameOverride?: components["schemas"]["Frame"] | null;
-            visualOverride?: components["schemas"]["VisualOverride"] | null;
-            /** Aiprotectedfields */
-            aiProtectedFields?: ("content" | "geometry" | "appearance" | "asset" | "crop")[];
-            /**
-             * @description discriminator enum property added by openapi-typescript
-             * @enum {string}
-             */
-            type: "table";
-            /** Columns */
-            columns: string[];
-            /** Rows */
-            rows: string[][];
-        };
-        /** TargetAnimation */
-        TargetAnimation: {
-            target: components["schemas"]["AnimationTarget"];
-            /**
-             * Operation
-             * @enum {string}
-             */
-            operation: "enter" | "show" | "hide";
-            effect: components["schemas"]["PresentationEffect"];
+            /** Idempotencykey */
+            idempotencyKey: string;
         };
         /** TeachingOutline */
         TeachingOutline: {
@@ -2077,183 +1010,6 @@ export interface components {
             stages: components["schemas"]["PlannedStage"][];
             /** Pages */
             pages: components["schemas"]["OutlinePage"][];
-        };
-        /** TemplateAnimations */
-        TemplateAnimations: {
-            /** Presets */
-            presets: {
-                [key: string]: components["schemas"]["AnimationPreset"];
-            };
-            /** Entrances */
-            entrances?: {
-                [key: string]: components["schemas"]["EntranceEffect"];
-            };
-        };
-        /** TemplateCapabilities */
-        TemplateCapabilities: {
-            /**
-             * Status
-             * @constant
-             */
-            status: "supported";
-            /** Layouts */
-            layouts: components["schemas"]["LayoutCapability"][];
-            /** Effects */
-            effects: components["schemas"]["EffectCapability"][];
-            /**
-             * Answerrevealpptx
-             * @constant
-             */
-            answerRevealPptx: "expanded-slides";
-            /** Limits */
-            limits: string[];
-        };
-        /** TemplateCatalog */
-        TemplateCatalog: {
-            /** Id */
-            id: string;
-            /** Name */
-            name: string;
-            /** Description */
-            description: string;
-            /** Defaulttemplateid */
-            defaultTemplateId: string;
-            /** Templates */
-            templates: components["schemas"]["TemplateSummary"][];
-            canvas: components["schemas"]["Canvas"];
-            /** Fontfamily */
-            fontFamily: string;
-            /** Palette */
-            palette: {
-                [key: string]: string;
-            };
-            /** Layouts */
-            layouts: {
-                [key: string]: {
-                    [key: string]: components["schemas"]["ResolvedSlot"];
-                };
-            };
-            /** Decorations */
-            decorations: {
-                [key: string]: (components["schemas"]["ShapeDecoration"] | components["schemas"]["ImageDecoration"] | components["schemas"]["ResolvedTextDecoration"])[];
-            };
-            /** Tones */
-            tones: {
-                [key: string]: components["schemas"]["TemplateTone"];
-            };
-            /** Compactstyles */
-            compactStyles: {
-                [key: string]: components["schemas"]["ResolvedStyle"];
-            };
-            freeElementStyle: components["schemas"]["ResolvedStyle"];
-            /** Classroomminimumfontsizept */
-            classroomMinimumFontSizePt: number;
-            /** Layoutroles */
-            layoutRoles: {
-                [key: string]: string;
-            };
-            /** Bindings */
-            bindings: {
-                [key: string]: components["schemas"]["LayoutBinding"];
-            };
-            /** Layoutentrances */
-            layoutEntrances: {
-                [key: string]: components["schemas"]["EntranceBinding"][];
-            };
-            /** Layoutanimations */
-            layoutAnimations: {
-                [key: string]: string;
-            };
-            animations: components["schemas"]["TemplateAnimations"];
-            /** Entranceeffects */
-            entranceEffects: {
-                [key: string]: components["schemas"]["PresentationEffect"];
-            };
-            capabilities: components["schemas"]["TemplateCapabilities"];
-            /** Assets */
-            assets: {
-                [key: string]: components["schemas"]["ManagedTemplateAsset"];
-            };
-            /** Engineversion */
-            engineVersion: string;
-            /** Fingerprint */
-            fingerprint: string;
-        };
-        /** TemplateSummary */
-        TemplateSummary: {
-            /** Id */
-            id: string;
-            /** Name */
-            name: string;
-            /** Description */
-            description: string;
-        };
-        /** TemplateTone */
-        TemplateTone: {
-            /** Color */
-            color: string;
-            /** Backgroundcolor */
-            backgroundColor?: string | null;
-        };
-        /** TextElement */
-        TextElement: {
-            /** Id */
-            id: string;
-            /** Slotid */
-            slotId?: string | null;
-            /**
-             * Role
-             * @enum {string}
-             */
-            role: "title" | "subtitle" | "body" | "caption" | "image" | "formula" | "table" | "decoration";
-            /**
-             * Locked
-             * @default false
-             */
-            locked: boolean;
-            /**
-             * Origin
-             * @default manual
-             * @enum {string}
-             */
-            origin: "generated" | "manual" | "imported";
-            /**
-             * Lasteditedby
-             * @default user
-             * @enum {string}
-             */
-            lastEditedBy: "user" | "agent" | "importer";
-            /**
-             * Citationids
-             * @default []
-             */
-            citationIds: string[];
-            /**
-             * Visibility
-             * @default always
-             * @enum {string}
-             */
-            visibility: "always" | "question" | "answer";
-            frameOverride?: components["schemas"]["Frame"] | null;
-            visualOverride?: components["schemas"]["VisualOverride"] | null;
-            /** Aiprotectedfields */
-            aiProtectedFields?: ("content" | "geometry" | "appearance" | "asset" | "crop")[];
-            /**
-             * @description discriminator enum property added by openapi-typescript
-             * @enum {string}
-             */
-            type: "text";
-            /** Blocks */
-            blocks: components["schemas"]["Block"][];
-        };
-        /** TextbookRef */
-        TextbookRef: {
-            /** Publisher */
-            publisher: string;
-            /** Edition */
-            edition: string;
-            /** Volume */
-            volume: string;
         };
         /** TextbookSelection */
         TextbookSelection: {
@@ -2317,43 +1073,197 @@ export interface components {
             /** Context */
             ctx?: Record<string, never>;
         };
-        /** VersionRef */
-        VersionRef: {
+        /** WebCrop */
+        WebCrop: {
+            /** Pageid */
+            pageId: string;
+            /** Objectid */
+            objectId: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            op: "crop";
+            crop: components["schemas"]["Crop"];
+        };
+        /** WebDelete */
+        WebDelete: {
+            /** Pageid */
+            pageId: string;
+            /** Objectid */
+            objectId: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            op: "delete";
+        };
+        /** WebFrame */
+        WebFrame: {
+            /** X */
+            x: number;
+            /** Y */
+            y: number;
+            /** W */
+            w: number;
+            /** H */
+            h: number;
+        };
+        /** WebImage */
+        WebImage: {
+            /** Pageid */
+            pageId: string;
+            /** Objectid */
+            objectId: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            op: "image";
+            /** Assetid */
+            assetId: string;
+        };
+        /** WebInsert */
+        WebInsert: {
+            /** Pageid */
+            pageId: string;
+            /** Objectid */
+            objectId: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            op: "insert";
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "text" | "image";
+            frame: components["schemas"]["WebFrame"];
+            /**
+             * Text
+             * @default
+             */
+            text: string;
+            /** Assetid */
+            assetId?: string | null;
+        };
+        /** WebMove */
+        WebMove: {
+            /** Pageid */
+            pageId: string;
+            /** Objectid */
+            objectId: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            op: "frame";
+            frame: components["schemas"]["WebFrame"];
+        };
+        /** WebObject */
+        WebObject: {
             /** Id */
             id: string;
             /**
-             * Version
-             * @default 1.0.0
+             * Kind
+             * @enum {string}
              */
-            version: string;
+            kind: "text" | "image";
+            /** Name */
+            name: string;
+            frame: components["schemas"]["WebFrame"];
+            /**
+             * Text
+             * @default
+             */
+            text: string;
+            /** Style */
+            style?: {
+                [key: string]: unknown;
+            };
+            /**
+             * Imageurl
+             * @default
+             */
+            imageUrl: string;
+            /**
+             * Imagewidth
+             * @default 1
+             */
+            imageWidth: number;
+            /**
+             * Imageheight
+             * @default 1
+             */
+            imageHeight: number;
+            crop?: components["schemas"]["Crop"];
+            /**
+             * Canedittext
+             * @default false
+             */
+            canEditText: boolean;
+            /**
+             * Cantransform
+             * @default true
+             */
+            canTransform: boolean;
+            /**
+             * Candelete
+             * @default false
+             */
+            canDelete: boolean;
+            /** Entrancestep */
+            entranceStep?: number | null;
+            /**
+             * Limitation
+             * @default
+             */
+            limitation: string;
         };
-        /** VisualOverride */
-        VisualOverride: {
-            /** Color */
-            color?: string | null;
-            /** Bold */
-            bold?: boolean | null;
-            /** Italic */
-            italic?: boolean | null;
-            /** Underline */
-            underline?: boolean | null;
-            /** Fontfamily */
-            fontFamily?: string | null;
-            /** Align */
-            align?: ("left" | "center" | "right") | null;
-            /** Valign */
-            valign?: ("top" | "middle" | "bottom") | null;
-            padding?: components["schemas"]["Insets"] | null;
-            /** Opacity */
-            opacity?: number | null;
-            /** Rotationdeg */
-            rotationDeg?: number | null;
-            /** Fliph */
-            flipH?: boolean | null;
-            /** Flipv */
-            flipV?: boolean | null;
-            /** Fontsizept */
-            fontSizePt?: number | null;
+        /** WebPage */
+        WebPage: {
+            /** Id */
+            id: string;
+            /** Title */
+            title: string;
+            /** Backgroundurl */
+            backgroundUrl: string;
+            /** Objects */
+            objects: components["schemas"]["WebObject"][];
+            /** Warnings */
+            warnings?: string[];
+        };
+        /** WebPresentation */
+        WebPresentation: {
+            deck: components["schemas"]["NativeDeck"];
+            /** Aspect */
+            aspect: number;
+            /** Pages */
+            pages: components["schemas"]["WebPage"][];
+        };
+        /** WebSave */
+        WebSave: {
+            /** Baserevision */
+            baseRevision: number;
+            /** Idempotencykey */
+            idempotencyKey: string;
+            /** Operations */
+            operations: (components["schemas"]["WebText"] | components["schemas"]["WebMove"] | components["schemas"]["WebImage"] | components["schemas"]["WebCrop"] | components["schemas"]["WebDelete"] | components["schemas"]["WebInsert"])[];
+        };
+        /** WebText */
+        WebText: {
+            /** Pageid */
+            pageId: string;
+            /** Objectid */
+            objectId: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            op: "text";
+            /** Text */
+            text: string;
         };
     };
     responses: never;
@@ -2587,6 +1497,72 @@ export interface operations {
             };
         };
     };
+    regenerate_api_generations__job_id__regenerate_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                job_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RegenerateOutline"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GenerationView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    deck_generation_api_decks__deck_id__generation_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                deck_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GenerationView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     cancel_api_generations__job_id__cancel_post: {
         parameters: {
             query?: never;
@@ -2649,6 +1625,451 @@ export interface operations {
             };
         };
     };
+    config_api_native_config_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NativeRuntimeConfig"];
+                };
+            };
+        };
+    };
+    templates_api_templates_get: {
+        parameters: {
+            query?: {
+                enabled?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NativeTemplateSummary"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    upload_api_templates_post: {
+        parameters: {
+            query: {
+                idempotencyKey: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_upload_api_templates_post"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NativeTemplateSummary"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    template_api_templates__template_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                template_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NativeTemplateSummary"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    retry_import_api_templates__template_id__retry_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                template_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NativeTemplateSummary"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    cancel_import_api_templates__template_id__cancel_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                template_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NativeTemplateSummary"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    preview_page_api_templates__template_id__preview__page_number__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                template_id: string;
+                page_number: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    native_download_api_native_decks__deck_id__revisions__revision__file_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                deck_id: string;
+                revision: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    deck_preview_api_native_decks__deck_id__revisions__revision__preview__page_number__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                deck_id: string;
+                revision: number;
+                page_number: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    browser_view_api_native_decks__deck_id__web_get: {
+        parameters: {
+            query?: {
+                revision?: number | null;
+            };
+            header?: never;
+            path: {
+                deck_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WebPresentation"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    browser_save_api_native_decks__deck_id__web_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                deck_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WebSave"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NativeDeck"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    browser_background_api_native_decks__deck_id__revisions__revision__background__page_number__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                deck_id: string;
+                revision: number;
+                page_number: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    browser_media_api_native_decks__deck_id__revisions__revision__media__sha256__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                deck_id: string;
+                revision: number;
+                sha256: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    restore_api_native_decks__deck_id__restore_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                deck_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RestoreNativeRevision"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NativeDeck"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     live_api_health_live_get: {
         parameters: {
             query?: never;
@@ -2689,69 +2110,6 @@ export interface operations {
             };
         };
     };
-    definitions_api_definitions_get: {
-        parameters: {
-            query?: {
-                templateId?: string | null;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["TemplateCatalog"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    get_template_asset_api_template_assets__template_id___asset_id__get: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                template_id: string;
-                asset_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": unknown;
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
     list_decks_api_decks_get: {
         parameters: {
             query?: never;
@@ -2768,39 +2126,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DeckSummary"][];
-                };
-            };
-        };
-    };
-    new_deck_api_decks_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["CreateDeck"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Doc"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };
@@ -2824,42 +2149,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Doc"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    change_deck_api_decks__deck_id__commands_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                deck_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["CommandRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Doc"];
+                    "application/json": components["schemas"]["NativeDeck"];
                 };
             };
             /** @description Validation Error */
@@ -2975,165 +2265,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ImageAssetView"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    list_exports_api_decks__deck_id__exports_get: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                deck_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ExportView"][];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    request_export_api_decks__deck_id__exports_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                deck_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["ExportRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            202: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ExportView"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    get_export_api_exports__export_id__get: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                export_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ExportView"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    cancel_export_api_exports__export_id__cancel_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                export_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ExportView"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    download_api_exports__export_id__download_get: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                export_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": unknown;
                 };
             };
             /** @description Validation Error */

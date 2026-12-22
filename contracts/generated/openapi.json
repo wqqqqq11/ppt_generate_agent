@@ -266,6 +266,94 @@
         }
       }
     },
+    "/api/generations/{job_id}/regenerate": {
+      "post": {
+        "summary": "Regenerate",
+        "operationId": "regenerate_api_generations__job_id__regenerate_post",
+        "parameters": [
+          {
+            "name": "job_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Job Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RegenerateOutline"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GenerationView"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/decks/{deck_id}/generation": {
+      "get": {
+        "summary": "Deck Generation",
+        "operationId": "deck_generation_api_decks__deck_id__generation_get",
+        "parameters": [
+          {
+            "name": "deck_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Deck Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GenerationView"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/generations/{job_id}/cancel": {
       "post": {
         "summary": "Cancel",
@@ -344,6 +432,641 @@
         }
       }
     },
+    "/api/native/config": {
+      "get": {
+        "summary": "Config",
+        "operationId": "config_api_native_config_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NativeRuntimeConfig"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/templates": {
+      "get": {
+        "summary": "Templates",
+        "operationId": "templates_api_templates_get",
+        "parameters": [
+          {
+            "name": "enabled",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false,
+              "title": "Enabled"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/NativeTemplateSummary"
+                  },
+                  "title": "Response Templates Api Templates Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "summary": "Upload",
+        "operationId": "upload_api_templates_post",
+        "parameters": [
+          {
+            "name": "idempotencyKey",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-zA-Z0-9_-]{1,80}$",
+              "title": "Idempotencykey"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_upload_api_templates_post"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NativeTemplateSummary"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/templates/{template_id}": {
+      "get": {
+        "summary": "Template",
+        "operationId": "template_api_templates__template_id__get",
+        "parameters": [
+          {
+            "name": "template_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Template Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NativeTemplateSummary"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/templates/{template_id}/retry": {
+      "post": {
+        "summary": "Retry Import",
+        "operationId": "retry_import_api_templates__template_id__retry_post",
+        "parameters": [
+          {
+            "name": "template_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Template Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NativeTemplateSummary"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/templates/{template_id}/cancel": {
+      "post": {
+        "summary": "Cancel Import",
+        "operationId": "cancel_import_api_templates__template_id__cancel_post",
+        "parameters": [
+          {
+            "name": "template_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Template Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NativeTemplateSummary"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/templates/{template_id}/preview/{page_number}": {
+      "get": {
+        "summary": "Preview Page",
+        "operationId": "preview_page_api_templates__template_id__preview__page_number__get",
+        "parameters": [
+          {
+            "name": "template_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Template Id"
+            }
+          },
+          {
+            "name": "page_number",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Page Number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/native/decks/{deck_id}/revisions/{revision}/file": {
+      "get": {
+        "summary": "Native Download",
+        "operationId": "native_download_api_native_decks__deck_id__revisions__revision__file_get",
+        "parameters": [
+          {
+            "name": "deck_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Deck Id"
+            }
+          },
+          {
+            "name": "revision",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Revision"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/native/decks/{deck_id}/revisions/{revision}/preview/{page_number}": {
+      "get": {
+        "summary": "Deck Preview",
+        "operationId": "deck_preview_api_native_decks__deck_id__revisions__revision__preview__page_number__get",
+        "parameters": [
+          {
+            "name": "deck_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Deck Id"
+            }
+          },
+          {
+            "name": "revision",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Revision"
+            }
+          },
+          {
+            "name": "page_number",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Page Number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/native/decks/{deck_id}/web": {
+      "get": {
+        "summary": "Browser View",
+        "operationId": "browser_view_api_native_decks__deck_id__web_get",
+        "parameters": [
+          {
+            "name": "deck_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Deck Id"
+            }
+          },
+          {
+            "name": "revision",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Revision"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebPresentation"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "summary": "Browser Save",
+        "operationId": "browser_save_api_native_decks__deck_id__web_post",
+        "parameters": [
+          {
+            "name": "deck_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Deck Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WebSave"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NativeDeck"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/native/decks/{deck_id}/revisions/{revision}/background/{page_number}": {
+      "get": {
+        "summary": "Browser Background",
+        "operationId": "browser_background_api_native_decks__deck_id__revisions__revision__background__page_number__get",
+        "parameters": [
+          {
+            "name": "deck_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Deck Id"
+            }
+          },
+          {
+            "name": "revision",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Revision"
+            }
+          },
+          {
+            "name": "page_number",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Page Number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/native/decks/{deck_id}/revisions/{revision}/media/{sha256}": {
+      "get": {
+        "summary": "Browser Media",
+        "operationId": "browser_media_api_native_decks__deck_id__revisions__revision__media__sha256__get",
+        "parameters": [
+          {
+            "name": "deck_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Deck Id"
+            }
+          },
+          {
+            "name": "revision",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Revision"
+            }
+          },
+          {
+            "name": "sha256",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Sha256"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/native/decks/{deck_id}/restore": {
+      "post": {
+        "summary": "Restore",
+        "operationId": "restore_api_native_decks__deck_id__restore_post",
+        "parameters": [
+          {
+            "name": "deck_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Deck Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RestoreNativeRevision"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NativeDeck"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/health/live": {
       "get": {
         "summary": "Live",
@@ -376,98 +1099,6 @@
         }
       }
     },
-    "/api/definitions": {
-      "get": {
-        "summary": "Definitions",
-        "operationId": "definitions_api_definitions_get",
-        "parameters": [
-          {
-            "name": "templateId",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Templateid"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/TemplateCatalog"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/template-assets/{template_id}/{asset_id}": {
-      "get": {
-        "summary": "Get Template Asset",
-        "operationId": "get_template_asset_api_template_assets__template_id___asset_id__get",
-        "parameters": [
-          {
-            "name": "template_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "title": "Template Id"
-            }
-          },
-          {
-            "name": "asset_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "title": "Asset Id"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {}
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
     "/api/decks": {
       "get": {
         "summary": "List Decks",
@@ -483,42 +1114,6 @@
                   },
                   "type": "array",
                   "title": "Response List Decks Api Decks Get"
-                }
-              }
-            }
-          }
-        }
-      },
-      "post": {
-        "summary": "New Deck",
-        "operationId": "new_deck_api_decks_post",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/CreateDeck"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "201": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Doc"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
                 }
               }
             }
@@ -563,56 +1158,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Doc"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/decks/{deck_id}/commands": {
-      "post": {
-        "summary": "Change Deck",
-        "operationId": "change_deck_api_decks__deck_id__commands_post",
-        "parameters": [
-          {
-            "name": "deck_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "title": "Deck Id"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/CommandRequest"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Doc"
+                  "$ref": "#/components/schemas/NativeDeck"
                 }
               }
             }
@@ -769,344 +1315,10 @@
           }
         }
       }
-    },
-    "/api/decks/{deck_id}/exports": {
-      "post": {
-        "summary": "Request Export",
-        "operationId": "request_export_api_decks__deck_id__exports_post",
-        "parameters": [
-          {
-            "name": "deck_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "title": "Deck Id"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/ExportRequest"
-              }
-            }
-          }
-        },
-        "responses": {
-          "202": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ExportView"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        }
-      },
-      "get": {
-        "summary": "List Exports",
-        "operationId": "list_exports_api_decks__deck_id__exports_get",
-        "parameters": [
-          {
-            "name": "deck_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "title": "Deck Id"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/ExportView"
-                  },
-                  "title": "Response List Exports Api Decks  Deck Id  Exports Get"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/exports/{export_id}": {
-      "get": {
-        "summary": "Get Export",
-        "operationId": "get_export_api_exports__export_id__get",
-        "parameters": [
-          {
-            "name": "export_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "title": "Export Id"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ExportView"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/exports/{export_id}/cancel": {
-      "post": {
-        "summary": "Cancel Export",
-        "operationId": "cancel_export_api_exports__export_id__cancel_post",
-        "parameters": [
-          {
-            "name": "export_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "title": "Export Id"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ExportView"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/exports/{export_id}/download": {
-      "get": {
-        "summary": "Download",
-        "operationId": "download_api_exports__export_id__download_get",
-        "parameters": [
-          {
-            "name": "export_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "title": "Export Id"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {}
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        }
-      }
     }
   },
   "components": {
     "schemas": {
-      "AnimationAction": {
-        "properties": {
-          "property": {
-            "type": "string",
-            "enum": [
-              "opacity",
-              "translateY",
-              "scale",
-              "clipCircle",
-              "randomBars"
-            ],
-            "title": "Property"
-          },
-          "fromValue": {
-            "type": "number",
-            "maximum": 2.0,
-            "minimum": -2.0,
-            "title": "Fromvalue"
-          },
-          "toValue": {
-            "type": "number",
-            "maximum": 2.0,
-            "minimum": -2.0,
-            "title": "Tovalue"
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "property",
-          "fromValue",
-          "toValue"
-        ],
-        "title": "AnimationAction"
-      },
-      "AnimationPreset": {
-        "properties": {
-          "initialVisibility": {
-            "items": {
-              "type": "string",
-              "enum": [
-                "always",
-                "question",
-                "answer"
-              ]
-            },
-            "type": "array",
-            "maxItems": 3,
-            "minItems": 1,
-            "title": "Initialvisibility"
-          },
-          "revealedVisibility": {
-            "items": {
-              "type": "string",
-              "enum": [
-                "always",
-                "question",
-                "answer"
-              ]
-            },
-            "type": "array",
-            "maxItems": 3,
-            "minItems": 1,
-            "title": "Revealedvisibility"
-          },
-          "trigger": {
-            "type": "string",
-            "const": "click",
-            "title": "Trigger"
-          },
-          "effect": {
-            "type": "string",
-            "const": "instant",
-            "title": "Effect"
-          },
-          "durationMs": {
-            "type": "integer",
-            "const": 0,
-            "title": "Durationms"
-          },
-          "delayMs": {
-            "type": "integer",
-            "const": 0,
-            "title": "Delayms"
-          },
-          "pptxMode": {
-            "type": "string",
-            "const": "expanded-slides",
-            "title": "Pptxmode"
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "initialVisibility",
-          "revealedVisibility",
-          "trigger",
-          "effect",
-          "durationMs",
-          "delayMs",
-          "pptxMode"
-        ],
-        "title": "AnimationPreset",
-        "description": "Two-state answer reveal; object entrance effects are declared separately."
-      },
-      "AnimationTarget": {
-        "properties": {
-          "kind": {
-            "type": "string",
-            "enum": [
-              "element",
-              "decoration"
-            ],
-            "title": "Kind"
-          },
-          "id": {
-            "type": "string",
-            "pattern": "^[a-zA-Z0-9_-]{1,80}$",
-            "title": "Id"
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "kind",
-          "id"
-        ],
-        "title": "AnimationTarget"
-      },
       "AssetRef": {
         "properties": {
           "id": {
@@ -1156,87 +1368,6 @@
         ],
         "title": "AssetRef"
       },
-      "BindingSource": {
-        "properties": {
-          "field": {
-            "type": "string",
-            "enum": [
-              "heading",
-              "task",
-              "content",
-              "support",
-              "answer",
-              "image",
-              "imageLabel",
-              "table",
-              "formula"
-            ],
-            "title": "Field"
-          },
-          "start": {
-            "type": "integer",
-            "maximum": 32.0,
-            "minimum": 0.0,
-            "title": "Start",
-            "default": 0
-          },
-          "stop": {
-            "anyOf": [
-              {
-                "type": "integer",
-                "maximum": 33.0,
-                "minimum": 1.0
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Stop"
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "field"
-        ],
-        "title": "BindingSource"
-      },
-      "Block": {
-        "properties": {
-          "id": {
-            "type": "string",
-            "pattern": "^[a-zA-Z0-9_-]{1,80}$",
-            "title": "Id"
-          },
-          "type": {
-            "type": "string",
-            "enum": [
-              "paragraph",
-              "heading",
-              "quote",
-              "code"
-            ],
-            "title": "Type",
-            "default": "paragraph"
-          },
-          "runs": {
-            "items": {
-              "$ref": "#/components/schemas/Run"
-            },
-            "type": "array",
-            "maxItems": 64,
-            "minItems": 1,
-            "title": "Runs"
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "id",
-          "runs"
-        ],
-        "title": "Block"
-      },
       "Body_image_upload_api_images_post": {
         "properties": {
           "file": {
@@ -1267,231 +1398,20 @@
         ],
         "title": "Body_upload_api_materials_post"
       },
-      "Canvas": {
+      "Body_upload_api_templates_post": {
         "properties": {
-          "widthPx": {
-            "type": "integer",
-            "const": 1280,
-            "title": "Widthpx",
-            "default": 1280
-          },
-          "heightPx": {
-            "type": "integer",
-            "const": 720,
-            "title": "Heightpx",
-            "default": 720
-          },
-          "cssPxPerInch": {
-            "type": "integer",
-            "const": 96,
-            "title": "Csspxperinch",
-            "default": 96
+          "file": {
+            "type": "string",
+            "format": "binary",
+            "contentMediaType": "application/octet-stream",
+            "title": "File"
           }
         },
-        "additionalProperties": false,
-        "type": "object",
-        "title": "Canvas"
-      },
-      "Citation": {
-        "properties": {
-          "id": {
-            "type": "string",
-            "pattern": "^[a-zA-Z0-9_-]{1,80}$",
-            "title": "Id"
-          },
-          "claimId": {
-            "type": "string",
-            "pattern": "^[a-zA-Z0-9_-]{1,80}$",
-            "title": "Claimid"
-          },
-          "elementId": {
-            "type": "string",
-            "pattern": "^[a-zA-Z0-9_-]{1,80}$",
-            "title": "Elementid"
-          },
-          "blockId": {
-            "anyOf": [
-              {
-                "type": "string",
-                "pattern": "^[a-zA-Z0-9_-]{1,80}$"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Blockid"
-          },
-          "evidenceId": {
-            "type": "string",
-            "pattern": "^[a-zA-Z0-9_-]{1,80}$",
-            "title": "Evidenceid"
-          },
-          "quote": {
-            "type": "string",
-            "maxLength": 12000,
-            "title": "Quote"
-          },
-          "status": {
-            "type": "string",
-            "enum": [
-              "supported",
-              "unsupported",
-              "conflicting",
-              "needs-review"
-            ],
-            "title": "Status"
-          }
-        },
-        "additionalProperties": false,
         "type": "object",
         "required": [
-          "id",
-          "claimId",
-          "elementId",
-          "evidenceId",
-          "quote",
-          "status"
+          "file"
         ],
-        "title": "Citation"
-      },
-      "ClassroomPageInfo": {
-        "properties": {
-          "activity": {
-            "type": "string",
-            "enum": [
-              "cover",
-              "observe",
-              "model",
-              "guided-practice",
-              "pair-practice",
-              "check",
-              "explain",
-              "summary"
-            ],
-            "title": "Activity"
-          },
-          "studentAction": {
-            "type": "string",
-            "maxLength": 160,
-            "title": "Studentaction"
-          },
-          "materialSubjects": {
-            "items": {
-              "type": "string",
-              "maxLength": 160
-            },
-            "type": "array",
-            "title": "Materialsubjects",
-            "default": []
-          },
-          "missingMaterials": {
-            "items": {
-              "type": "string",
-              "maxLength": 160
-            },
-            "type": "array",
-            "title": "Missingmaterials",
-            "default": []
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "activity",
-          "studentAction"
-        ],
-        "title": "ClassroomPageInfo"
-      },
-      "CommandRequest": {
-        "properties": {
-          "baseRevision": {
-            "type": "integer",
-            "minimum": 1.0,
-            "title": "Baserevision"
-          },
-          "idempotencyKey": {
-            "type": "string",
-            "pattern": "^[a-zA-Z0-9_-]{1,80}$",
-            "title": "Idempotencykey"
-          },
-          "reason": {
-            "type": "string",
-            "maxLength": 160,
-            "title": "Reason"
-          },
-          "operations": {
-            "items": {
-              "oneOf": [
-                {
-                  "$ref": "#/components/schemas/ReplaceText"
-                },
-                {
-                  "$ref": "#/components/schemas/SetNotes"
-                },
-                {
-                  "$ref": "#/components/schemas/Rename"
-                },
-                {
-                  "$ref": "#/components/schemas/Restore"
-                },
-                {
-                  "$ref": "#/components/schemas/SetFrame"
-                },
-                {
-                  "$ref": "#/components/schemas/SetVisual"
-                },
-                {
-                  "$ref": "#/components/schemas/SetCrop"
-                },
-                {
-                  "$ref": "#/components/schemas/SetProtection"
-                },
-                {
-                  "$ref": "#/components/schemas/InsertElement"
-                },
-                {
-                  "$ref": "#/components/schemas/DeleteElement"
-                },
-                {
-                  "$ref": "#/components/schemas/ReorderElements"
-                },
-                {
-                  "$ref": "#/components/schemas/ReplaceImage"
-                }
-              ],
-              "discriminator": {
-                "propertyName": "op",
-                "mapping": {
-                  "deleteElement": "#/components/schemas/DeleteElement",
-                  "insertElement": "#/components/schemas/InsertElement",
-                  "renameDeck": "#/components/schemas/Rename",
-                  "reorderElements": "#/components/schemas/ReorderElements",
-                  "replaceImage": "#/components/schemas/ReplaceImage",
-                  "replaceText": "#/components/schemas/ReplaceText",
-                  "restoreRevision": "#/components/schemas/Restore",
-                  "setElementProtection": "#/components/schemas/SetProtection",
-                  "setFrameOverride": "#/components/schemas/SetFrame",
-                  "setImageCrop": "#/components/schemas/SetCrop",
-                  "setNotes": "#/components/schemas/SetNotes",
-                  "setVisualOverride": "#/components/schemas/SetVisual"
-                }
-              }
-            },
-            "type": "array",
-            "maxItems": 256,
-            "minItems": 1,
-            "title": "Operations"
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "baseRevision",
-          "idempotencyKey",
-          "reason",
-          "operations"
-        ],
-        "title": "CommandRequest"
+        "title": "Body_upload_api_templates_post"
       },
       "ConfirmOutline": {
         "properties": {
@@ -1507,44 +1427,6 @@
           "planHash"
         ],
         "title": "ConfirmOutline"
-      },
-      "ContentPlan": {
-        "properties": {
-          "id": {
-            "type": "string",
-            "pattern": "^[a-zA-Z0-9_-]{1,80}$",
-            "title": "Id"
-          },
-          "pages": {
-            "items": {
-              "$ref": "#/components/schemas/PlannedPage"
-            },
-            "type": "array",
-            "title": "Pages"
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "id",
-          "pages"
-        ],
-        "title": "ContentPlan"
-      },
-      "CreateDeck": {
-        "properties": {
-          "idempotencyKey": {
-            "type": "string",
-            "pattern": "^[a-zA-Z0-9_-]{1,80}$",
-            "title": "Idempotencykey"
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "idempotencyKey"
-        ],
-        "title": "CreateDeck"
       },
       "Crop": {
         "properties": {
@@ -1580,73 +1462,6 @@
         "additionalProperties": false,
         "type": "object",
         "title": "Crop"
-      },
-      "DeckSpec": {
-        "properties": {
-          "topic": {
-            "type": "string",
-            "maxLength": 160,
-            "title": "Topic"
-          },
-          "subject": {
-            "type": "string",
-            "maxLength": 160,
-            "title": "Subject"
-          },
-          "grade": {
-            "type": "string",
-            "maxLength": 160,
-            "title": "Grade"
-          },
-          "textbook": {
-            "$ref": "#/components/schemas/TextbookRef"
-          },
-          "lessonKind": {
-            "type": "string",
-            "enum": [
-              "new",
-              "review",
-              "exercise",
-              "other"
-            ],
-            "title": "Lessonkind",
-            "default": "new"
-          },
-          "audience": {
-            "type": "string",
-            "maxLength": 160,
-            "title": "Audience"
-          },
-          "templateId": {
-            "type": "string",
-            "pattern": "^[a-zA-Z0-9_-]{1,80}$",
-            "title": "Templateid"
-          },
-          "assumptions": {
-            "items": {
-              "type": "string",
-              "maxLength": 160
-            },
-            "type": "array",
-            "title": "Assumptions",
-            "default": []
-          },
-          "sourcePolicy": {
-            "$ref": "#/components/schemas/SourcePolicy"
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "topic",
-          "subject",
-          "grade",
-          "textbook",
-          "audience",
-          "templateId",
-          "sourcePolicy"
-        ],
-        "title": "DeckSpec"
       },
       "DeckSummary": {
         "properties": {
@@ -1692,588 +1507,13 @@
         ],
         "title": "DeckSummary"
       },
-      "DeleteElement": {
-        "properties": {
-          "op": {
-            "type": "string",
-            "const": "deleteElement",
-            "title": "Op"
-          },
-          "elementId": {
-            "type": "string",
-            "pattern": "^[a-zA-Z0-9_-]{1,80}$",
-            "title": "Elementid"
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "op",
-          "elementId"
-        ],
-        "title": "DeleteElement"
-      },
-      "Doc": {
-        "properties": {
-          "schemaVersion": {
-            "type": "string",
-            "const": "0.4.0",
-            "title": "Schemaversion",
-            "default": "0.4.0"
-          },
-          "docId": {
-            "type": "string",
-            "pattern": "^[a-zA-Z0-9_-]{1,80}$",
-            "title": "Docid"
-          },
-          "revision": {
-            "type": "integer",
-            "minimum": 1.0,
-            "title": "Revision"
-          },
-          "title": {
-            "type": "string",
-            "maxLength": 160,
-            "minLength": 1,
-            "title": "Title"
-          },
-          "spec": {
-            "$ref": "#/components/schemas/DeckSpec"
-          },
-          "lessonPlan": {
-            "$ref": "#/components/schemas/LessonPlan"
-          },
-          "contentPlan": {
-            "$ref": "#/components/schemas/ContentPlan"
-          },
-          "canvas": {
-            "$ref": "#/components/schemas/Canvas",
-            "default": {
-              "widthPx": 1280,
-              "heightPx": 720,
-              "cssPxPerInch": 96
-            }
-          },
-          "fontManifestRef": {
-            "$ref": "#/components/schemas/VersionRef"
-          },
-          "pages": {
-            "items": {
-              "$ref": "#/components/schemas/Page"
-            },
-            "type": "array",
-            "maxItems": 40,
-            "minItems": 1,
-            "title": "Pages"
-          },
-          "evidence": {
-            "items": {
-              "$ref": "#/components/schemas/Evidence"
-            },
-            "type": "array",
-            "title": "Evidence",
-            "default": []
-          },
-          "citations": {
-            "items": {
-              "$ref": "#/components/schemas/Citation"
-            },
-            "type": "array",
-            "title": "Citations",
-            "default": []
-          },
-          "assets": {
-            "items": {
-              "$ref": "#/components/schemas/AssetRef"
-            },
-            "type": "array",
-            "title": "Assets",
-            "default": []
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "docId",
-          "revision",
-          "title",
-          "spec",
-          "lessonPlan",
-          "contentPlan",
-          "fontManifestRef",
-          "pages"
-        ],
-        "title": "Doc"
-      },
-      "EffectCapability": {
-        "properties": {
-          "id": {
-            "type": "string",
-            "pattern": "^[a-zA-Z0-9_-]{1,80}$",
-            "title": "Id"
-          },
-          "web": {
-            "type": "string",
-            "enum": [
-              "exact",
-              "approximate"
-            ],
-            "title": "Web"
-          },
-          "pptx": {
-            "type": "string",
-            "const": "native",
-            "title": "Pptx"
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "id",
-          "web",
-          "pptx"
-        ],
-        "title": "EffectCapability"
-      },
-      "EntranceBinding": {
-        "properties": {
-          "target": {
-            "type": "string",
-            "pattern": "^(slot|decoration):[A-Za-z0-9_-]{1,80}$",
-            "title": "Target"
-          },
-          "effect": {
-            "type": "string",
-            "pattern": "^[a-zA-Z0-9_-]{1,80}$",
-            "title": "Effect"
-          },
-          "order": {
-            "type": "integer",
-            "maximum": 128.0,
-            "minimum": 1.0,
-            "title": "Order"
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "target",
-          "effect",
-          "order"
-        ],
-        "title": "EntranceBinding"
-      },
-      "EntranceEffect": {
-        "properties": {
-          "presetClass": {
-            "type": "string",
-            "const": "entr",
-            "title": "Presetclass"
-          },
-          "presetID": {
-            "type": "string",
-            "pattern": "^[0-9]{1,4}$",
-            "title": "Presetid"
-          },
-          "presetSubtype": {
-            "type": "string",
-            "pattern": "^[0-9]{1,4}$",
-            "title": "Presetsubtype"
-          },
-          "trigger": {
-            "type": "string",
-            "const": "click",
-            "title": "Trigger"
-          },
-          "durationMs": {
-            "type": "integer",
-            "maximum": 30000.0,
-            "minimum": 1.0,
-            "title": "Durationms"
-          },
-          "delayMs": {
-            "type": "integer",
-            "maximum": 30000.0,
-            "minimum": 0.0,
-            "title": "Delayms"
-          },
-          "filter": {
-            "type": "string",
-            "enum": [
-              "fade",
-              "circle(in)",
-              "randombar(horizontal)"
-            ],
-            "title": "Filter"
-          },
-          "motion": {
-            "type": "string",
-            "enum": [
-              "none",
-              "float-up",
-              "zoom"
-            ],
-            "title": "Motion"
-          },
-          "motionFraction": {
-            "type": "number",
-            "maximum": 1.0,
-            "minimum": 0.0,
-            "title": "Motionfraction",
-            "default": 0
-          },
-          "webPlayback": {
-            "type": "string",
-            "enum": [
-              "css",
-              "instant"
-            ],
-            "title": "Webplayback"
-          },
-          "pptxPlayback": {
-            "type": "string",
-            "const": "native",
-            "title": "Pptxplayback"
-          },
-          "behavior": {
-            "type": "string",
-            "maxLength": 1000,
-            "title": "Behavior",
-            "default": ""
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "presetClass",
-          "presetID",
-          "presetSubtype",
-          "trigger",
-          "durationMs",
-          "delayMs",
-          "filter",
-          "motion",
-          "webPlayback",
-          "pptxPlayback"
-        ],
-        "title": "EntranceEffect"
-      },
-      "Evidence": {
-        "properties": {
-          "id": {
-            "type": "string",
-            "pattern": "^[a-zA-Z0-9_-]{1,80}$",
-            "title": "Id"
-          },
-          "sourceId": {
-            "type": "string",
-            "pattern": "^[a-zA-Z0-9_-]{1,80}$",
-            "title": "Sourceid"
-          },
-          "sourceVersion": {
-            "type": "string",
-            "title": "Sourceversion"
-          },
-          "title": {
-            "type": "string",
-            "maxLength": 160,
-            "title": "Title"
-          },
-          "excerpt": {
-            "type": "string",
-            "maxLength": 12000,
-            "title": "Excerpt"
-          },
-          "blockId": {
-            "type": "string",
-            "pattern": "^[a-zA-Z0-9_-]{1,80}$",
-            "title": "Blockid"
-          },
-          "contentHash": {
-            "type": "string",
-            "title": "Contenthash"
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "id",
-          "sourceId",
-          "sourceVersion",
-          "title",
-          "excerpt",
-          "blockId",
-          "contentHash"
-        ],
-        "title": "Evidence"
-      },
-      "ExportRequest": {
-        "properties": {
-          "revision": {
-            "type": "integer",
-            "minimum": 1.0,
-            "title": "Revision"
-          },
-          "idempotencyKey": {
-            "type": "string",
-            "pattern": "^[a-zA-Z0-9_-]{1,80}$",
-            "title": "Idempotencykey"
-          },
-          "acceptLossy": {
-            "type": "boolean",
-            "title": "Acceptlossy",
-            "default": false
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "revision",
-          "idempotencyKey"
-        ],
-        "title": "ExportRequest"
-      },
-      "ExportView": {
-        "properties": {
-          "id": {
-            "type": "string",
-            "title": "Id"
-          },
-          "deckId": {
-            "type": "string",
-            "title": "Deckid"
-          },
-          "revision": {
-            "type": "integer",
-            "title": "Revision"
-          },
-          "status": {
-            "type": "string",
-            "title": "Status"
-          },
-          "attempt": {
-            "type": "integer",
-            "title": "Attempt"
-          },
-          "errorCode": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Errorcode"
-          },
-          "report": {
-            "anyOf": [
-              {
-                "additionalProperties": true,
-                "type": "object"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Report"
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "id",
-          "deckId",
-          "revision",
-          "status",
-          "attempt"
-        ],
-        "title": "ExportView"
-      },
-      "FormulaElement": {
-        "properties": {
-          "id": {
-            "type": "string",
-            "pattern": "^[a-zA-Z0-9_-]{1,80}$",
-            "title": "Id"
-          },
-          "slotId": {
-            "anyOf": [
-              {
-                "type": "string",
-                "pattern": "^[a-zA-Z0-9_-]{1,80}$"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Slotid"
-          },
-          "role": {
-            "type": "string",
-            "enum": [
-              "title",
-              "subtitle",
-              "body",
-              "caption",
-              "image",
-              "formula",
-              "table",
-              "decoration"
-            ],
-            "title": "Role"
-          },
-          "locked": {
-            "type": "boolean",
-            "title": "Locked",
-            "default": false
-          },
-          "origin": {
-            "type": "string",
-            "enum": [
-              "generated",
-              "manual",
-              "imported"
-            ],
-            "title": "Origin",
-            "default": "manual"
-          },
-          "lastEditedBy": {
-            "type": "string",
-            "enum": [
-              "user",
-              "agent",
-              "importer"
-            ],
-            "title": "Lasteditedby",
-            "default": "user"
-          },
-          "citationIds": {
-            "items": {
-              "type": "string",
-              "pattern": "^[a-zA-Z0-9_-]{1,80}$"
-            },
-            "type": "array",
-            "title": "Citationids",
-            "default": []
-          },
-          "visibility": {
-            "type": "string",
-            "enum": [
-              "always",
-              "question",
-              "answer"
-            ],
-            "title": "Visibility",
-            "default": "always"
-          },
-          "frameOverride": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/Frame"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "visualOverride": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/VisualOverride"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "aiProtectedFields": {
-            "items": {
-              "type": "string",
-              "enum": [
-                "content",
-                "geometry",
-                "appearance",
-                "asset",
-                "crop"
-              ]
-            },
-            "type": "array",
-            "maxItems": 5,
-            "title": "Aiprotectedfields"
-          },
-          "type": {
-            "type": "string",
-            "const": "formula",
-            "title": "Type",
-            "default": "formula"
-          },
-          "latex": {
-            "type": "string",
-            "maxLength": 1000,
-            "minLength": 1,
-            "title": "Latex"
-          },
-          "description": {
-            "type": "string",
-            "maxLength": 160,
-            "title": "Description"
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "id",
-          "role",
-          "latex",
-          "description"
-        ],
-        "title": "FormulaElement"
-      },
-      "Frame": {
-        "properties": {
-          "x": {
-            "type": "number",
-            "maximum": 1280.0,
-            "minimum": 0.0,
-            "title": "X"
-          },
-          "y": {
-            "type": "number",
-            "maximum": 720.0,
-            "minimum": 0.0,
-            "title": "Y"
-          },
-          "w": {
-            "type": "number",
-            "maximum": 1280.0,
-            "exclusiveMinimum": 0.0,
-            "title": "W"
-          },
-          "h": {
-            "type": "number",
-            "maximum": 720.0,
-            "exclusiveMinimum": 0.0,
-            "title": "H"
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "x",
-          "y",
-          "w",
-          "h"
-        ],
-        "title": "Frame"
-      },
       "GenerationRequest": {
         "properties": {
           "schemaVersion": {
             "type": "string",
-            "const": "0.4.0",
+            "const": "0.5.0",
             "title": "Schemaversion",
-            "default": "0.4.0"
+            "default": "0.5.0"
           },
           "idempotencyKey": {
             "type": "string",
@@ -2498,356 +1738,6 @@
         ],
         "title": "ImageAssetView"
       },
-      "ImageDecoration": {
-        "properties": {
-          "color": {
-            "anyOf": [
-              {
-                "type": "string",
-                "pattern": "^#[0-9A-Fa-f]{6}$"
-              },
-              {
-                "type": "string",
-                "pattern": "^\\{(?:palette|scale|space)\\.[A-Za-z0-9_-]+\\}$"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Color"
-          },
-          "bold": {
-            "anyOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Bold"
-          },
-          "italic": {
-            "anyOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Italic"
-          },
-          "underline": {
-            "anyOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Underline"
-          },
-          "fontFamily": {
-            "anyOf": [
-              {
-                "type": "string",
-                "maxLength": 100,
-                "minLength": 1
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Fontfamily"
-          },
-          "align": {
-            "anyOf": [
-              {
-                "type": "string",
-                "enum": [
-                  "left",
-                  "center",
-                  "right"
-                ]
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Align"
-          },
-          "valign": {
-            "anyOf": [
-              {
-                "type": "string",
-                "enum": [
-                  "top",
-                  "middle",
-                  "bottom"
-                ]
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Valign"
-          },
-          "padding": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/Insets"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "opacity": {
-            "anyOf": [
-              {
-                "type": "number",
-                "maximum": 1.0,
-                "minimum": 0.0
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Opacity"
-          },
-          "rotationDeg": {
-            "anyOf": [
-              {
-                "type": "number",
-                "maximum": 360.0,
-                "minimum": -360.0
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Rotationdeg"
-          },
-          "flipH": {
-            "anyOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Fliph"
-          },
-          "flipV": {
-            "anyOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Flipv"
-          },
-          "kind": {
-            "type": "string",
-            "const": "image",
-            "title": "Kind"
-          },
-          "id": {
-            "type": "string",
-            "pattern": "^[a-zA-Z0-9_-]{1,80}$",
-            "title": "Id"
-          },
-          "frame": {
-            "$ref": "#/components/schemas/Frame"
-          },
-          "assetId": {
-            "type": "string",
-            "pattern": "^[a-zA-Z0-9_-]{1,80}$",
-            "title": "Assetid"
-          },
-          "fit": {
-            "type": "string",
-            "enum": [
-              "contain",
-              "cover"
-            ],
-            "title": "Fit",
-            "default": "contain"
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "kind",
-          "id",
-          "frame",
-          "assetId"
-        ],
-        "title": "ImageDecoration"
-      },
-      "ImageElement": {
-        "properties": {
-          "id": {
-            "type": "string",
-            "pattern": "^[a-zA-Z0-9_-]{1,80}$",
-            "title": "Id"
-          },
-          "slotId": {
-            "anyOf": [
-              {
-                "type": "string",
-                "pattern": "^[a-zA-Z0-9_-]{1,80}$"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Slotid"
-          },
-          "role": {
-            "type": "string",
-            "enum": [
-              "title",
-              "subtitle",
-              "body",
-              "caption",
-              "image",
-              "formula",
-              "table",
-              "decoration"
-            ],
-            "title": "Role"
-          },
-          "locked": {
-            "type": "boolean",
-            "title": "Locked",
-            "default": false
-          },
-          "origin": {
-            "type": "string",
-            "enum": [
-              "generated",
-              "manual",
-              "imported"
-            ],
-            "title": "Origin",
-            "default": "manual"
-          },
-          "lastEditedBy": {
-            "type": "string",
-            "enum": [
-              "user",
-              "agent",
-              "importer"
-            ],
-            "title": "Lasteditedby",
-            "default": "user"
-          },
-          "citationIds": {
-            "items": {
-              "type": "string",
-              "pattern": "^[a-zA-Z0-9_-]{1,80}$"
-            },
-            "type": "array",
-            "title": "Citationids",
-            "default": []
-          },
-          "visibility": {
-            "type": "string",
-            "enum": [
-              "always",
-              "question",
-              "answer"
-            ],
-            "title": "Visibility",
-            "default": "always"
-          },
-          "frameOverride": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/Frame"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "visualOverride": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/VisualOverride"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "aiProtectedFields": {
-            "items": {
-              "type": "string",
-              "enum": [
-                "content",
-                "geometry",
-                "appearance",
-                "asset",
-                "crop"
-              ]
-            },
-            "type": "array",
-            "maxItems": 5,
-            "title": "Aiprotectedfields"
-          },
-          "type": {
-            "type": "string",
-            "const": "image",
-            "title": "Type",
-            "default": "image"
-          },
-          "assetId": {
-            "type": "string",
-            "pattern": "^[a-zA-Z0-9_-]{1,80}$",
-            "title": "Assetid"
-          },
-          "purpose": {
-            "type": "string",
-            "enum": [
-              "decorative",
-              "instructional"
-            ],
-            "title": "Purpose",
-            "default": "instructional"
-          },
-          "alt": {
-            "type": "string",
-            "maxLength": 160,
-            "title": "Alt"
-          },
-          "crop": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/Crop"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "id",
-          "role",
-          "assetId",
-          "alt"
-        ],
-        "title": "ImageElement"
-      },
       "InitialDisplayPlan": {
         "properties": {
           "prompt": {
@@ -2863,7 +1753,6 @@
               "minLength": 1
             },
             "type": "array",
-            "maxItems": 3,
             "title": "Content"
           },
           "support": {
@@ -2879,185 +1768,6 @@
           "prompt"
         ],
         "title": "InitialDisplayPlan"
-      },
-      "InsertElement": {
-        "properties": {
-          "op": {
-            "type": "string",
-            "const": "insertElement",
-            "title": "Op"
-          },
-          "pageId": {
-            "type": "string",
-            "pattern": "^[a-zA-Z0-9_-]{1,80}$",
-            "title": "Pageid"
-          },
-          "element": {
-            "oneOf": [
-              {
-                "$ref": "#/components/schemas/TextElement"
-              },
-              {
-                "$ref": "#/components/schemas/ImageElement"
-              },
-              {
-                "$ref": "#/components/schemas/ShapeElement"
-              },
-              {
-                "$ref": "#/components/schemas/TableElement"
-              },
-              {
-                "$ref": "#/components/schemas/FormulaElement"
-              }
-            ],
-            "title": "Element",
-            "discriminator": {
-              "propertyName": "type",
-              "mapping": {
-                "formula": "#/components/schemas/FormulaElement",
-                "image": "#/components/schemas/ImageElement",
-                "shape": "#/components/schemas/ShapeElement",
-                "table": "#/components/schemas/TableElement",
-                "text": "#/components/schemas/TextElement"
-              }
-            }
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "op",
-          "pageId",
-          "element"
-        ],
-        "title": "InsertElement"
-      },
-      "Insets": {
-        "properties": {
-          "left": {
-            "type": "number",
-            "maximum": 256.0,
-            "minimum": 0.0,
-            "title": "Left",
-            "default": 0
-          },
-          "top": {
-            "type": "number",
-            "maximum": 256.0,
-            "minimum": 0.0,
-            "title": "Top",
-            "default": 0
-          },
-          "right": {
-            "type": "number",
-            "maximum": 256.0,
-            "minimum": 0.0,
-            "title": "Right",
-            "default": 0
-          },
-          "bottom": {
-            "type": "number",
-            "maximum": 256.0,
-            "minimum": 0.0,
-            "title": "Bottom",
-            "default": 0
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "title": "Insets"
-      },
-      "LayoutBinding": {
-        "properties": {
-          "activities": {
-            "items": {
-              "type": "string",
-              "pattern": "^[a-zA-Z0-9_-]{1,80}$"
-            },
-            "type": "array",
-            "maxItems": 32,
-            "title": "Activities"
-          },
-          "priority": {
-            "type": "integer",
-            "maximum": 1000.0,
-            "minimum": -1000.0,
-            "title": "Priority",
-            "default": 0
-          },
-          "minImages": {
-            "type": "integer",
-            "maximum": 32.0,
-            "minimum": 0.0,
-            "title": "Minimages",
-            "default": 0
-          },
-          "maxImages": {
-            "type": "integer",
-            "maximum": 32.0,
-            "minimum": 0.0,
-            "title": "Maximages",
-            "default": 0
-          },
-          "minContentItems": {
-            "type": "integer",
-            "maximum": 32.0,
-            "minimum": 0.0,
-            "title": "Mincontentitems",
-            "default": 0
-          },
-          "slots": {
-            "patternProperties": {
-              "^[a-zA-Z0-9_-]{1,80}$": {
-                "$ref": "#/components/schemas/SlotBinding"
-              }
-            },
-            "type": "object",
-            "maxProperties": 64,
-            "minProperties": 1,
-            "title": "Slots"
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "slots"
-        ],
-        "title": "LayoutBinding"
-      },
-      "LayoutCapability": {
-        "properties": {
-          "layoutId": {
-            "type": "string",
-            "pattern": "^[a-zA-Z0-9_-]{1,80}$",
-            "title": "Layoutid"
-          },
-          "boundSlots": {
-            "type": "integer",
-            "title": "Boundslots"
-          },
-          "unboundSlots": {
-            "items": {
-              "type": "string",
-              "pattern": "^[a-zA-Z0-9_-]{1,80}$"
-            },
-            "type": "array",
-            "title": "Unboundslots"
-          },
-          "entrances": {
-            "type": "integer",
-            "title": "Entrances"
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "layoutId",
-          "boundSlots",
-          "unboundSlots",
-          "entrances"
-        ],
-        "title": "LayoutCapability"
       },
       "LearningVisual": {
         "properties": {
@@ -3111,85 +1821,6 @@
           "subject"
         ],
         "title": "LearningVisual"
-      },
-      "LessonPlan": {
-        "properties": {
-          "id": {
-            "type": "string",
-            "pattern": "^[a-zA-Z0-9_-]{1,80}$",
-            "title": "Id"
-          },
-          "revision": {
-            "type": "integer",
-            "minimum": 1.0,
-            "title": "Revision"
-          },
-          "objectives": {
-            "items": {
-              "$ref": "#/components/schemas/Objective"
-            },
-            "type": "array",
-            "title": "Objectives"
-          },
-          "stages": {
-            "items": {
-              "$ref": "#/components/schemas/Stage"
-            },
-            "type": "array",
-            "title": "Stages"
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "id",
-          "revision",
-          "objectives",
-          "stages"
-        ],
-        "title": "LessonPlan"
-      },
-      "ManagedTemplateAsset": {
-        "properties": {
-          "id": {
-            "type": "string",
-            "pattern": "^[a-zA-Z0-9_-]{1,80}$",
-            "title": "Id"
-          },
-          "sha256": {
-            "type": "string",
-            "pattern": "^[a-f0-9]{64}$",
-            "title": "Sha256"
-          },
-          "mediaType": {
-            "type": "string",
-            "enum": [
-              "image/png",
-              "image/jpeg",
-              "image/webp"
-            ],
-            "title": "Mediatype"
-          },
-          "alt": {
-            "type": "string",
-            "maxLength": 160,
-            "title": "Alt"
-          },
-          "url": {
-            "type": "string",
-            "title": "Url"
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "id",
-          "sha256",
-          "mediaType",
-          "alt",
-          "url"
-        ],
-        "title": "ManagedTemplateAsset"
       },
       "MaterialBlock": {
         "properties": {
@@ -3377,32 +2008,215 @@
         ],
         "title": "MaterialView"
       },
-      "Objective": {
+      "NativeDeck": {
+        "properties": {
+          "schemaVersion": {
+            "type": "string",
+            "const": "native-pptx/1",
+            "title": "Schemaversion",
+            "default": "native-pptx/1"
+          },
+          "docId": {
+            "type": "string",
+            "pattern": "^[a-zA-Z0-9_-]{1,80}$",
+            "title": "Docid"
+          },
+          "revision": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Revision"
+          },
+          "title": {
+            "type": "string",
+            "maxLength": 160,
+            "minLength": 1,
+            "title": "Title"
+          },
+          "subject": {
+            "type": "string",
+            "title": "Subject"
+          },
+          "grade": {
+            "type": "string",
+            "title": "Grade"
+          },
+          "templateId": {
+            "type": "string",
+            "pattern": "^[a-zA-Z0-9_-]{1,80}$",
+            "title": "Templateid"
+          },
+          "templateName": {
+            "type": "string",
+            "title": "Templatename"
+          },
+          "pptxSha256": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$",
+            "title": "Pptxsha256"
+          },
+          "pageCount": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Pagecount"
+          },
+          "semanticStatus": {
+            "type": "string",
+            "enum": [
+              "generated",
+              "stale-after-edit"
+            ],
+            "title": "Semanticstatus",
+            "default": "generated"
+          },
+          "metadata": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Metadata"
+          },
+          "render": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Render"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "docId",
+          "revision",
+          "title",
+          "subject",
+          "grade",
+          "templateId",
+          "templateName",
+          "pptxSha256",
+          "pageCount",
+          "metadata",
+          "render"
+        ],
+        "title": "NativeDeck"
+      },
+      "NativeRuntimeConfig": {
+        "properties": {
+          "maxUploadBytes": {
+            "type": "integer",
+            "title": "Maxuploadbytes"
+          },
+          "editor": {
+            "type": "string",
+            "const": "browser-native",
+            "title": "Editor",
+            "default": "browser-native"
+          },
+          "savePolicy": {
+            "type": "string",
+            "title": "Savepolicy",
+            "default": "网页编辑保存为新的不可变 PPTX 修订"
+          },
+          "renderer": {
+            "type": "string",
+            "title": "Renderer",
+            "default": "LibreOffice Impress"
+          },
+          "compatibility": {
+            "type": "string",
+            "title": "Compatibility",
+            "default": "浏览器分步播放为近似呈现；目标 PowerPoint/WPS 效果需人工验收"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "maxUploadBytes"
+        ],
+        "title": "NativeRuntimeConfig"
+      },
+      "NativeTemplateSummary": {
         "properties": {
           "id": {
             "type": "string",
-            "pattern": "^[a-zA-Z0-9_-]{1,80}$",
             "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
           },
           "description": {
             "type": "string",
-            "maxLength": 160,
             "title": "Description"
           },
-          "assessment": {
+          "status": {
             "type": "string",
-            "maxLength": 160,
-            "title": "Assessment"
+            "enum": [
+              "queued",
+              "processing",
+              "enabled",
+              "failed",
+              "cancelled"
+            ],
+            "title": "Status"
+          },
+          "stage": {
+            "type": "string",
+            "enum": [
+              "queued",
+              "scanning",
+              "binding",
+              "rendering",
+              "complete",
+              "failed",
+              "cancelled"
+            ],
+            "title": "Stage"
+          },
+          "pageCount": {
+            "type": "integer",
+            "title": "Pagecount"
+          },
+          "usablePageCount": {
+            "type": "integer",
+            "title": "Usablepagecount",
+            "default": 0
+          },
+          "completedPages": {
+            "type": "integer",
+            "title": "Completedpages",
+            "default": 0
+          },
+          "previewReady": {
+            "type": "boolean",
+            "title": "Previewready",
+            "default": false
+          },
+          "previewPage": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Previewpage",
+            "default": 1
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
           }
         },
         "additionalProperties": false,
         "type": "object",
         "required": [
           "id",
+          "name",
           "description",
-          "assessment"
+          "status",
+          "stage",
+          "pageCount"
         ],
-        "title": "Objective"
+        "title": "NativeTemplateSummary"
       },
       "OutlinePage": {
         "properties": {
@@ -3477,122 +2291,6 @@
           "summary"
         ],
         "title": "OutlinePage"
-      },
-      "Page": {
-        "properties": {
-          "id": {
-            "type": "string",
-            "pattern": "^[a-zA-Z0-9_-]{1,80}$",
-            "title": "Id"
-          },
-          "title": {
-            "type": "string",
-            "maxLength": 160,
-            "title": "Title"
-          },
-          "stageIds": {
-            "items": {
-              "type": "string",
-              "pattern": "^[a-zA-Z0-9_-]{1,80}$"
-            },
-            "type": "array",
-            "title": "Stageids",
-            "default": []
-          },
-          "objectiveIds": {
-            "items": {
-              "type": "string",
-              "pattern": "^[a-zA-Z0-9_-]{1,80}$"
-            },
-            "type": "array",
-            "title": "Objectiveids",
-            "default": []
-          },
-          "layoutId": {
-            "type": "string",
-            "pattern": "^[a-zA-Z0-9_-]{1,80}$",
-            "title": "Layoutid"
-          },
-          "layoutVariant": {
-            "type": "string",
-            "enum": [
-              "default",
-              "compact"
-            ],
-            "title": "Layoutvariant",
-            "default": "default"
-          },
-          "elements": {
-            "items": {
-              "oneOf": [
-                {
-                  "$ref": "#/components/schemas/TextElement"
-                },
-                {
-                  "$ref": "#/components/schemas/ImageElement"
-                },
-                {
-                  "$ref": "#/components/schemas/ShapeElement"
-                },
-                {
-                  "$ref": "#/components/schemas/TableElement"
-                },
-                {
-                  "$ref": "#/components/schemas/FormulaElement"
-                }
-              ],
-              "discriminator": {
-                "propertyName": "type",
-                "mapping": {
-                  "formula": "#/components/schemas/FormulaElement",
-                  "image": "#/components/schemas/ImageElement",
-                  "shape": "#/components/schemas/ShapeElement",
-                  "table": "#/components/schemas/TableElement",
-                  "text": "#/components/schemas/TextElement"
-                }
-              }
-            },
-            "type": "array",
-            "maxItems": 64,
-            "minItems": 1,
-            "title": "Elements"
-          },
-          "notes": {
-            "type": "string",
-            "maxLength": 12000,
-            "title": "Notes",
-            "default": ""
-          },
-          "classroom": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/ClassroomPageInfo"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "timeline": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/PageTimeline"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "id",
-          "title",
-          "layoutId",
-          "elements"
-        ],
-        "title": "Page"
       },
       "PageTeachingPlan": {
         "properties": {
@@ -3672,29 +2370,6 @@
         ],
         "title": "PageTeachingPlan"
       },
-      "PageTimeline": {
-        "properties": {
-          "initialHidden": {
-            "items": {
-              "$ref": "#/components/schemas/AnimationTarget"
-            },
-            "type": "array",
-            "maxItems": 128,
-            "title": "Initialhidden"
-          },
-          "steps": {
-            "items": {
-              "$ref": "#/components/schemas/PresentationStep"
-            },
-            "type": "array",
-            "maxItems": 128,
-            "title": "Steps"
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "title": "PageTimeline"
-      },
       "PlannedObjective": {
         "properties": {
           "description": {
@@ -3717,60 +2392,6 @@
           "assessment"
         ],
         "title": "PlannedObjective"
-      },
-      "PlannedPage": {
-        "properties": {
-          "id": {
-            "type": "string",
-            "pattern": "^[a-zA-Z0-9_-]{1,80}$",
-            "title": "Id"
-          },
-          "title": {
-            "type": "string",
-            "maxLength": 160,
-            "title": "Title"
-          },
-          "stageIds": {
-            "items": {
-              "type": "string",
-              "pattern": "^[a-zA-Z0-9_-]{1,80}$"
-            },
-            "type": "array",
-            "title": "Stageids"
-          },
-          "objectiveIds": {
-            "items": {
-              "type": "string",
-              "pattern": "^[a-zA-Z0-9_-]{1,80}$"
-            },
-            "type": "array",
-            "title": "Objectiveids"
-          },
-          "summary": {
-            "type": "string",
-            "maxLength": 160,
-            "title": "Summary"
-          },
-          "dependsOnPageIds": {
-            "items": {
-              "type": "string",
-              "pattern": "^[a-zA-Z0-9_-]{1,80}$"
-            },
-            "type": "array",
-            "title": "Dependsonpageids",
-            "default": []
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "id",
-          "title",
-          "stageIds",
-          "objectiveIds",
-          "summary"
-        ],
-        "title": "PlannedPage"
       },
       "PlannedStage": {
         "properties": {
@@ -3807,1827 +2428,53 @@
         ],
         "title": "PlannedStage"
       },
-      "PresentationEffect": {
+      "RegenerateOutline": {
         "properties": {
-          "id": {
+          "planHash": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$",
+            "title": "Planhash"
+          },
+          "idempotencyKey": {
             "type": "string",
             "pattern": "^[a-zA-Z0-9_-]{1,80}$",
-            "title": "Id"
-          },
-          "actions": {
-            "items": {
-              "$ref": "#/components/schemas/AnimationAction"
-            },
-            "type": "array",
-            "maxItems": 8,
-            "title": "Actions"
-          },
-          "durationMs": {
+            "title": "Idempotencykey"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "planHash",
+          "idempotencyKey"
+        ],
+        "title": "RegenerateOutline"
+      },
+      "RestoreNativeRevision": {
+        "properties": {
+          "baseRevision": {
             "type": "integer",
-            "maximum": 30000.0,
-            "minimum": 0.0,
-            "title": "Durationms"
-          },
-          "delayMs": {
-            "type": "integer",
-            "maximum": 30000.0,
-            "minimum": 0.0,
-            "title": "Delayms"
-          },
-          "nativeFilter": {
-            "anyOf": [
-              {
-                "type": "string",
-                "enum": [
-                  "fade",
-                  "circle(in)",
-                  "randombar(horizontal)"
-                ]
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Nativefilter"
-          },
-          "presetID": {
-            "type": "string",
-            "pattern": "^[0-9]{1,4}$",
-            "title": "Presetid",
-            "default": "1"
-          },
-          "presetSubtype": {
-            "type": "string",
-            "pattern": "^[0-9]{1,4}$",
-            "title": "Presetsubtype",
-            "default": "0"
-          },
-          "webPlayback": {
-            "type": "string",
-            "enum": [
-              "css",
-              "instant"
-            ],
-            "title": "Webplayback",
-            "default": "instant"
-          },
-          "webFidelity": {
-            "type": "string",
-            "enum": [
-              "exact",
-              "approximate"
-            ],
-            "title": "Webfidelity",
-            "default": "exact"
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "id",
-          "durationMs",
-          "delayMs"
-        ],
-        "title": "PresentationEffect"
-      },
-      "PresentationStep": {
-        "properties": {
-          "id": {
-            "type": "string",
-            "pattern": "^[a-zA-Z0-9_-]{1,80}$",
-            "title": "Id"
-          },
-          "trigger": {
-            "type": "string",
-            "const": "click",
-            "title": "Trigger",
-            "default": "click"
-          },
-          "animations": {
-            "items": {
-              "$ref": "#/components/schemas/TargetAnimation"
-            },
-            "type": "array",
-            "maxItems": 128,
-            "minItems": 1,
-            "title": "Animations"
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "id",
-          "animations"
-        ],
-        "title": "PresentationStep"
-      },
-      "Rename": {
-        "properties": {
-          "op": {
-            "type": "string",
-            "const": "renameDeck",
-            "title": "Op"
-          },
-          "title": {
-            "type": "string",
-            "maxLength": 160,
-            "minLength": 1,
-            "title": "Title"
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "op",
-          "title"
-        ],
-        "title": "Rename"
-      },
-      "ReorderElements": {
-        "properties": {
-          "op": {
-            "type": "string",
-            "const": "reorderElements",
-            "title": "Op"
-          },
-          "pageId": {
-            "type": "string",
-            "pattern": "^[a-zA-Z0-9_-]{1,80}$",
-            "title": "Pageid"
-          },
-          "elementIds": {
-            "items": {
-              "type": "string",
-              "pattern": "^[a-zA-Z0-9_-]{1,80}$"
-            },
-            "type": "array",
-            "maxItems": 64,
-            "minItems": 1,
-            "title": "Elementids"
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "op",
-          "pageId",
-          "elementIds"
-        ],
-        "title": "ReorderElements"
-      },
-      "ReplaceImage": {
-        "properties": {
-          "op": {
-            "type": "string",
-            "const": "replaceImage",
-            "title": "Op"
-          },
-          "elementId": {
-            "type": "string",
-            "pattern": "^[a-zA-Z0-9_-]{1,80}$",
-            "title": "Elementid"
-          },
-          "assetId": {
-            "type": "string",
-            "pattern": "^[a-zA-Z0-9_-]{1,80}$",
-            "title": "Assetid"
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "op",
-          "elementId",
-          "assetId"
-        ],
-        "title": "ReplaceImage"
-      },
-      "ReplaceText": {
-        "properties": {
-          "op": {
-            "type": "string",
-            "const": "replaceText",
-            "title": "Op"
-          },
-          "elementId": {
-            "type": "string",
-            "pattern": "^[a-zA-Z0-9_-]{1,80}$",
-            "title": "Elementid"
-          },
-          "blocks": {
-            "items": {
-              "$ref": "#/components/schemas/Block"
-            },
-            "type": "array",
-            "maxItems": 30,
-            "minItems": 1,
-            "title": "Blocks"
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "op",
-          "elementId",
-          "blocks"
-        ],
-        "title": "ReplaceText"
-      },
-      "ResolvedSlot": {
-        "properties": {
-          "color": {
-            "anyOf": [
-              {
-                "type": "string",
-                "pattern": "^#[0-9A-Fa-f]{6}$"
-              },
-              {
-                "type": "string",
-                "pattern": "^\\{(?:palette|scale|space)\\.[A-Za-z0-9_-]+\\}$"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Color"
-          },
-          "bold": {
-            "anyOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Bold"
-          },
-          "italic": {
-            "anyOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Italic"
-          },
-          "underline": {
-            "anyOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Underline"
-          },
-          "fontFamily": {
-            "anyOf": [
-              {
-                "type": "string",
-                "maxLength": 100,
-                "minLength": 1
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Fontfamily"
-          },
-          "align": {
-            "type": "string",
-            "enum": [
-              "left",
-              "center",
-              "right"
-            ],
-            "title": "Align",
-            "default": "left"
-          },
-          "valign": {
-            "anyOf": [
-              {
-                "type": "string",
-                "enum": [
-                  "top",
-                  "middle",
-                  "bottom"
-                ]
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Valign"
-          },
-          "padding": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/Insets"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "opacity": {
-            "anyOf": [
-              {
-                "type": "number",
-                "maximum": 1.0,
-                "minimum": 0.0
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Opacity"
-          },
-          "rotationDeg": {
-            "anyOf": [
-              {
-                "type": "number",
-                "maximum": 360.0,
-                "minimum": -360.0
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Rotationdeg"
-          },
-          "flipH": {
-            "anyOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Fliph"
-          },
-          "flipV": {
-            "anyOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Flipv"
-          },
-          "fontSizePt": {
-            "type": "number",
-            "maximum": 96.0,
-            "minimum": 8.0,
-            "title": "Fontsizept"
-          },
-          "lineHeight": {
-            "type": "number",
-            "maximum": 2.0,
             "minimum": 1.0,
-            "title": "Lineheight"
-          },
-          "paragraphAfterPx": {
-            "type": "number",
-            "maximum": 1280.0,
-            "minimum": 0.0,
-            "title": "Paragraphafterpx",
-            "default": 0
-          },
-          "cellPaddingPx": {
-            "anyOf": [
-              {
-                "type": "number",
-                "maximum": 64.0,
-                "minimum": 0.0
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Cellpaddingpx"
-          },
-          "frame": {
-            "$ref": "#/components/schemas/Frame"
-          },
-          "purpose": {
-            "type": "string",
-            "title": "Purpose",
-            "default": ""
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "fontSizePt",
-          "lineHeight",
-          "frame"
-        ],
-        "title": "ResolvedSlot"
-      },
-      "ResolvedStyle": {
-        "properties": {
-          "color": {
-            "anyOf": [
-              {
-                "type": "string",
-                "pattern": "^#[0-9A-Fa-f]{6}$"
-              },
-              {
-                "type": "string",
-                "pattern": "^\\{(?:palette|scale|space)\\.[A-Za-z0-9_-]+\\}$"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Color"
-          },
-          "bold": {
-            "anyOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Bold"
-          },
-          "italic": {
-            "anyOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Italic"
-          },
-          "underline": {
-            "anyOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Underline"
-          },
-          "fontFamily": {
-            "anyOf": [
-              {
-                "type": "string",
-                "maxLength": 100,
-                "minLength": 1
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Fontfamily"
-          },
-          "align": {
-            "type": "string",
-            "enum": [
-              "left",
-              "center",
-              "right"
-            ],
-            "title": "Align",
-            "default": "left"
-          },
-          "valign": {
-            "anyOf": [
-              {
-                "type": "string",
-                "enum": [
-                  "top",
-                  "middle",
-                  "bottom"
-                ]
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Valign"
-          },
-          "padding": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/Insets"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "opacity": {
-            "anyOf": [
-              {
-                "type": "number",
-                "maximum": 1.0,
-                "minimum": 0.0
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Opacity"
-          },
-          "rotationDeg": {
-            "anyOf": [
-              {
-                "type": "number",
-                "maximum": 360.0,
-                "minimum": -360.0
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Rotationdeg"
-          },
-          "flipH": {
-            "anyOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Fliph"
-          },
-          "flipV": {
-            "anyOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Flipv"
-          },
-          "fontSizePt": {
-            "type": "number",
-            "maximum": 96.0,
-            "minimum": 8.0,
-            "title": "Fontsizept"
-          },
-          "lineHeight": {
-            "type": "number",
-            "maximum": 2.0,
-            "minimum": 1.0,
-            "title": "Lineheight"
-          },
-          "paragraphAfterPx": {
-            "type": "number",
-            "maximum": 1280.0,
-            "minimum": 0.0,
-            "title": "Paragraphafterpx",
-            "default": 0
-          },
-          "cellPaddingPx": {
-            "anyOf": [
-              {
-                "type": "number",
-                "maximum": 64.0,
-                "minimum": 0.0
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Cellpaddingpx"
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "fontSizePt",
-          "lineHeight"
-        ],
-        "title": "ResolvedStyle"
-      },
-      "ResolvedTextDecoration": {
-        "properties": {
-          "color": {
-            "type": "string",
-            "pattern": "^#[0-9A-Fa-f]{6}$",
-            "title": "Color"
-          },
-          "bold": {
-            "anyOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Bold"
-          },
-          "italic": {
-            "anyOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Italic"
-          },
-          "underline": {
-            "anyOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Underline"
-          },
-          "fontFamily": {
-            "anyOf": [
-              {
-                "type": "string",
-                "maxLength": 100,
-                "minLength": 1
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Fontfamily"
-          },
-          "align": {
-            "type": "string",
-            "enum": [
-              "left",
-              "center",
-              "right"
-            ],
-            "title": "Align",
-            "default": "left"
-          },
-          "valign": {
-            "anyOf": [
-              {
-                "type": "string",
-                "enum": [
-                  "top",
-                  "middle",
-                  "bottom"
-                ]
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Valign"
-          },
-          "padding": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/Insets"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "opacity": {
-            "anyOf": [
-              {
-                "type": "number",
-                "maximum": 1.0,
-                "minimum": 0.0
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Opacity"
-          },
-          "rotationDeg": {
-            "anyOf": [
-              {
-                "type": "number",
-                "maximum": 360.0,
-                "minimum": -360.0
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Rotationdeg"
-          },
-          "flipH": {
-            "anyOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Fliph"
-          },
-          "flipV": {
-            "anyOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Flipv"
-          },
-          "fontSizePt": {
-            "type": "number",
-            "maximum": 96.0,
-            "minimum": 8.0,
-            "title": "Fontsizept"
-          },
-          "lineHeight": {
-            "type": "number",
-            "maximum": 2.0,
-            "minimum": 1.0,
-            "title": "Lineheight"
-          },
-          "paragraphAfterPx": {
-            "type": "number",
-            "maximum": 1280.0,
-            "minimum": 0.0,
-            "title": "Paragraphafterpx",
-            "default": 0
-          },
-          "cellPaddingPx": {
-            "anyOf": [
-              {
-                "type": "number",
-                "maximum": 64.0,
-                "minimum": 0.0
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Cellpaddingpx"
-          },
-          "kind": {
-            "type": "string",
-            "const": "text",
-            "title": "Kind"
-          },
-          "id": {
-            "type": "string",
-            "pattern": "^[a-zA-Z0-9_-]{1,80}$",
-            "title": "Id"
-          },
-          "frame": {
-            "$ref": "#/components/schemas/Frame"
-          },
-          "content": {
-            "type": "string",
-            "enum": [
-              "subject-grade",
-              "page-number",
-              "literal"
-            ],
-            "title": "Content"
-          },
-          "text": {
-            "type": "string",
-            "maxLength": 160,
-            "title": "Text",
-            "default": ""
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "color",
-          "fontSizePt",
-          "lineHeight",
-          "kind",
-          "id",
-          "frame",
-          "content"
-        ],
-        "title": "ResolvedTextDecoration"
-      },
-      "Restore": {
-        "properties": {
-          "op": {
-            "type": "string",
-            "const": "restoreRevision",
-            "title": "Op"
+            "title": "Baserevision"
           },
           "revision": {
             "type": "integer",
             "minimum": 1.0,
             "title": "Revision"
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "op",
-          "revision"
-        ],
-        "title": "Restore"
-      },
-      "Run": {
-        "properties": {
-          "text": {
-            "type": "string",
-            "maxLength": 4000,
-            "title": "Text"
           },
-          "bold": {
-            "type": "boolean",
-            "title": "Bold",
-            "default": false
-          },
-          "italic": {
-            "type": "boolean",
-            "title": "Italic",
-            "default": false
-          },
-          "underline": {
-            "type": "boolean",
-            "title": "Underline",
-            "default": false
-          },
-          "tone": {
-            "type": "string",
-            "enum": [
-              "default",
-              "accent",
-              "muted",
-              "highlight",
-              "success",
-              "warning"
-            ],
-            "title": "Tone",
-            "default": "default"
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "text"
-        ],
-        "title": "Run"
-      },
-      "SetCrop": {
-        "properties": {
-          "op": {
-            "type": "string",
-            "const": "setImageCrop",
-            "title": "Op"
-          },
-          "elementId": {
+          "idempotencyKey": {
             "type": "string",
             "pattern": "^[a-zA-Z0-9_-]{1,80}$",
-            "title": "Elementid"
-          },
-          "crop": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/Crop"
-              },
-              {
-                "type": "null"
-              }
-            ]
+            "title": "Idempotencykey"
           }
         },
         "additionalProperties": false,
         "type": "object",
         "required": [
-          "op",
-          "elementId",
-          "crop"
+          "baseRevision",
+          "revision",
+          "idempotencyKey"
         ],
-        "title": "SetCrop"
-      },
-      "SetFrame": {
-        "properties": {
-          "op": {
-            "type": "string",
-            "const": "setFrameOverride",
-            "title": "Op"
-          },
-          "elementId": {
-            "type": "string",
-            "pattern": "^[a-zA-Z0-9_-]{1,80}$",
-            "title": "Elementid"
-          },
-          "frame": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/Frame"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "op",
-          "elementId",
-          "frame"
-        ],
-        "title": "SetFrame"
-      },
-      "SetNotes": {
-        "properties": {
-          "op": {
-            "type": "string",
-            "const": "setNotes",
-            "title": "Op"
-          },
-          "pageId": {
-            "type": "string",
-            "pattern": "^[a-zA-Z0-9_-]{1,80}$",
-            "title": "Pageid"
-          },
-          "notes": {
-            "type": "string",
-            "maxLength": 12000,
-            "title": "Notes"
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "op",
-          "pageId",
-          "notes"
-        ],
-        "title": "SetNotes"
-      },
-      "SetProtection": {
-        "properties": {
-          "op": {
-            "type": "string",
-            "const": "setElementProtection",
-            "title": "Op"
-          },
-          "elementId": {
-            "type": "string",
-            "pattern": "^[a-zA-Z0-9_-]{1,80}$",
-            "title": "Elementid"
-          },
-          "locked": {
-            "type": "boolean",
-            "title": "Locked"
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "op",
-          "elementId",
-          "locked"
-        ],
-        "title": "SetProtection"
-      },
-      "SetVisual": {
-        "properties": {
-          "op": {
-            "type": "string",
-            "const": "setVisualOverride",
-            "title": "Op"
-          },
-          "elementId": {
-            "type": "string",
-            "pattern": "^[a-zA-Z0-9_-]{1,80}$",
-            "title": "Elementid"
-          },
-          "visual": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/VisualOverride"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "op",
-          "elementId",
-          "visual"
-        ],
-        "title": "SetVisual"
-      },
-      "ShapeDecoration": {
-        "properties": {
-          "color": {
-            "anyOf": [
-              {
-                "type": "string",
-                "pattern": "^#[0-9A-Fa-f]{6}$"
-              },
-              {
-                "type": "string",
-                "pattern": "^\\{(?:palette|scale|space)\\.[A-Za-z0-9_-]+\\}$"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Color"
-          },
-          "bold": {
-            "anyOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Bold"
-          },
-          "italic": {
-            "anyOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Italic"
-          },
-          "underline": {
-            "anyOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Underline"
-          },
-          "fontFamily": {
-            "anyOf": [
-              {
-                "type": "string",
-                "maxLength": 100,
-                "minLength": 1
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Fontfamily"
-          },
-          "align": {
-            "anyOf": [
-              {
-                "type": "string",
-                "enum": [
-                  "left",
-                  "center",
-                  "right"
-                ]
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Align"
-          },
-          "valign": {
-            "anyOf": [
-              {
-                "type": "string",
-                "enum": [
-                  "top",
-                  "middle",
-                  "bottom"
-                ]
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Valign"
-          },
-          "padding": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/Insets"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "opacity": {
-            "anyOf": [
-              {
-                "type": "number",
-                "maximum": 1.0,
-                "minimum": 0.0
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Opacity"
-          },
-          "rotationDeg": {
-            "anyOf": [
-              {
-                "type": "number",
-                "maximum": 360.0,
-                "minimum": -360.0
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Rotationdeg"
-          },
-          "flipH": {
-            "anyOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Fliph"
-          },
-          "flipV": {
-            "anyOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Flipv"
-          },
-          "kind": {
-            "type": "string",
-            "const": "shape",
-            "title": "Kind"
-          },
-          "id": {
-            "type": "string",
-            "pattern": "^[a-zA-Z0-9_-]{1,80}$",
-            "title": "Id"
-          },
-          "preset": {
-            "type": "string",
-            "enum": [
-              "rect",
-              "roundRect",
-              "ellipse"
-            ],
-            "title": "Preset"
-          },
-          "frame": {
-            "$ref": "#/components/schemas/Frame"
-          },
-          "fill": {
-            "anyOf": [
-              {
-                "type": "string",
-                "pattern": "^#[0-9A-Fa-f]{6}$"
-              },
-              {
-                "type": "string",
-                "pattern": "^\\{(?:palette|scale|space)\\.[A-Za-z0-9_-]+\\}$"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Fill"
-          },
-          "radiusPx": {
-            "type": "number",
-            "maximum": 720.0,
-            "minimum": 0.0,
-            "title": "Radiuspx",
-            "default": 0
-          },
-          "stroke": {
-            "anyOf": [
-              {
-                "type": "string",
-                "pattern": "^#[0-9A-Fa-f]{6}$"
-              },
-              {
-                "type": "string",
-                "pattern": "^\\{(?:palette|scale|space)\\.[A-Za-z0-9_-]+\\}$"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Stroke"
-          },
-          "strokeWidthPx": {
-            "type": "number",
-            "maximum": 32.0,
-            "minimum": 0.0,
-            "title": "Strokewidthpx",
-            "default": 0
-          },
-          "strokeDash": {
-            "type": "string",
-            "enum": [
-              "solid",
-              "dash",
-              "dot"
-            ],
-            "title": "Strokedash",
-            "default": "solid"
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "kind",
-          "id",
-          "preset",
-          "frame"
-        ],
-        "title": "ShapeDecoration"
-      },
-      "ShapeElement": {
-        "properties": {
-          "id": {
-            "type": "string",
-            "pattern": "^[a-zA-Z0-9_-]{1,80}$",
-            "title": "Id"
-          },
-          "slotId": {
-            "anyOf": [
-              {
-                "type": "string",
-                "pattern": "^[a-zA-Z0-9_-]{1,80}$"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Slotid"
-          },
-          "role": {
-            "type": "string",
-            "enum": [
-              "title",
-              "subtitle",
-              "body",
-              "caption",
-              "image",
-              "formula",
-              "table",
-              "decoration"
-            ],
-            "title": "Role"
-          },
-          "locked": {
-            "type": "boolean",
-            "title": "Locked",
-            "default": false
-          },
-          "origin": {
-            "type": "string",
-            "enum": [
-              "generated",
-              "manual",
-              "imported"
-            ],
-            "title": "Origin",
-            "default": "manual"
-          },
-          "lastEditedBy": {
-            "type": "string",
-            "enum": [
-              "user",
-              "agent",
-              "importer"
-            ],
-            "title": "Lasteditedby",
-            "default": "user"
-          },
-          "citationIds": {
-            "items": {
-              "type": "string",
-              "pattern": "^[a-zA-Z0-9_-]{1,80}$"
-            },
-            "type": "array",
-            "title": "Citationids",
-            "default": []
-          },
-          "visibility": {
-            "type": "string",
-            "enum": [
-              "always",
-              "question",
-              "answer"
-            ],
-            "title": "Visibility",
-            "default": "always"
-          },
-          "frameOverride": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/Frame"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "visualOverride": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/VisualOverride"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "aiProtectedFields": {
-            "items": {
-              "type": "string",
-              "enum": [
-                "content",
-                "geometry",
-                "appearance",
-                "asset",
-                "crop"
-              ]
-            },
-            "type": "array",
-            "maxItems": 5,
-            "title": "Aiprotectedfields"
-          },
-          "type": {
-            "type": "string",
-            "const": "shape",
-            "title": "Type",
-            "default": "shape"
-          },
-          "preset": {
-            "type": "string",
-            "enum": [
-              "rect",
-              "line",
-              "arrow"
-            ],
-            "title": "Preset"
-          },
-          "label": {
-            "type": "string",
-            "maxLength": 160,
-            "title": "Label",
-            "default": ""
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "id",
-          "role",
-          "preset"
-        ],
-        "title": "ShapeElement"
-      },
-      "SlotBinding": {
-        "properties": {
-          "required": {
-            "type": "boolean",
-            "title": "Required",
-            "default": false
-          },
-          "kind": {
-            "type": "string",
-            "enum": [
-              "text",
-              "image",
-              "table",
-              "formula"
-            ],
-            "title": "Kind"
-          },
-          "sources": {
-            "items": {
-              "$ref": "#/components/schemas/BindingSource"
-            },
-            "type": "array",
-            "maxItems": 12,
-            "minItems": 1,
-            "title": "Sources"
-          },
-          "role": {
-            "type": "string",
-            "enum": [
-              "title",
-              "subtitle",
-              "body",
-              "caption",
-              "image",
-              "table",
-              "formula"
-            ],
-            "title": "Role"
-          },
-          "visibility": {
-            "type": "string",
-            "enum": [
-              "auto",
-              "always",
-              "question",
-              "answer"
-            ],
-            "title": "Visibility",
-            "default": "auto"
-          },
-          "questionWhenAnswers": {
-            "type": "boolean",
-            "title": "Questionwhenanswers",
-            "default": false
-          },
-          "maxItems": {
-            "type": "integer",
-            "maximum": 32.0,
-            "minimum": 1.0,
-            "title": "Maxitems",
-            "default": 12
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "kind",
-          "sources",
-          "role"
-        ],
-        "title": "SlotBinding"
-      },
-      "SourcePolicy": {
-        "properties": {
-          "mode": {
-            "type": "string",
-            "enum": [
-              "strict",
-              "supplemented"
-            ],
-            "title": "Mode",
-            "default": "strict"
-          },
-          "sourceRefs": {
-            "items": {
-              "$ref": "#/components/schemas/SourceSelection"
-            },
-            "type": "array",
-            "title": "Sourcerefs",
-            "default": []
-          },
-          "knowledgeScopeRefs": {
-            "items": {
-              "$ref": "#/components/schemas/VersionRef"
-            },
-            "type": "array",
-            "title": "Knowledgescoperefs",
-            "default": []
-          },
-          "assetLibraryRefs": {
-            "items": {
-              "$ref": "#/components/schemas/VersionRef"
-            },
-            "type": "array",
-            "title": "Assetlibraryrefs",
-            "default": []
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "title": "SourcePolicy"
-      },
-      "SourceSelection": {
-        "properties": {
-          "sourceId": {
-            "type": "string",
-            "pattern": "^[a-zA-Z0-9_-]{1,80}$",
-            "title": "Sourceid"
-          },
-          "version": {
-            "type": "string",
-            "title": "Version"
-          },
-          "usage": {
-            "type": "string",
-            "enum": [
-              "evidence",
-              "rewrite",
-              "asset",
-              "template"
-            ],
-            "title": "Usage"
-          },
-          "includedBlockIds": {
-            "anyOf": [
-              {
-                "items": {
-                  "type": "string",
-                  "pattern": "^[a-zA-Z0-9_-]{1,80}$"
-                },
-                "type": "array"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Includedblockids"
-          },
-          "excludedBlockIds": {
-            "items": {
-              "type": "string",
-              "pattern": "^[a-zA-Z0-9_-]{1,80}$"
-            },
-            "type": "array",
-            "title": "Excludedblockids",
-            "default": []
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "sourceId",
-          "version",
-          "usage"
-        ],
-        "title": "SourceSelection"
-      },
-      "Stage": {
-        "properties": {
-          "id": {
-            "type": "string",
-            "pattern": "^[a-zA-Z0-9_-]{1,80}$",
-            "title": "Id"
-          },
-          "name": {
-            "type": "string",
-            "maxLength": 160,
-            "title": "Name"
-          },
-          "objectiveIds": {
-            "items": {
-              "type": "string",
-              "pattern": "^[a-zA-Z0-9_-]{1,80}$"
-            },
-            "type": "array",
-            "title": "Objectiveids"
-          },
-          "activities": {
-            "items": {
-              "type": "string",
-              "maxLength": 160
-            },
-            "type": "array",
-            "title": "Activities"
-          },
-          "assessment": {
-            "type": "string",
-            "maxLength": 160,
-            "title": "Assessment"
-          },
-          "evidenceIds": {
-            "items": {
-              "type": "string",
-              "pattern": "^[a-zA-Z0-9_-]{1,80}$"
-            },
-            "type": "array",
-            "title": "Evidenceids",
-            "default": []
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "id",
-          "name",
-          "objectiveIds",
-          "activities",
-          "assessment"
-        ],
-        "title": "Stage"
-      },
-      "TableElement": {
-        "properties": {
-          "id": {
-            "type": "string",
-            "pattern": "^[a-zA-Z0-9_-]{1,80}$",
-            "title": "Id"
-          },
-          "slotId": {
-            "anyOf": [
-              {
-                "type": "string",
-                "pattern": "^[a-zA-Z0-9_-]{1,80}$"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Slotid"
-          },
-          "role": {
-            "type": "string",
-            "enum": [
-              "title",
-              "subtitle",
-              "body",
-              "caption",
-              "image",
-              "formula",
-              "table",
-              "decoration"
-            ],
-            "title": "Role"
-          },
-          "locked": {
-            "type": "boolean",
-            "title": "Locked",
-            "default": false
-          },
-          "origin": {
-            "type": "string",
-            "enum": [
-              "generated",
-              "manual",
-              "imported"
-            ],
-            "title": "Origin",
-            "default": "manual"
-          },
-          "lastEditedBy": {
-            "type": "string",
-            "enum": [
-              "user",
-              "agent",
-              "importer"
-            ],
-            "title": "Lasteditedby",
-            "default": "user"
-          },
-          "citationIds": {
-            "items": {
-              "type": "string",
-              "pattern": "^[a-zA-Z0-9_-]{1,80}$"
-            },
-            "type": "array",
-            "title": "Citationids",
-            "default": []
-          },
-          "visibility": {
-            "type": "string",
-            "enum": [
-              "always",
-              "question",
-              "answer"
-            ],
-            "title": "Visibility",
-            "default": "always"
-          },
-          "frameOverride": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/Frame"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "visualOverride": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/VisualOverride"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "aiProtectedFields": {
-            "items": {
-              "type": "string",
-              "enum": [
-                "content",
-                "geometry",
-                "appearance",
-                "asset",
-                "crop"
-              ]
-            },
-            "type": "array",
-            "maxItems": 5,
-            "title": "Aiprotectedfields"
-          },
-          "type": {
-            "type": "string",
-            "const": "table",
-            "title": "Type",
-            "default": "table"
-          },
-          "columns": {
-            "items": {
-              "type": "string",
-              "maxLength": 160
-            },
-            "type": "array",
-            "maxItems": 6,
-            "minItems": 1,
-            "title": "Columns"
-          },
-          "rows": {
-            "items": {
-              "items": {
-                "type": "string",
-                "maxLength": 160
-              },
-              "type": "array"
-            },
-            "type": "array",
-            "maxItems": 12,
-            "title": "Rows"
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "id",
-          "role",
-          "columns",
-          "rows"
-        ],
-        "title": "TableElement"
-      },
-      "TargetAnimation": {
-        "properties": {
-          "target": {
-            "$ref": "#/components/schemas/AnimationTarget"
-          },
-          "operation": {
-            "type": "string",
-            "enum": [
-              "enter",
-              "show",
-              "hide"
-            ],
-            "title": "Operation"
-          },
-          "effect": {
-            "$ref": "#/components/schemas/PresentationEffect"
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "target",
-          "operation",
-          "effect"
-        ],
-        "title": "TargetAnimation"
+        "title": "RestoreNativeRevision"
       },
       "TeachingOutline": {
         "properties": {
@@ -5695,530 +2542,6 @@
           "pages"
         ],
         "title": "TeachingOutline"
-      },
-      "TemplateAnimations": {
-        "properties": {
-          "presets": {
-            "patternProperties": {
-              "^[a-zA-Z0-9_-]{1,80}$": {
-                "$ref": "#/components/schemas/AnimationPreset"
-              }
-            },
-            "type": "object",
-            "maxProperties": 32,
-            "minProperties": 1,
-            "title": "Presets"
-          },
-          "entrances": {
-            "patternProperties": {
-              "^[a-zA-Z0-9_-]{1,80}$": {
-                "$ref": "#/components/schemas/EntranceEffect"
-              }
-            },
-            "type": "object",
-            "maxProperties": 64,
-            "title": "Entrances"
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "presets"
-        ],
-        "title": "TemplateAnimations"
-      },
-      "TemplateCapabilities": {
-        "properties": {
-          "status": {
-            "type": "string",
-            "const": "supported",
-            "title": "Status"
-          },
-          "layouts": {
-            "items": {
-              "$ref": "#/components/schemas/LayoutCapability"
-            },
-            "type": "array",
-            "title": "Layouts"
-          },
-          "effects": {
-            "items": {
-              "$ref": "#/components/schemas/EffectCapability"
-            },
-            "type": "array",
-            "title": "Effects"
-          },
-          "answerRevealPptx": {
-            "type": "string",
-            "const": "expanded-slides",
-            "title": "Answerrevealpptx"
-          },
-          "limits": {
-            "items": {
-              "type": "string"
-            },
-            "type": "array",
-            "title": "Limits"
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "status",
-          "layouts",
-          "effects",
-          "answerRevealPptx",
-          "limits"
-        ],
-        "title": "TemplateCapabilities"
-      },
-      "TemplateCatalog": {
-        "properties": {
-          "id": {
-            "type": "string",
-            "pattern": "^[a-zA-Z0-9_-]{1,80}$",
-            "title": "Id"
-          },
-          "name": {
-            "type": "string",
-            "title": "Name"
-          },
-          "description": {
-            "type": "string",
-            "title": "Description"
-          },
-          "defaultTemplateId": {
-            "type": "string",
-            "pattern": "^[a-zA-Z0-9_-]{1,80}$",
-            "title": "Defaulttemplateid"
-          },
-          "templates": {
-            "items": {
-              "$ref": "#/components/schemas/TemplateSummary"
-            },
-            "type": "array",
-            "title": "Templates"
-          },
-          "canvas": {
-            "$ref": "#/components/schemas/Canvas"
-          },
-          "fontFamily": {
-            "type": "string",
-            "maxLength": 100,
-            "minLength": 1,
-            "title": "Fontfamily"
-          },
-          "palette": {
-            "patternProperties": {
-              "^[a-zA-Z0-9_-]{1,80}$": {
-                "type": "string",
-                "pattern": "^#[0-9A-Fa-f]{6}$"
-              }
-            },
-            "type": "object",
-            "title": "Palette"
-          },
-          "layouts": {
-            "patternProperties": {
-              "^[a-zA-Z0-9_-]{1,80}$": {
-                "patternProperties": {
-                  "^[a-zA-Z0-9_-]{1,80}$": {
-                    "$ref": "#/components/schemas/ResolvedSlot"
-                  }
-                },
-                "type": "object"
-              }
-            },
-            "type": "object",
-            "title": "Layouts"
-          },
-          "decorations": {
-            "patternProperties": {
-              "^[a-zA-Z0-9_-]{1,80}$": {
-                "items": {
-                  "oneOf": [
-                    {
-                      "$ref": "#/components/schemas/ShapeDecoration"
-                    },
-                    {
-                      "$ref": "#/components/schemas/ImageDecoration"
-                    },
-                    {
-                      "$ref": "#/components/schemas/ResolvedTextDecoration"
-                    }
-                  ],
-                  "discriminator": {
-                    "propertyName": "kind",
-                    "mapping": {
-                      "image": "#/components/schemas/ImageDecoration",
-                      "shape": "#/components/schemas/ShapeDecoration",
-                      "text": "#/components/schemas/ResolvedTextDecoration"
-                    }
-                  }
-                },
-                "type": "array"
-              }
-            },
-            "type": "object",
-            "title": "Decorations"
-          },
-          "tones": {
-            "patternProperties": {
-              "^[a-zA-Z0-9_-]{1,80}$": {
-                "$ref": "#/components/schemas/TemplateTone"
-              }
-            },
-            "type": "object",
-            "title": "Tones"
-          },
-          "compactStyles": {
-            "patternProperties": {
-              "^[a-zA-Z0-9_-]{1,80}$": {
-                "$ref": "#/components/schemas/ResolvedStyle"
-              }
-            },
-            "type": "object",
-            "title": "Compactstyles"
-          },
-          "freeElementStyle": {
-            "$ref": "#/components/schemas/ResolvedStyle"
-          },
-          "classroomMinimumFontSizePt": {
-            "type": "number",
-            "title": "Classroomminimumfontsizept"
-          },
-          "layoutRoles": {
-            "patternProperties": {
-              "^[a-zA-Z0-9_-]{1,80}$": {
-                "type": "string",
-                "pattern": "^[a-zA-Z0-9_-]{1,80}$"
-              }
-            },
-            "type": "object",
-            "title": "Layoutroles"
-          },
-          "bindings": {
-            "patternProperties": {
-              "^[a-zA-Z0-9_-]{1,80}$": {
-                "$ref": "#/components/schemas/LayoutBinding"
-              }
-            },
-            "type": "object",
-            "title": "Bindings"
-          },
-          "layoutEntrances": {
-            "patternProperties": {
-              "^[a-zA-Z0-9_-]{1,80}$": {
-                "items": {
-                  "$ref": "#/components/schemas/EntranceBinding"
-                },
-                "type": "array"
-              }
-            },
-            "type": "object",
-            "title": "Layoutentrances"
-          },
-          "layoutAnimations": {
-            "patternProperties": {
-              "^[a-zA-Z0-9_-]{1,80}$": {
-                "type": "string",
-                "pattern": "^[a-zA-Z0-9_-]{1,80}$"
-              }
-            },
-            "type": "object",
-            "title": "Layoutanimations"
-          },
-          "animations": {
-            "$ref": "#/components/schemas/TemplateAnimations"
-          },
-          "entranceEffects": {
-            "patternProperties": {
-              "^[a-zA-Z0-9_-]{1,80}$": {
-                "$ref": "#/components/schemas/PresentationEffect"
-              }
-            },
-            "type": "object",
-            "title": "Entranceeffects"
-          },
-          "capabilities": {
-            "$ref": "#/components/schemas/TemplateCapabilities"
-          },
-          "assets": {
-            "patternProperties": {
-              "^[a-zA-Z0-9_-]{1,80}$": {
-                "$ref": "#/components/schemas/ManagedTemplateAsset"
-              }
-            },
-            "type": "object",
-            "title": "Assets"
-          },
-          "engineVersion": {
-            "type": "string",
-            "title": "Engineversion"
-          },
-          "fingerprint": {
-            "type": "string",
-            "pattern": "^[a-f0-9]{64}$",
-            "title": "Fingerprint"
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "id",
-          "name",
-          "description",
-          "defaultTemplateId",
-          "templates",
-          "canvas",
-          "fontFamily",
-          "palette",
-          "layouts",
-          "decorations",
-          "tones",
-          "compactStyles",
-          "freeElementStyle",
-          "classroomMinimumFontSizePt",
-          "layoutRoles",
-          "bindings",
-          "layoutEntrances",
-          "layoutAnimations",
-          "animations",
-          "entranceEffects",
-          "capabilities",
-          "assets",
-          "engineVersion",
-          "fingerprint"
-        ],
-        "title": "TemplateCatalog"
-      },
-      "TemplateSummary": {
-        "properties": {
-          "id": {
-            "type": "string",
-            "pattern": "^[a-zA-Z0-9_-]{1,80}$",
-            "title": "Id"
-          },
-          "name": {
-            "type": "string",
-            "title": "Name"
-          },
-          "description": {
-            "type": "string",
-            "title": "Description"
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "id",
-          "name",
-          "description"
-        ],
-        "title": "TemplateSummary"
-      },
-      "TemplateTone": {
-        "properties": {
-          "color": {
-            "anyOf": [
-              {
-                "type": "string",
-                "pattern": "^#[0-9A-Fa-f]{6}$"
-              },
-              {
-                "type": "string",
-                "pattern": "^\\{(?:palette|scale|space)\\.[A-Za-z0-9_-]+\\}$"
-              }
-            ],
-            "title": "Color"
-          },
-          "backgroundColor": {
-            "anyOf": [
-              {
-                "type": "string",
-                "pattern": "^#[0-9A-Fa-f]{6}$"
-              },
-              {
-                "type": "string",
-                "pattern": "^\\{(?:palette|scale|space)\\.[A-Za-z0-9_-]+\\}$"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Backgroundcolor"
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "color"
-        ],
-        "title": "TemplateTone"
-      },
-      "TextElement": {
-        "properties": {
-          "id": {
-            "type": "string",
-            "pattern": "^[a-zA-Z0-9_-]{1,80}$",
-            "title": "Id"
-          },
-          "slotId": {
-            "anyOf": [
-              {
-                "type": "string",
-                "pattern": "^[a-zA-Z0-9_-]{1,80}$"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Slotid"
-          },
-          "role": {
-            "type": "string",
-            "enum": [
-              "title",
-              "subtitle",
-              "body",
-              "caption",
-              "image",
-              "formula",
-              "table",
-              "decoration"
-            ],
-            "title": "Role"
-          },
-          "locked": {
-            "type": "boolean",
-            "title": "Locked",
-            "default": false
-          },
-          "origin": {
-            "type": "string",
-            "enum": [
-              "generated",
-              "manual",
-              "imported"
-            ],
-            "title": "Origin",
-            "default": "manual"
-          },
-          "lastEditedBy": {
-            "type": "string",
-            "enum": [
-              "user",
-              "agent",
-              "importer"
-            ],
-            "title": "Lasteditedby",
-            "default": "user"
-          },
-          "citationIds": {
-            "items": {
-              "type": "string",
-              "pattern": "^[a-zA-Z0-9_-]{1,80}$"
-            },
-            "type": "array",
-            "title": "Citationids",
-            "default": []
-          },
-          "visibility": {
-            "type": "string",
-            "enum": [
-              "always",
-              "question",
-              "answer"
-            ],
-            "title": "Visibility",
-            "default": "always"
-          },
-          "frameOverride": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/Frame"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "visualOverride": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/VisualOverride"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "aiProtectedFields": {
-            "items": {
-              "type": "string",
-              "enum": [
-                "content",
-                "geometry",
-                "appearance",
-                "asset",
-                "crop"
-              ]
-            },
-            "type": "array",
-            "maxItems": 5,
-            "title": "Aiprotectedfields"
-          },
-          "type": {
-            "type": "string",
-            "const": "text",
-            "title": "Type",
-            "default": "text"
-          },
-          "blocks": {
-            "items": {
-              "$ref": "#/components/schemas/Block"
-            },
-            "type": "array",
-            "maxItems": 30,
-            "minItems": 1,
-            "title": "Blocks"
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "id",
-          "role",
-          "blocks"
-        ],
-        "title": "TextElement"
-      },
-      "TextbookRef": {
-        "properties": {
-          "publisher": {
-            "type": "string",
-            "maxLength": 160,
-            "title": "Publisher"
-          },
-          "edition": {
-            "type": "string",
-            "maxLength": 160,
-            "title": "Edition"
-          },
-          "volume": {
-            "type": "string",
-            "maxLength": 160,
-            "title": "Volume"
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "publisher",
-          "edition",
-          "volume"
-        ],
-        "title": "TextbookRef"
       },
       "TextbookSelection": {
         "properties": {
@@ -6398,193 +2721,469 @@
         ],
         "title": "ValidationError"
       },
-      "VersionRef": {
+      "WebCrop": {
+        "properties": {
+          "pageId": {
+            "type": "string",
+            "pattern": "^[a-zA-Z0-9_-]{1,80}$",
+            "title": "Pageid"
+          },
+          "objectId": {
+            "type": "string",
+            "pattern": "^[a-zA-Z0-9_-]{1,80}$",
+            "title": "Objectid"
+          },
+          "op": {
+            "type": "string",
+            "const": "crop",
+            "title": "Op"
+          },
+          "crop": {
+            "$ref": "#/components/schemas/Crop"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "pageId",
+          "objectId",
+          "op",
+          "crop"
+        ],
+        "title": "WebCrop"
+      },
+      "WebDelete": {
+        "properties": {
+          "pageId": {
+            "type": "string",
+            "pattern": "^[a-zA-Z0-9_-]{1,80}$",
+            "title": "Pageid"
+          },
+          "objectId": {
+            "type": "string",
+            "pattern": "^[a-zA-Z0-9_-]{1,80}$",
+            "title": "Objectid"
+          },
+          "op": {
+            "type": "string",
+            "const": "delete",
+            "title": "Op"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "pageId",
+          "objectId",
+          "op"
+        ],
+        "title": "WebDelete"
+      },
+      "WebFrame": {
+        "properties": {
+          "x": {
+            "type": "number",
+            "title": "X"
+          },
+          "y": {
+            "type": "number",
+            "title": "Y"
+          },
+          "w": {
+            "type": "number",
+            "exclusiveMinimum": 0.0,
+            "title": "W"
+          },
+          "h": {
+            "type": "number",
+            "exclusiveMinimum": 0.0,
+            "title": "H"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "x",
+          "y",
+          "w",
+          "h"
+        ],
+        "title": "WebFrame"
+      },
+      "WebImage": {
+        "properties": {
+          "pageId": {
+            "type": "string",
+            "pattern": "^[a-zA-Z0-9_-]{1,80}$",
+            "title": "Pageid"
+          },
+          "objectId": {
+            "type": "string",
+            "pattern": "^[a-zA-Z0-9_-]{1,80}$",
+            "title": "Objectid"
+          },
+          "op": {
+            "type": "string",
+            "const": "image",
+            "title": "Op"
+          },
+          "assetId": {
+            "type": "string",
+            "pattern": "^[a-zA-Z0-9_-]{1,80}$",
+            "title": "Assetid"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "pageId",
+          "objectId",
+          "op",
+          "assetId"
+        ],
+        "title": "WebImage"
+      },
+      "WebInsert": {
+        "properties": {
+          "pageId": {
+            "type": "string",
+            "pattern": "^[a-zA-Z0-9_-]{1,80}$",
+            "title": "Pageid"
+          },
+          "objectId": {
+            "type": "string",
+            "pattern": "^[a-zA-Z0-9_-]{1,80}$",
+            "title": "Objectid"
+          },
+          "op": {
+            "type": "string",
+            "const": "insert",
+            "title": "Op"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "text",
+              "image"
+            ],
+            "title": "Kind"
+          },
+          "frame": {
+            "$ref": "#/components/schemas/WebFrame"
+          },
+          "text": {
+            "type": "string",
+            "maxLength": 12000,
+            "title": "Text",
+            "default": ""
+          },
+          "assetId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[a-zA-Z0-9_-]{1,80}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Assetid"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "pageId",
+          "objectId",
+          "op",
+          "kind",
+          "frame"
+        ],
+        "title": "WebInsert"
+      },
+      "WebMove": {
+        "properties": {
+          "pageId": {
+            "type": "string",
+            "pattern": "^[a-zA-Z0-9_-]{1,80}$",
+            "title": "Pageid"
+          },
+          "objectId": {
+            "type": "string",
+            "pattern": "^[a-zA-Z0-9_-]{1,80}$",
+            "title": "Objectid"
+          },
+          "op": {
+            "type": "string",
+            "const": "frame",
+            "title": "Op"
+          },
+          "frame": {
+            "$ref": "#/components/schemas/WebFrame"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "pageId",
+          "objectId",
+          "op",
+          "frame"
+        ],
+        "title": "WebMove"
+      },
+      "WebObject": {
         "properties": {
           "id": {
             "type": "string",
             "pattern": "^[a-zA-Z0-9_-]{1,80}$",
             "title": "Id"
           },
-          "version": {
+          "kind": {
             "type": "string",
-            "title": "Version",
-            "default": "1.0.0"
+            "enum": [
+              "text",
+              "image"
+            ],
+            "title": "Kind"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "frame": {
+            "$ref": "#/components/schemas/WebFrame"
+          },
+          "text": {
+            "type": "string",
+            "title": "Text",
+            "default": ""
+          },
+          "style": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Style"
+          },
+          "imageUrl": {
+            "type": "string",
+            "title": "Imageurl",
+            "default": ""
+          },
+          "imageWidth": {
+            "type": "integer",
+            "title": "Imagewidth",
+            "default": 1
+          },
+          "imageHeight": {
+            "type": "integer",
+            "title": "Imageheight",
+            "default": 1
+          },
+          "crop": {
+            "$ref": "#/components/schemas/Crop"
+          },
+          "canEditText": {
+            "type": "boolean",
+            "title": "Canedittext",
+            "default": false
+          },
+          "canTransform": {
+            "type": "boolean",
+            "title": "Cantransform",
+            "default": true
+          },
+          "canDelete": {
+            "type": "boolean",
+            "title": "Candelete",
+            "default": false
+          },
+          "entranceStep": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Entrancestep"
+          },
+          "limitation": {
+            "type": "string",
+            "title": "Limitation",
+            "default": ""
           }
         },
         "additionalProperties": false,
         "type": "object",
         "required": [
-          "id"
+          "id",
+          "kind",
+          "name",
+          "frame"
         ],
-        "title": "VersionRef"
+        "title": "WebObject"
       },
-      "VisualOverride": {
+      "WebPage": {
         "properties": {
-          "color": {
-            "anyOf": [
-              {
-                "type": "string",
-                "pattern": "^#[0-9A-Fa-f]{6}$"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Color"
+          "id": {
+            "type": "string",
+            "pattern": "^[a-zA-Z0-9_-]{1,80}$",
+            "title": "Id"
           },
-          "bold": {
-            "anyOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Bold"
+          "title": {
+            "type": "string",
+            "title": "Title"
           },
-          "italic": {
-            "anyOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Italic"
+          "backgroundUrl": {
+            "type": "string",
+            "title": "Backgroundurl"
           },
-          "underline": {
-            "anyOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Underline"
+          "objects": {
+            "items": {
+              "$ref": "#/components/schemas/WebObject"
+            },
+            "type": "array",
+            "title": "Objects"
           },
-          "fontFamily": {
-            "anyOf": [
-              {
-                "type": "string",
-                "maxLength": 100,
-                "minLength": 1
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Fontfamily"
-          },
-          "align": {
-            "anyOf": [
-              {
-                "type": "string",
-                "enum": [
-                  "left",
-                  "center",
-                  "right"
-                ]
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Align"
-          },
-          "valign": {
-            "anyOf": [
-              {
-                "type": "string",
-                "enum": [
-                  "top",
-                  "middle",
-                  "bottom"
-                ]
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Valign"
-          },
-          "padding": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/Insets"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "opacity": {
-            "anyOf": [
-              {
-                "type": "number",
-                "maximum": 1.0,
-                "minimum": 0.0
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Opacity"
-          },
-          "rotationDeg": {
-            "anyOf": [
-              {
-                "type": "number",
-                "maximum": 360.0,
-                "minimum": -360.0
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Rotationdeg"
-          },
-          "flipH": {
-            "anyOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Fliph"
-          },
-          "flipV": {
-            "anyOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Flipv"
-          },
-          "fontSizePt": {
-            "anyOf": [
-              {
-                "type": "number",
-                "maximum": 72.0,
-                "minimum": 18.0
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Fontsizept"
+          "warnings": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Warnings"
           }
         },
         "additionalProperties": false,
         "type": "object",
-        "title": "VisualOverride"
+        "required": [
+          "id",
+          "title",
+          "backgroundUrl",
+          "objects"
+        ],
+        "title": "WebPage"
+      },
+      "WebPresentation": {
+        "properties": {
+          "deck": {
+            "$ref": "#/components/schemas/NativeDeck"
+          },
+          "aspect": {
+            "type": "number",
+            "exclusiveMinimum": 0.0,
+            "title": "Aspect"
+          },
+          "pages": {
+            "items": {
+              "$ref": "#/components/schemas/WebPage"
+            },
+            "type": "array",
+            "title": "Pages"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "deck",
+          "aspect",
+          "pages"
+        ],
+        "title": "WebPresentation"
+      },
+      "WebSave": {
+        "properties": {
+          "baseRevision": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Baserevision"
+          },
+          "idempotencyKey": {
+            "type": "string",
+            "pattern": "^[a-zA-Z0-9_-]{1,80}$",
+            "title": "Idempotencykey"
+          },
+          "operations": {
+            "items": {
+              "oneOf": [
+                {
+                  "$ref": "#/components/schemas/WebText"
+                },
+                {
+                  "$ref": "#/components/schemas/WebMove"
+                },
+                {
+                  "$ref": "#/components/schemas/WebImage"
+                },
+                {
+                  "$ref": "#/components/schemas/WebCrop"
+                },
+                {
+                  "$ref": "#/components/schemas/WebDelete"
+                },
+                {
+                  "$ref": "#/components/schemas/WebInsert"
+                }
+              ],
+              "discriminator": {
+                "propertyName": "op",
+                "mapping": {
+                  "crop": "#/components/schemas/WebCrop",
+                  "delete": "#/components/schemas/WebDelete",
+                  "frame": "#/components/schemas/WebMove",
+                  "image": "#/components/schemas/WebImage",
+                  "insert": "#/components/schemas/WebInsert",
+                  "text": "#/components/schemas/WebText"
+                }
+              }
+            },
+            "type": "array",
+            "maxItems": 200,
+            "minItems": 1,
+            "title": "Operations"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "baseRevision",
+          "idempotencyKey",
+          "operations"
+        ],
+        "title": "WebSave"
+      },
+      "WebText": {
+        "properties": {
+          "pageId": {
+            "type": "string",
+            "pattern": "^[a-zA-Z0-9_-]{1,80}$",
+            "title": "Pageid"
+          },
+          "objectId": {
+            "type": "string",
+            "pattern": "^[a-zA-Z0-9_-]{1,80}$",
+            "title": "Objectid"
+          },
+          "op": {
+            "type": "string",
+            "const": "text",
+            "title": "Op"
+          },
+          "text": {
+            "type": "string",
+            "maxLength": 12000,
+            "title": "Text"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "pageId",
+          "objectId",
+          "op",
+          "text"
+        ],
+        "title": "WebText"
       }
     }
   }

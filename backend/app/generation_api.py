@@ -8,23 +8,26 @@ from app.core.time import now
 from app.repositories.models import GenerationJob, Material
 from app.schemas.generation import (
     ConfirmOutline,
+    RegenerateOutline,
     GenerationRequest,
     GenerationView,
     MaterialView,
     TextbookView,
 )
-from app.services.documents import fingerprint, lock_workspace
-from app.services.generation import create_generation
-from app.services.llm import require_model
-from app.services.materials import import_material
-from app.services.page_planning import needs_teaching_plan
-from app.services.textbook_catalog import textbook_catalog, unit_request_prompt
+from app.core.identifiers import fingerprint
+from app.services.workspace import lock_workspace
+from app.services.generation.workflow import create_generation, regenerate_outline
+from app.services.model.client import require_model
+from app.services.materials.imports import import_material
+from app.services.generation.planning import load_native_preflight, needs_native_plan
+from app.services.templates.snapshots import load_snapshot
+from app.services.textbooks.catalog import textbook_catalog, unit_request_prompt
 
 logger = logging.getLogger("ppt_agent.generation.api")
 
 
 def generation_view(job):
-    if job.request.get("schemaVersion") != "0.4.0":
+    if job.request.get("schemaVersion") != "0.5.0":
         raise AppError(
             409, "generation_schema_unsupported", "该任务使用已停用的模板配置，请新建生成任务"
         )
@@ -68,7 +71,7 @@ def generation_router(settings, sessions):
         job = db.get(GenerationJob, job_id)
         if job is None:
             raise AppError(404, "generation_missing", "生成任务不存在")
-        if job.request.get("schemaVersion") != "0.4.0":
+        if job.request.get("schemaVersion") != "0.5.0":
             raise AppError(
                 409, "generation_schema_unsupported", "该任务使用已停用的结构，请新建任务"
             )
@@ -113,7 +116,7 @@ def generation_router(settings, sessions):
             generation_view(job)
             for job in db.scalars(
                 select(GenerationJob)
-                .where(GenerationJob.request["schemaVersion"].as_string() == "0.4.0")
+                .where(GenerationJob.request["schemaVersion"].as_string() == "0.5.0")
                 .order_by(GenerationJob.created_at.desc())
                 .limit(20)
             )
@@ -129,12 +132,16 @@ def generation_router(settings, sessions):
         if not job.plan or fingerprint(job.plan) != payload.planHash:
             raise AppError(409, "plan_changed", "大纲已变化，请重新载入后确认")
         if job.status == "awaiting_confirmation":
+            needs_planning = needs_native_plan(job)
+            if not needs_planning:
+                _, bindings, scanned = load_snapshot(job.template_input, settings)
+                load_native_preflight(job, bindings, scanned, settings, db)
             changed = db.execute(
                 update(GenerationJob)
-                .where(GenerationJob.id == job_id, GenerationJob.status == "awaiting_confirmation")
+                .where(GenerationJob.id == job_id, GenerationJob.status == "awaiting_confirmation", GenerationJob.attempt == job.attempt, GenerationJob.updated_at == job.updated_at)
                 .values(
                     status="queued",
-                    stage="planning" if needs_teaching_plan(job.plan) else "drafting",
+                    stage="planning" if needs_planning else "drafting",
                     dispatched_at=None,
                     report=None,
                     updated_at=now(),
@@ -144,12 +151,25 @@ def generation_router(settings, sessions):
             if changed.rowcount != 1:
                 raise AppError(409, "generation_changed", "任务状态已变化，请刷新")
             logger.info(
-                "outline_confirmed status=queued", extra={"job_id": job_id, "stage": "planning" if needs_teaching_plan(job.plan) else "drafting"}
+                "outline_confirmed status=queued", extra={"job_id": job_id, "stage": "planning" if needs_planning else "drafting"}
             )
         elif job.status not in {"queued", "running", "succeeded"}:
             raise AppError(409, "generation_state", "当前任务无法确认大纲")
         db.expire_all()
         return generation_view(require_job(db, job_id))
+
+    @router.post("/generations/{job_id}/regenerate", response_model=GenerationView, status_code=202)
+    def regenerate(job_id: str, payload: RegenerateOutline, db=Depends(session)):
+        return generation_view(regenerate_outline(db, require_job(db, job_id), payload, settings))
+
+    @router.get("/decks/{deck_id}/generation", response_model=GenerationView)
+    def deck_generation(deck_id: str, db=Depends(session)):
+        from app.services.workspace import get_deck
+        get_deck(db, deck_id)
+        source = db.scalar(select(GenerationJob).where(GenerationJob.deck_id == deck_id, GenerationJob.status == "succeeded").order_by(GenerationJob.created_at.desc()).limit(1))
+        if source is None:
+            raise AppError(404, "outline_missing", "此课件没有可重新生成的已确认大纲")
+        return generation_view(source)
 
     @router.post("/generations/{job_id}/cancel", response_model=GenerationView)
     def cancel(job_id: str, db=Depends(session)):
@@ -181,7 +201,7 @@ def generation_router(settings, sessions):
                 .select_from(GenerationJob)
                 .where(
                     GenerationJob.status.in_(["queued", "running", "awaiting_confirmation"]),
-                    GenerationJob.request["schemaVersion"].as_string() == "0.4.0",
+                    GenerationJob.request["schemaVersion"].as_string() == "0.5.0",
                 )
             )
             or 0
@@ -192,7 +212,7 @@ def generation_router(settings, sessions):
             update(GenerationJob)
             .where(GenerationJob.id == job_id, GenerationJob.status == "failed")
             .values(
-                status="queued", stage="planning" if needs_teaching_plan(job.plan) else "drafting", dispatched_at=None, error_code=None, report=None, updated_at=now()
+                status="queued", stage="planning" if needs_native_plan(job) else "drafting", dispatched_at=None, error_code=None, report=None, updated_at=now()
             )
         )
         db.commit()

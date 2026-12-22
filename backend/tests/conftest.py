@@ -46,10 +46,3 @@ def client(environment):
     app, _ = environment
     with TestClient(app) as client:
         yield client
-
-
-@pytest.fixture
-def doc(client):
-    response = client.post("/api/decks", json={"idempotencyKey": "create-sample-1"})
-    assert response.status_code == 201, response.text
-    return response.json()

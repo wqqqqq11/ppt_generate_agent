@@ -1,11 +1,10 @@
-import hashlib
 import logging
 from pathlib import Path
 
 from fastapi import Depends, FastAPI, File, Request, UploadFile
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import FileResponse, JSONResponse, Response
-from sqlalchemy import func, select, update
+from fastapi.responses import FileResponse, JSONResponse
+from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
@@ -13,41 +12,22 @@ from app.core.errors import AppError
 from app.core.logging import configure_logging
 from app.core.settings import Settings, get_settings
 from app.core.storage import LocalStorage
-from app.core.time import now
 from app.generation_api import generation_router
+from app.native_api import native_router
+from app.schemas.native_template import NativeDeck
+from app.services.courseware.revisions import native_revision
 from app.repositories.database import make_engine, make_sessions
 from app.repositories.models import (
     Asset,
     Deck,
-    ExportJob,
-    Outbox,
     Revision,
     Workspace,
 )
-from app.schemas.document import (
-    CommandRequest,
-    CreateDeck,
-    DeckSummary,
-    Doc,
-    ExportRequest,
-    ExportView,
-    HistoryEntry,
-    ImageAssetView,
-)
-from app.schemas.template import TemplateCatalog
-from app.services.asset_library import reference_asset, upload_image
-from app.services.definitions import get_catalog, template_asset
-from app.services.documents import (
-    commit_command,
-    create_sample,
-    fingerprint,
-    lock_workspace,
-    new_id,
-    read_document,
-)
-from app.services.documents import (
-    get_deck as require_deck,
-)
+from app.schemas.assets import ImageAssetView
+from app.schemas.workspace import DeckSummary, HistoryEntry
+from app.services.materials.assets import reference_asset, upload_image
+from app.core.identifiers import new_id
+from app.services.workspace import get_deck as require_deck
 
 logger = logging.getLogger("ppt_agent")
 
@@ -67,6 +47,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.settings, app.state.engine, app.state.sessions = settings, engine, sessions
     logger.info("service_logging_ready service=api level=INFO")
     app.include_router(generation_router(settings, sessions))
+    app.include_router(native_router(settings, sessions))
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=settings.allowed_hosts)
 
     @app.middleware("http")
@@ -95,13 +76,14 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 )
             # Read the stream under a hard bound; Content-Length alone is not trusted.
             body = bytearray()
+            if request.url.path.startswith("/api/templates"):
+                limit = settings.template_max_bytes + 65536
+            elif request.url.path in {"/api/materials", "/api/images"}:
+                limit = settings.material_max_bytes + 65536
+            else:
+                limit = 1_000_000
             async for chunk in request.stream():
                 body.extend(chunk)
-                limit = (
-                    settings.material_max_bytes + 65536
-                    if request.url.path in {"/api/materials", "/api/images"}
-                    else 1_000_000
-                )
                 if len(body) > limit:
                     return JSONResponse(
                         {"code": "request_too_large", "message": "请求内容超过大小上限"},
@@ -114,7 +96,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         response.headers["Referrer-Policy"] = "same-origin"
         response.headers["X-Frame-Options"] = "DENY"
         response.headers["Content-Security-Policy"] = (
-            "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; object-src 'none'"
+            "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; "
+            "img-src 'self' data:; font-src 'self'; connect-src 'self'; frame-src 'self'; "
+            "frame-ancestors 'none'; base-uri 'none'; object-src 'none'"
         )
         if request.url.path.startswith("/api"):
             response.headers["Cache-Control"] = "no-store"
@@ -183,23 +167,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         try:
             if db.get(Workspace, 1) is None:
                 raise AppError(503, "workspace_unavailable", "工作空间数据库尚未就绪")
-            if not (settings.frontend_dist / "render.html").is_file():
+            if not (settings.frontend_dist / "index.html").is_file():
                 raise AppError(503, "frontend_not_built", "请先构建前端")
-            get_catalog()
         except AppError:
             raise
         except Exception:
             raise AppError(503, "database_unavailable", "数据库或迁移尚未就绪") from None
         return {"status": "ready"}
-
-    @app.get("/api/definitions", response_model=TemplateCatalog, response_model_exclude_none=True)
-    def definitions(templateId: str | None = None):
-        return get_catalog(templateId)
-
-    @app.get("/api/template-assets/{template_id}/{asset_id}")
-    def get_template_asset(template_id: str, asset_id: str):
-        payload, media_type = template_asset(template_id, asset_id)
-        return Response(payload, media_type=media_type, headers={"Cache-Control": "no-cache"})
 
     @app.get("/api/decks", response_model=list[DeckSummary])
     def list_decks(db=Depends(db_session)):
@@ -207,37 +181,29 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         result = []
         for deck in decks:
             saved = db.get(Revision, (deck.id, deck.revision))
-            if saved is not None and saved.document.get("schemaVersion") != "0.4.0":
+            if saved is None or saved.document.get("schemaVersion") != "native-pptx/1":
                 continue
-            doc = read_document(db, deck.id)
+            _, _, doc = native_revision(db, deck.id)
             result.append(
                 DeckSummary(
                     id=deck.id,
                     title=deck.title,
                     revision=deck.revision,
-                    subject=doc.spec.subject,
-                    grade=doc.spec.grade,
-                    pageCount=len(doc.pages),
+                    subject=doc.subject,
+                    grade=doc.grade,
+                    pageCount=doc.pageCount,
                     updatedAt=deck.updated_at.isoformat() + "Z",
                 )
             )
         return result
 
-    @app.post("/api/decks", response_model=Doc, status_code=201)
-    def new_deck(payload: CreateDeck, db=Depends(db_session)):
-        return create_sample(db, payload.idempotencyKey, storage, settings)
-
-    @app.get("/api/decks/{deck_id}", response_model=Doc)
+    @app.get("/api/decks/{deck_id}", response_model=NativeDeck)
     def get_deck(
         deck_id: str,
         revision: int | None = None,
         db=Depends(db_session),
     ):
-        return read_document(db, deck_id, revision)
-
-    @app.post("/api/decks/{deck_id}/commands", response_model=Doc)
-    def change_deck(deck_id: str, payload: CommandRequest, db=Depends(db_session)):
-        return commit_command(db, deck_id, payload, settings)
+        return native_revision(db, deck_id, revision)[2]
 
     @app.get("/api/decks/{deck_id}/history", response_model=list[HistoryEntry])
     def history(deck_id: str, db=Depends(db_session)):
@@ -291,114 +257,6 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         return ImageAssetView(
             asset=upload_image(file.file.read(settings.material_max_bytes + 1), db, settings),
             label="上传图片",
-        )
-
-    @app.post("/api/decks/{deck_id}/exports", response_model=ExportView, status_code=202)
-    def request_export(deck_id: str, payload: ExportRequest, db=Depends(db_session)):
-        lock_workspace(db)
-        require_deck(db, deck_id)
-        digest = fingerprint({"deckId": deck_id, **payload.model_dump()})
-        existing = db.scalar(
-            select(ExportJob).where(
-                ExportJob.deck_id == deck_id, ExportJob.idempotency_key == payload.idempotencyKey
-            )
-        )
-        if existing:
-            if existing.payload_hash != digest:
-                raise AppError(409, "idempotency_conflict", "同一个请求标识不能用于不同导出")
-            return export_view(existing)
-        doc = read_document(db, deck_id, payload.revision)
-        if (
-            any(e.type == "formula" for p in doc.pages for e in p.elements)
-            and not payload.acceptLossy
-        ):
-            raise AppError(
-                422, "lossy_confirmation_required", "当前公式按图片导出，请先确认编辑能力变化"
-            )
-        active = (
-            db.scalar(
-                select(func.count())
-                .select_from(ExportJob)
-                .where(ExportJob.status.in_(["queued", "running"]))
-            )
-            or 0
-        )
-        if active >= settings.max_active_exports:
-            raise AppError(429, "export_quota", "已有导出任务等待处理，请完成或取消后再试")
-        job = ExportJob(
-            id=new_id(),
-            deck_id=deck_id,
-            revision=payload.revision,
-            idempotency_key=payload.idempotencyKey,
-            payload_hash=digest,
-            status="queued",
-            attempt=0,
-        )
-        db.add(job)
-        db.flush()
-        db.add(Outbox(id=new_id(), export_id=job.id))
-        db.commit()
-        logger.info(
-            "export_queued deck_id=%s revision=%s", deck_id, job.revision, extra={"job_id": job.id}
-        )
-        return export_view(job)
-
-    def require_export(db, export_id):
-        job = db.get(ExportJob, export_id)
-        if not job:
-            raise AppError(404, "not_found", "导出任务不存在")
-        return job
-
-    def export_view(job):
-        return ExportView(
-            id=job.id,
-            deckId=job.deck_id,
-            revision=job.revision,
-            status=job.status,
-            attempt=job.attempt,
-            report=job.report,
-            errorCode=job.error_code,
-        )
-
-    @app.get("/api/decks/{deck_id}/exports", response_model=list[ExportView])
-    def list_exports(deck_id: str, db=Depends(db_session)):
-        require_deck(db, deck_id)
-        jobs = db.scalars(
-            select(ExportJob)
-            .where(ExportJob.deck_id == deck_id)
-            .order_by(ExportJob.created_at.desc())
-            .limit(20)
-        )
-        return [export_view(job) for job in jobs]
-
-    @app.get("/api/exports/{export_id}", response_model=ExportView)
-    def get_export(export_id: str, db=Depends(db_session)):
-        return export_view(require_export(db, export_id))
-
-    @app.post("/api/exports/{export_id}/cancel", response_model=ExportView)
-    def cancel_export(export_id: str, db=Depends(db_session)):
-        job = require_export(db, export_id)
-        db.execute(
-            update(ExportJob)
-            .where(ExportJob.id == job.id, ExportJob.status.in_(["queued", "running"]))
-            .values(status="cancelled", updated_at=now())
-        )
-        db.commit()
-        db.refresh(job)
-        return export_view(job)
-
-    @app.get("/api/exports/{export_id}/download")
-    def download(export_id: str, db=Depends(db_session)):
-        job = require_export(db, export_id)
-        if job.status != "succeeded" or not job.storage_key:
-            raise AppError(409, "artifact_not_ready", "文件尚未准备完成")
-        path = storage.path(job.storage_key)
-        if not path.is_file() or hashlib.sha256(path.read_bytes()).hexdigest() != job.sha256:
-            raise AppError(409, "artifact_missing", "导出文件缺失或损坏，请重新导出")
-        return FileResponse(
-            path,
-            media_type="application/vnd.openxmlformats-officedocument.presentationml.presentation",
-            filename=f"课件-修订{job.revision}.pptx",
         )
 
     @app.get("/{path:path}", include_in_schema=False)

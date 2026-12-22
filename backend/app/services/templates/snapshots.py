@@ -1,0 +1,54 @@
+"""Pin and verify immutable native PPTX/bindings pairs for generation tasks."""
+
+import json
+
+from pydantic import ValidationError
+from sqlalchemy import select
+
+from app.core.errors import AppError
+from app.core.identifiers import digest, fingerprint
+from app.core.storage import LocalStorage
+from app.repositories.models import NativeTemplate
+from app.schemas.native_template import NativeBindings
+from app.services.pptx.scan import scan
+from app.services.templates.registry import require_template
+from app.services.templates.validation import validate_bindings
+
+
+def snapshot_template(db, settings, template_id):
+    if template_id == "auto":
+        row = db.scalar(select(NativeTemplate).where(NativeTemplate.status == "enabled").order_by(NativeTemplate.created_at, NativeTemplate.id).limit(1))
+        if row is None:
+            raise AppError(422, "template_required", "请先在模板中心上传 PPTX，等待自动处理完成")
+    else:
+        row = require_template(db, template_id)
+    if row.status != "enabled" or not row.active_input:
+        raise AppError(422, "template_not_enabled", "请选择自动处理已完成的原生模板")
+    load_snapshot(row.active_input, settings)
+    return dict(row.active_input)
+
+
+def load_snapshot(snapshot, settings):
+    storage = LocalStorage(settings.data_root)
+    try:
+        source_path = storage.path(snapshot["sourceKey"])
+        binding_path = storage.path(snapshot["bindingsKey"])
+        if source_path.parent != binding_path.parent or source_path.name != "template.pptx" or binding_path.name != "bindings.json" or snapshot.get("packageFingerprint") != fingerprint({"sourceSha256": snapshot["sourceSha256"], "bindingsSha256": snapshot["bindingsSha256"]}):
+            raise AppError(409, "template_pair_invalid", "任务的原生模板包不是同一组已启用输入")
+        pptx = source_path.read_bytes()
+        binding_bytes = binding_path.read_bytes()
+        raw = json.loads(binding_bytes)
+        if digest(pptx) != snapshot["sourceSha256"] or digest(binding_bytes) != snapshot["bindingsSha256"] or fingerprint(raw) != snapshot["bindingsSha256"]:
+            raise AppError(409, "template_input_changed", "任务固定的模板输入指纹不一致")
+        if raw.get("schemaVersion") != NativeBindings.model_fields["schemaVersion"].default:
+            raise AppError(409, "template_protocol_changed", "模板填充协议已更新，请等待模板自动解析完成后新建课件任务；原课件和源文件仍保留")
+        bindings = NativeBindings.model_validate(raw)
+        scanned = scan(pptx, settings)
+        if bindings.templateId != snapshot["templateId"]:
+            raise AppError(409, "template_identity", "任务模板标识不一致")
+        report = validate_bindings(bindings, scanned)
+        if not report["valid"]:
+            raise AppError(422, "template_invalid", "任务固定模板未通过一致性校验", **report)
+        return pptx, bindings, scanned
+    except (OSError, KeyError, ValueError, ValidationError) as error:
+        raise AppError(409, "template_input_missing", "任务固定模板文件缺失或配置损坏", errorType=type(error).__name__) from error

@@ -33,26 +33,22 @@ jobs:
         run: pnpm --dir frontend install --frozen-lockfile
       - name: Frontend checks
         run: |
-          pnpm --dir frontend test
           pnpm --dir frontend build -- --logLevel warn
-      - name: Backend checks and browser install
+      - name: Backend checks and native renderer dependencies
         working-directory: backend
         run: |
           uv sync --locked
-          uv run --locked playwright install --with-deps --no-shell chromium
-          uv run --locked ruff check app tests migrations ../scripts
-          uv run --locked ruff format --check app tests migrations ../scripts
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libreoffice-impress poppler-utils fonts-noto-cjk
+          uv run --locked ruff check app tests migrations
+          uv run --locked ruff format --check app tests migrations
           uv run --locked mypy app
-          uv run --locked python -X utf8 -m app.cli check-templates
           uv run --locked pytest
       - name: PostgreSQL integration
         working-directory: backend
         env:
           TEST_POSTGRES_URL: postgresql+psycopg://test_user:isolated_ci_password@127.0.0.1:5432/ppt_agent_test
         run: uv run --locked pytest tests/test_postgres.py
-      - name: UI flow and evidence
-        working-directory: backend
-        run: uv run --locked python ../scripts/verify_ui.py
       - name: Contract drift
         working-directory: backend
         run: |

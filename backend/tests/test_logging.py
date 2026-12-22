@@ -7,7 +7,7 @@ from pydantic import BaseModel, SecretStr
 
 from app.core.errors import AppError
 from app.core.logging import log_job, update_log_context
-from app.services import llm
+from app.services.model import client as llm
 
 
 class Result(BaseModel):

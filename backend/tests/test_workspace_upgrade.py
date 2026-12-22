@@ -1,16 +1,17 @@
+import hashlib
 from pathlib import Path
+from types import SimpleNamespace
 
 from alembic import command
 from alembic.config import Config
 from fastapi.testclient import TestClient
-from sqlalchemy import MetaData, inspect
+from sqlalchemy import MetaData, inspect, select
 
 from app.core.settings import Settings
 from app.core.storage import LocalStorage
 from app.core.time import now
 from app.main import create_app
-from app.services.documents import fingerprint
-from app.services.sample import make_sample
+from app.core.identifiers import fingerprint
 
 
 def test_existing_deck_and_artifact_survive_accountless_upgrade(tmp_path):
@@ -24,9 +25,10 @@ def test_existing_deck_and_artifact_survive_accountless_upgrade(tmp_path):
     engine = app.state.engine
     config = Config(str(Path(__file__).resolve().parents[1] / "alembic.ini"))
     storage = LocalStorage(settings.data_root)
-    document, image = make_sample()
-    document_data = document.model_dump(mode="json")
-    asset = document.assets[0]
+    document = SimpleNamespace(docId="historical-deck", title="Existing courseware")
+    document_data = {"schemaVersion": "0.4.0", "docId": document.docId, "title": document.title}
+    image = b'<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32"/>'
+    asset = SimpleNamespace(id="historical-image", sha256=hashlib.sha256(image).hexdigest(), mediaType="image/svg+xml")
     created_at = now()
     asset_key = f"data/assets/legacy/{asset.id}/original.svg"
     artifact_key = f"data/artifacts/legacy/{document.docId}/1/example/deck.pptx"
@@ -108,20 +110,16 @@ def test_existing_deck_and_artifact_survive_accountless_upgrade(tmp_path):
             constraint["name"] for constraint in inspector.get_unique_constraints("exports")
         }
 
+    # Legacy records remain auditable without retaining their removed APIs.
+    with engine.connect() as connection:
+        migrated = MetaData()
+        migrated.reflect(connection)
+        saved = connection.execute(select(migrated.tables["deck_revisions"].c.document)).scalar_one()
+        exported = connection.execute(select(migrated.tables["exports"].c.storage_key)).scalar_one()
+        assert saved == document_data
+        assert exported == artifact_key
+        assert connection.execute(select(migrated.tables["outbox_messages"].c.export_id)).scalar_one() == "example"
     with TestClient(app) as client:
-        assert client.get(f"/api/decks/{document.docId}").json() == document_data
         assert client.get(f"/api/assets/{asset.id}").content == image
-        assert client.get("/api/exports/example/download").content == artifact
-        replay = client.post(
-            f"/api/decks/{document.docId}/exports",
-            json={"revision": 1, "idempotencyKey": "first-export", "acceptLossy": True},
-        )
-        assert replay.json()["id"] == "example"
-        new = client.post("/api/decks", json={"idempotencyKey": "new-sample"})
-        assert new.status_code == 201
-        queued = client.post(
-            f"/api/decks/{new.json()['docId']}/exports",
-            json={"revision": 1, "idempotencyKey": "first-export", "acceptLossy": True},
-        )
-        assert queued.status_code == 202
+    assert storage.path(artifact_key).read_bytes() == artifact
     engine.dispose()

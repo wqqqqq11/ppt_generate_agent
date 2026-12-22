@@ -7,7 +7,7 @@ from typing import Annotated, Literal
 
 from pydantic import Field, StringConstraints, model_validator
 
-from app.schemas.common import Id, Model, Short, Text
+from app.schemas.common import Id, Model, Short
 
 Nonempty = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=160)]
 
@@ -42,7 +42,7 @@ class TextbookView(Model):
 
 
 class GenerationRequest(Model):
-    schemaVersion: Literal["0.4.0"] = "0.4.0"
+    schemaVersion: Literal["0.5.0"] = "0.5.0"
     idempotencyKey: Id
     prompt: Annotated[str, StringConstraints(strip_whitespace=True, max_length=12000)] = ""
     textbook: TextbookSelection | None = None
@@ -51,14 +51,6 @@ class GenerationRequest(Model):
     materialIds: list[Id] = Field(default_factory=list, max_length=3)
     sourceMode: Literal["strict", "supplemented"] = "supplemented"
     acceptPartial: bool = False
-
-    @model_validator(mode="before")
-    @classmethod
-    def read_legacy_request(cls, value):
-        # Historical jobs retain their original JSON; retired fields never reach the model.
-        if isinstance(value, dict):
-            return {key: item for key, item in value.items() if key != "durationMin"}
-        return value
 
     @model_validator(mode="after")
     def teaching_input(self):
@@ -76,13 +68,6 @@ class PlannedStage(Model):
     name: Nonempty
     activities: list[Nonempty] = Field(min_length=1, max_length=6)
     assessment: Nonempty
-
-    @model_validator(mode="before")
-    @classmethod
-    def read_legacy_stage(cls, value):
-        if isinstance(value, dict):
-            return {key: item for key, item in value.items() if key != "durationMin"}
-        return value
 
 
 def answer_is_visible(answers: Sequence[str], visible: Sequence[str]) -> bool:
@@ -116,7 +101,7 @@ class LearningVisual(Model):
 
 class InitialDisplayPlan(Model):
     prompt: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)]
-    content: list[Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)]] = Field(default_factory=list, max_length=3)
+    content: list[Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)]] = Field(default_factory=list)
     support: Annotated[str, StringConstraints(max_length=100)] = ""
 
 
@@ -143,10 +128,6 @@ class PageTeachingPlan(Model):
             raise ValueError("答案揭示必须明确答案要点或待揭示的图片标签")
         if self.contentKind != "text" and self.materials:
             raise ValueError("表格、公式和图片活动分别成页")
-        if len(self.materials) > 1 and self.firstDisplay.content:
-            raise ValueError("多图活动用任务、图片标签和支架组织，不附加 content")
-        if self.answerPlan and len(self.firstDisplay.content) > 2:
-            raise ValueError("需要答案揭示的页面最多保留两条学习提示")
         if len(self.materials) > 1 and len(self.answerPlan) > 1:
             raise ValueError("多图页面仅保留一句简短揭示答案")
         if len(self.materials) == 1 and labels and self.answerPlan:
@@ -190,13 +171,6 @@ class TeachingOutline(Model):
     stages: list[PlannedStage] = Field(min_length=2, max_length=8)
     pages: Sequence[OutlinePage] = Field(min_length=4, max_length=20)
 
-    @model_validator(mode="before")
-    @classmethod
-    def read_legacy_outline(cls, value):
-        if isinstance(value, dict):
-            return {key: item for key, item in value.items() if key != "lessonFocus"}
-        return value
-
     @model_validator(mode="after")
     def page_stages(self):
         if any(page.stageIndex >= len(self.stages) for page in self.pages):
@@ -209,34 +183,6 @@ class TeachingOutline(Model):
 class SourceQuote(Model):
     blockId: Id
     quote: Annotated[str, StringConstraints(min_length=1, max_length=300)]
-
-
-class DraftPage(Model):
-    heading: Annotated[str, StringConstraints(max_length=48)] = ""
-    paragraphs: list[Annotated[str, StringConstraints(min_length=1, max_length=140)]] = Field(
-        min_length=1, max_length=5
-    )
-    notes: Text
-    columns: list[Short] = Field(default_factory=list, max_length=4)
-    rows: list[list[Short]] = Field(default_factory=list, max_length=5)
-    formula: Annotated[str, StringConstraints(max_length=300)] = ""
-    imageBlockId: Id | None = None
-    imageQuery: Annotated[str, StringConstraints(max_length=160)] = ""
-    citations: list[SourceQuote] = Field(default_factory=list, max_length=5)
-
-    @model_validator(mode="after")
-    def table_shape(self):
-        if bool(self.columns) != bool(self.rows):
-            raise ValueError("表头和数据行必须同时提供")
-        if any(len(row) != len(self.columns) for row in self.rows):
-            raise ValueError("表格列数不一致")
-        if sum(bool(value) for value in (self.columns, self.formula, self.imageBlockId)) > 1:
-            raise ValueError("每页只能选择一种主要视觉元素")
-        return self
-
-
-class CourseDraft(Model):
-    pages: list[DraftPage] = Field(min_length=4, max_length=20)
 
 
 class ClassroomPlannedPage(OutlinePage):
@@ -297,7 +243,7 @@ class LearningActivity(Model):
     prompt: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)]
     content: list[
         Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)]
-    ] = Field(default_factory=list, max_length=3)
+    ] = Field(default_factory=list)
     responseFrame: Annotated[str, StringConstraints(max_length=100)] = ""
     answer: list[
         Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)]
@@ -306,16 +252,10 @@ class LearningActivity(Model):
 
     @model_validator(mode="after")
     def classroom_capacity(self):
-        if len(self.materials) > 1 and self.content:
-            raise ValueError(
-                "多图活动用 prompt 说明任务、responseFrame 提供支架，不再附加大段 content"
-            )
         if self.kind in {"cover", "model", "summary"} and self.answer:
             raise ValueError(
                 "封面、示范和总结的目标语言放入 content；answer 专用于等待学生作答后的揭示"
             )
-        if self.answer and len(self.content) > 2:
-            raise ValueError("需要答案揭示的页面最多保留两条学习提示")
         if len(self.materials) > 1 and len(self.answer) > 1:
             raise ValueError("多图页面仅保留一句简短揭示答案")
         if len(self.materials) == 1 and self.materials[0].label and self.answer:
@@ -348,7 +288,7 @@ class ClassroomDraft(Model):
 
 class PlannedPageContent(Model):
     pageId: Id
-    content: list[Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)]] = Field(default_factory=list, max_length=3)
+    content: list[Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)]] = Field(default_factory=list)
     answer: list[Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)]] = Field(default_factory=list, max_length=2)
     columns: list[Short] = Field(default_factory=list, max_length=4)
     rows: list[list[Short]] = Field(default_factory=list, max_length=5)
@@ -372,11 +312,6 @@ class PlannedClassroomContent(Model):
         if len({page.pageId for page in self.pages}) != len(self.pages):
             raise ValueError("正文页面 ID 不能重复")
         return self
-
-
-class PlannedContentBatch(PlannedClassroomContent):
-    """One writer request; the assembled whole lesson still requires 4–20 pages."""
-    pages: list[PlannedPageContent] = Field(min_length=1, max_length=20)
 
 
 class MaterialIssue(Model):
@@ -428,3 +363,7 @@ class GenerationView(Model):
 
 class ConfirmOutline(Model):
     planHash: Annotated[str, StringConstraints(pattern=r"^[a-f0-9]{64}$")]
+
+
+class RegenerateOutline(ConfirmOutline):
+    idempotencyKey: Id

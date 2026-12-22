@@ -7,7 +7,7 @@ from pydantic import BaseModel, ValidationError
 
 from app.core.errors import AppError
 from app.core.settings import Settings
-from app.services import llm
+from app.services.model import client as llm
 
 
 class Result(BaseModel):

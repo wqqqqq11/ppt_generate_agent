@@ -1,24 +1,19 @@
-"""Opt-in real PostgreSQL migration and concurrent-commit checks; unique temporary schema."""
+"""Opt-in real PostgreSQL migration and textbook vector checks; unique temporary schema."""
 
 import hashlib
 import os
-from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import pytest
 from alembic import command
 from alembic.config import Config
 from PIL import Image
-from sqlalchemy import create_engine, func, inspect, select, text
+from sqlalchemy import create_engine, inspect, text
 
-from app.core.errors import AppError
-from app.core.settings import Settings
 from app.core.storage import LocalStorage
 from app.repositories.database import make_sessions
-from app.repositories.models import Revision
-from app.schemas.document import CommandRequest
-from app.services.documents import commit_command, create_sample, new_id
-from app.services.textbook_images import TextbookManifest, import_images, search_images
+from app.core.identifiers import new_id
+from app.services.textbooks.images import TextbookManifest, import_images, search_images
 
 
 @pytest.fixture
@@ -45,12 +40,7 @@ def postgres(tmp_path):
             for name in ("decks", "assets", "exports"):
                 assert "owner_id" not in {column["name"] for column in inspector.get_columns(name)}
         sessions = make_sessions(engine)
-        settings = Settings(
-            _env_file=None, app_profile="test", database_url=url, data_root=tmp_path
-        )
-        with sessions() as db:
-            doc = create_sample(db, "initial", LocalStorage(tmp_path), settings)
-        yield sessions, doc
+        yield sessions
     finally:
         engine.dispose()
         assert schema.startswith("ppt_test_") and schema[9:].isalnum()
@@ -59,35 +49,8 @@ def postgres(tmp_path):
         admin.dispose()
 
 
-def test_postgres_migration_and_concurrent_revision(postgres):
-    sessions, doc = postgres
-
-    def writer(index):
-        with sessions() as db:
-            try:
-                result = commit_command(
-                    db,
-                    doc.docId,
-                    CommandRequest(
-                        baseRevision=1,
-                        idempotencyKey=f"writer-{index}",
-                        reason="Concurrent test",
-                        operations=[{"op": "renameDeck", "title": f"Writer {index}"}],
-                    ),
-                )
-                return result.revision
-            except AppError as error:
-                return error.code
-
-    with ThreadPoolExecutor(max_workers=2) as pool:
-        results = list(pool.map(writer, [1, 2]))
-    assert sorted(map(str, results)) == ["2", "revision_conflict"]
-    with sessions() as db:
-        assert db.scalar(select(func.count()).select_from(Revision)) == 2
-
-
 def test_textbook_import_reuses_vectors_and_search_is_unit_scoped(postgres, tmp_path):
-    sessions, _ = postgres
+    sessions = postgres
     root = tmp_path / "library"
     storage = LocalStorage(tmp_path / "data")
     for unit in ("unit-01", "unit-02"):

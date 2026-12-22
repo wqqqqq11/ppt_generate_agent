@@ -27,16 +27,21 @@ class Settings(BaseSettings):
     llm_api_key: SecretStr = SecretStr("")
     llm_base_url: str = ""
     llm_model: str = ""
-    llm_timeout_seconds: int = Field(default=180, ge=5, le=180)
+    llm_timeout_seconds: int = Field(default=520, ge=5, le=520)
     llm_max_tokens: int = Field(default=32768, ge=1)
     llm_schema_retries: int = Field(default=3, ge=0, le=5)
     llm_json_mode: bool = False
     llm_diagnostic_max_output_bytes: int = Field(default=262144, ge=4096, le=2097152)
     llm_diagnostic_max_issues: int = Field(default=200, ge=1, le=2000)
-    generation_lease_seconds: int = Field(default=900, ge=600, le=1800)
+    generation_lease_seconds: int = Field(default=1500, ge=600, le=3600)
     max_active_generations: int = Field(default=2, ge=1, le=10)
     material_max_bytes: int = Field(default=10 * 1024 * 1024, ge=1024, le=20 * 1024 * 1024)
     material_parse_timeout_seconds: int = Field(default=45, ge=5, le=90)
+    template_max_bytes: int = Field(default=50 * 1024 * 1024, ge=1024, le=100 * 1024 * 1024)
+    pptx_max_unpacked_bytes: int = Field(default=300 * 1024 * 1024, ge=1024)
+    native_render_timeout_seconds: int = Field(default=120, ge=10, le=600)
+    native_soffice: str = "soffice"
+    native_pdftoppm: str = "pdftoppm"
     allowed_origins: list[str] = [
         "http://localhost:5173",
         "http://127.0.0.1:5173",
@@ -44,14 +49,6 @@ class Settings(BaseSettings):
         "http://localhost:8000",
     ]
     allowed_hosts: list[str] = ["localhost", "127.0.0.1", "testserver"]
-    render_timeout_seconds: int = Field(default=45, ge=5, le=120)
-    export_lease_seconds: int = Field(default=180, ge=60, le=600)
-    max_active_exports: int = Field(
-        default=2,
-        ge=1,
-        le=10,
-        validation_alias=AliasChoices("max_active_exports", "max_active_exports_per_user"),
-    )
     max_decks: int = Field(
         default=100,
         ge=1,
