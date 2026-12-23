@@ -1,10 +1,11 @@
-"""Lease-backed automatic scanning, binding and validated template publication."""
+"""Lease-backed scanning, binding and original-source preview publication."""
 
 import json
 import logging
 from datetime import timedelta
 from time import perf_counter
 
+from pydantic import ValidationError
 from sqlalchemy import and_, or_, update
 
 from app.core.errors import AppError
@@ -17,10 +18,12 @@ from app.schemas.template_recognition import RecognizedPage
 from app.services.model.client import generate_json
 from app.services.model.diagnostics import ModelDiagnostics
 from app.services.pptx.render import render_native
-from app.services.pptx.scan import scan
+from app.services.pptx.scan import SCAN_VERSION, scan
 from app.services.templates.bindings import compile_bindings, compile_page
 from app.services.templates.recognition import RECOGNIZER, recognition_context
 from app.services.templates.registry import read_source, require_template
+from app.services.templates.naming import validate_named_template
+from app.services.templates.diagnostics import log_template_failure
 from app.services.templates.validation import validate_bindings
 from app.services.workspace import lock_workspace
 
@@ -65,8 +68,9 @@ def run_template_import(template_id, settings, sessions):
         with sessions() as db:
             current = require_template(db, template_id)
             payload = read_source(current, settings)
-        if stage == "scanning":
+        if stage == "scanning" or scanned.get("scannerVersion") != SCAN_VERSION:
             scanned = scan(payload, settings)
+            validate_named_template(scanned)
             report.update(stage="binding", completedPages=0, recognitions=[])
             report.pop("pendingRepair", None)
             report.pop("excludedPages", None)
@@ -81,34 +85,27 @@ def run_template_import(template_id, settings, sessions):
                     context["repair"] = pending_repair
                 required_role = pending_repair.get("requiredRole")
                 previous_role = pending_repair.get("previousRecognition", {}).get("role")
-                if required_role is None and previous_role in {"cover", "summary"}:
+                if required_role is None and previous_role in {"cover", "ending", "contents"}:
                     required_role = previous_role
                 recognition = generate_json(settings, RecognizedPage, RECOGNIZER, context, model=settings.llm_model, endpoint=settings.llm_base_url, deadline=perf_counter() + max(0, (lease_until - now()).total_seconds() - 30), diagnostics=diagnostics)
                 raw = recognition.model_dump(mode="json")
                 LocalStorage(settings.data_root).publish(f"data/native-templates/{template_id}/processing/attempt-{attempt}/page-{index + 1}.json", json.dumps(raw, ensure_ascii=False).encode())
-                if required_role is None and recognition.role in {"cover", "summary"}:
+                if required_role is None and recognition.role in {"cover", "ending", "contents"}:
                     required_role = recognition.role
                 try:
                     if required_role is not None and recognition.role != required_role:
-                        raise AppError(422, "template_bookend_role_changed", "修复不能把已识别的封面或总结页改为正文或参考页", expectedRole=required_role, actualRole=recognition.role)
+                        raise AppError(422, "template_bookend_role_changed", "修复不能通过改变已识别的特殊页面用途回避错误", expectedRole=required_role, actualRole=recognition.role)
                     prototype = compile_page(scanned["slides"][index], recognition)
                     check = validate_bindings(NativeBindings(templateId=template_id, name=name, sourceSha256=source_sha, prototypes=[prototype]), scanned) if prototype.enabled else {"valid": True}
                     if not check["valid"]:
                         raise AppError(422, "template_automatic_binding_invalid", "自动绑定未通过原生对象校验", issues=check["issues"])
                 except (AppError, ValidationError) as error:
                     issues = {"code": error.code, "message": error.message, **error.details} if isinstance(error, AppError) else {"code": "template_recognition_schema", "message": "自动绑定配置不符合严格协议", "issues": error.errors(include_input=False, include_context=False, include_url=False)}
+                    log_template_failure(template_id, stage, attempt, issues, scanned, page_number=index + 1)
                     if phase_attempts[phase] < 3:
                         report["pendingRepair"] = {"previousRecognition": raw, "validation": issues, "requiredRole": required_role}
                         return _checkpoint(sessions, template_id, attempt, status="queued", report=report)
-                    if required_role is not None:
-                        role_label = "封面" if required_role == "cover" else "总结"
-                        raise AppError(422, "template_bookend_binding_failed", f"原第 {index + 1} 页{role_label}自动绑定仍未通过校验，模板未启用；原页和解析结果已保留", pageNumber=index + 1, role=required_role, validation=issues) from error
-                    # A source page is a prototype, not a required output page.
-                    # Keep its original file and record why it cannot safely be
-                    # reused; never publish an invalid or guessed binding.
-                    raw = {"name": recognition.name, "role": "reference", "reason": "原生区域无法安全自动绑定", "objects": [{"objectIndex": i, "usage": "fixed", "sources": []} for i in range(len(scanned["slides"][index]["objects"]))]}
-                    report["excludedPages"] = [*report.get("excludedPages", []), {"pageNumber": index + 1, "recognizedRole": recognition.role, "validation": issues}]
-                    logger.warning("template_page_not_reusable template_id=%s page_number=%s", template_id, index + 1)
+                    raise AppError(422, "template_named_binding_failed", f"原第 {index + 1} 页绑定仍未通过校验，模板未启用；命名声明和解析结果已保留", pageNumber=index + 1, role=required_role or recognition.role, validation=issues) from error
                 recognitions.append(raw)
                 report.update(recognitions=recognitions, completedPages=len(recognitions))
                 report.pop("pendingRepair", None)
@@ -127,6 +124,8 @@ def run_template_import(template_id, settings, sessions):
         check = validate_bindings(bindings, scanned)
         if not check["valid"]:
             raise AppError(422, "template_automatic_binding_invalid", "模板自动校验失败，未发布模板", issues=check["issues"])
+        # Preview the original PPTX only. Import does not fill examples or run
+        # rendered text-bound checks; actual generation keeps its own checks.
         preview = render_native(payload, settings, len(scanned["slides"]))
         packed = bindings.model_dump(mode="json")
         binding_sha = fingerprint(packed)
@@ -137,15 +136,23 @@ def run_template_import(template_id, settings, sessions):
         storage.publish(f"{base}/bindings.json", json.dumps(packed, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode())
         active = {"templateId": template_id, "sourceKey": f"{base}/template.pptx", "sourceSha256": source_sha, "bindingsKey": f"{base}/bindings.json", "bindingsSha256": binding_sha, "packageFingerprint": pair_sha}
         report.update(stage="complete", preview=preview, validation=check)
+        # Discard obsolete acceptance results when an older import is retried.
+        report.pop("sampleValidation", None)
         report.pop("error", None)
         result = _checkpoint(sessions, template_id, attempt, status="enabled", source_key=active["sourceKey"], active_input=active, bindings=packed, etag=pair_sha, report=report)
         if result:
             logger.info("template_import_completed template_id=%s source_key=%s", template_id, source_key)
         return result
     except Exception as error:
+        with sessions() as db:
+            current = db.get(NativeTemplate, template_id)
+            if current is None or current.status in {"deleted", "cancelled"} or current.import_attempt != attempt:
+                logger.info("template_import_stopped template_id=%s attempt=%s", template_id, attempt)
+                return False
         code = error.code if isinstance(error, AppError) else "template_import_failed"
         message = error.message if isinstance(error, AppError) else "PPT 自动解析未完成，请重试；上传原件已保留"
-        logger.error("template_import_failed template_id=%s stage=%s code=%s", template_id, stage, code, exc_info=not isinstance(error, AppError))
+        log_template_failure(template_id, stage, attempt, {"code": code, "message": message, "details": error.details if isinstance(error, AppError) else {}}, scanned, level=logging.ERROR)
+        logger.error("template_import_failed template_id=%s stage=%s code=%s reason=%r", template_id, stage, code, message, exc_info=not isinstance(error, AppError))
         report.update(resumeStage=stage, error={"code": code, "message": message, "details": error.details if isinstance(error, AppError) else {"exceptionType": type(error).__name__}, **diagnostics.error_details()})
         _checkpoint(sessions, template_id, attempt, status="failed", active_input=None, report=report)
         return False

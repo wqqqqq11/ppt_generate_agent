@@ -841,7 +841,7 @@ export interface components {
         /** NativeRuntimeConfig */
         NativeRuntimeConfig: {
             /** Maxuploadbytes */
-            maxUploadBytes: number;
+            maxUploadBytes: null;
             /**
              * Editor
              * @default browser-native
@@ -1221,6 +1221,20 @@ export interface components {
              */
             limitation: string;
         };
+        /** WebTransition */
+        WebTransition: {
+            effect: "none" | "cut" | "fade" | "push" | "wipe" | "cover" | "uncover" | "split";
+            sourceEffect: string;
+            direction: "left" | "right" | "up" | "down";
+            orientation: "horizontal" | "vertical";
+            outward: boolean;
+            throughBlack: boolean;
+            durationMs: number;
+            advanceOnClick: boolean;
+            advanceAfterMs: number | null;
+            approximated: boolean;
+            parameters: { [key: string]: string };
+        };
         /** WebPage */
         WebPage: {
             /** Id */
@@ -1229,6 +1243,7 @@ export interface components {
             title: string;
             /** Backgroundurl */
             backgroundUrl: string;
+            transition?: components["schemas"]["WebTransition"];
             /** Objects */
             objects: components["schemas"]["WebObject"][];
             /** Warnings */

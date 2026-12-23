@@ -4,3 +4,4 @@
 .native-presentation{position:relative;grid-template-rows:minmax(0,1fr) auto auto}.native-presentation .presentation-board{max-height:100%;overflow:auto}.native-presentation .presentation-controls .secondary{color:var(--ink)}.native-presentation .presentation-message{padding:24px;text-align:center;line-height:1.8}.native-presentation .presentation-error{z-index:5;line-height:1.7;overflow-wrap:anywhere}
 .native-presentation .presentation-board{height:100%;overflow:hidden}
 .presentation-animation-note{margin:0 auto;max-width:960px;text-align:center;font-size:12px;line-height:1.7;color:#d4e1da;overflow-wrap:anywhere}
+.native-presentation .presentation-stage{container-type:size;width:100%}.native-presentation .presentation-board{max-width:100%}

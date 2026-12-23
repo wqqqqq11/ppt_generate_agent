@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, File, Query, UploadFile
+from fastapi import APIRouter, Depends, File, Query, Response, UploadFile
 from fastapi.responses import FileResponse
 from sqlalchemy import select
 
@@ -6,11 +6,11 @@ from app.core.errors import AppError
 from app.core.storage import LocalStorage
 from app.core.time import now
 from app.repositories.models import Command, NativeTemplate, Revision
-from app.schemas.native_template import NativeDeck, NativeRuntimeConfig, NativeTemplateSummary, RestoreNativeRevision
+from app.schemas.native_template import NativeBindings, NativeDeck, NativeRuntimeConfig, NativeTemplateSummary, RestoreNativeRevision
 from app.services.courseware.revisions import native_revision, revision_bytes
 from app.core.identifiers import fingerprint, new_id
 from app.services.workspace import lock_workspace
-from app.services.templates.registry import cancel_template, import_template, require_template, retry_template, template_view
+from app.services.templates.registry import cancel_template, delete_template, import_template, require_template, retry_template, template_view
 from app.schemas.native_web import WebPresentation, WebSave
 from app.services.courseware.views import public_view, web_view
 from app.services.courseware.editing import save_web
@@ -28,22 +28,27 @@ def native_router(settings, sessions):
 
     @router.get("/native/config", response_model=NativeRuntimeConfig)
     def config():
-        return NativeRuntimeConfig(maxUploadBytes=settings.template_max_bytes)
+        return NativeRuntimeConfig(maxUploadBytes=None)
 
     @router.get("/templates", response_model=list[NativeTemplateSummary])
     def templates(enabled: bool = False, db=Depends(session)):
-        query = select(NativeTemplate).order_by(NativeTemplate.created_at.desc(), NativeTemplate.id)
+        query = select(NativeTemplate).where(NativeTemplate.status != "deleted").order_by(NativeTemplate.created_at.desc(), NativeTemplate.id)
         if enabled:
-            query = query.where(NativeTemplate.status == "enabled")
+            query = query.where(NativeTemplate.status == "enabled", NativeTemplate.bindings["schemaVersion"].as_string() == NativeBindings.model_fields["schemaVersion"].default)
         return [template_view(row) for row in db.scalars(query)]
 
     @router.post("/templates", response_model=NativeTemplateSummary, status_code=202)
     def upload(idempotencyKey: str = Query(pattern=r"^[a-zA-Z0-9_-]{1,80}$"), file: UploadFile = File(...), db=Depends(session)):
-        return template_view(import_template(db, settings, file.filename or "", file.file.read(settings.template_max_bytes + 1), idempotencyKey))
+        return template_view(import_template(db, settings, file.filename or "", file.file.read(), idempotencyKey))
 
     @router.get("/templates/{template_id}", response_model=NativeTemplateSummary)
     def template(template_id: str, db=Depends(session)):
         return template_view(require_template(db, template_id))
+
+    @router.delete("/templates/{template_id}", status_code=204, response_class=Response)
+    def remove_template(template_id: str, db=Depends(session)):
+        delete_template(db, template_id)
+        return Response(status_code=204)
 
     @router.post("/templates/{template_id}/retry", response_model=NativeTemplateSummary)
     def retry_import(template_id: str, db=Depends(session)):

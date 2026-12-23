@@ -51,15 +51,15 @@ def resolve(part, target):
 
 class Package:
     def __init__(self, payload, settings):
-        if not payload or len(payload) > settings.template_max_bytes:
-            raise AppError(413, "pptx_size", "PPTX 文件为空或超过上传大小上限")
+        if not payload:
+            raise AppError(422, "pptx_empty", "原生 PPTX 文件为空", actualBytes=0)
         self.parts = {}
         self._xml_cache = {}
         try:
             with zipfile.ZipFile(io.BytesIO(payload)) as archive:
                 entries = archive.infolist()
-                if len(entries) > 20000 or sum(i.file_size for i in entries) > settings.pptx_max_unpacked_bytes:
-                    raise AppError(422, "pptx_size", "PPTX 解压大小或资源数量超过上限")
+                if len(entries) > 20000:
+                    raise AppError(422, "pptx_resource_count", "PPTX 包内资源数量超过处理上限", actualEntries=len(entries), limitEntries=20000)
                 for info in entries:
                     name = info.filename
                     if info.is_dir():
@@ -67,7 +67,7 @@ class Package:
                     if name in self.parts or name.startswith("/") or "\\" in name or any(p in {"", ".", ".."} for p in name.split("/")) or info.flag_bits & 1:
                         raise AppError(422, "pptx_package", "PPTX 包含重复、加密或不安全的文件条目")
                     if info.file_size > 1024 * 1024 and info.file_size > max(info.compress_size, 1) * 1000:
-                        raise AppError(422, "pptx_size", "PPTX 压缩比例异常")
+                        raise AppError(422, "pptx_compression_ratio", "PPTX 包内资源压缩比例异常", part=name, uncompressedBytes=info.file_size, compressedBytes=info.compress_size)
                     if any(tag in name.lower() for tag in ("vbaproject", "activex/", "externallinks/", "_xmlsignatures/")):
                         raise AppError(422, "pptx_active_content", "不支持含宏、ActiveX、外部数据连接或数字签名的模板")
                     data = archive.read(info)
@@ -169,6 +169,8 @@ class Package:
                     types.remove(node)
             self.parts["[Content_Types].xml"] = encoded(types)
         out = io.BytesIO()
+        if len(self.parts) > 20000:
+            raise AppError(422, "pptx_resource_count", "PPTX 包内资源数量超过处理上限", actualEntries=len(self.parts), limitEntries=20000)
         with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as archive:
             for name, data in self.parts.items():
                 archive.writestr(name, data)

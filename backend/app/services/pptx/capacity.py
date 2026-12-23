@@ -13,12 +13,21 @@ def capacity(obj, slot):
     if index >= len(obj["styles"]):
         raise AppError(422, "native_style", "指定的格式继承段落不存在", slotId=slot.id)
     style, frame = dict(obj["styles"][index]), obj["frame"]
+    rich_text = obj.get("richText", [])
+    if rich_text and slot.target.run is None:
+        paragraphs = [slot.target.paragraph] if slot.target.paragraph is not None else range(len(obj["styles"]))
+        selected_styles = [run for paragraph in paragraphs for run in obj["runStyles"][paragraph]]
+        for key in ("fontSizePt", "lineHeightPt"):
+            values = [run.get(key) for run in selected_styles]
+            if not values or any(value is None or value <= 0 for value in values):
+                raise AppError(422, "native_style", "混合格式片段的字号或行高无法解析", slotId=slot.id)
+            style[key] = max(values)
     if slot.target.paragraph is None and not slot.allowParagraphChange:
         for key in ("fontSizePt", "lineHeightPt", "paragraphAfterPt"):
             candidates = [p[key] for p in obj["styles"] if p[key] is not None]
             if len(candidates) != len(obj["styles"]):
                 raise AppError(422, "native_style", "部分原生段落的有效样式无法解析", slotId=slot.id)
-            style[key] = max(candidates)
+            style[key] = max(style[key] or 0, max(candidates))
     if slot.target.run is not None and slot.target.paragraph is not None:
         try:
             style = dict(obj["runStyles"][slot.target.paragraph][slot.target.run])
@@ -52,7 +61,10 @@ def capacity(obj, slot):
                 reserved_units += text_units(value) * other_size / style["fontSizePt"]
     units_per_line = max(0, width_pt / style["fontSizePt"])
     lines = max(0, math.floor(height_pt / style["lineHeightPt"]))
-    return {"unitsPerLine": units_per_line, "lines": lines, "reservedUnits": reserved_units, "availableUnits": max(0, units_per_line * lines - reserved_units), "fontSizePt": style["fontSizePt"], "lineHeightPt": style["lineHeightPt"], "paragraphAfterPt": style["paragraphAfterPt"], "heightPt": max(0, height_pt), "maxItems": slot.maxItems}
+    result = {"unitsPerLine": units_per_line, "lines": lines, "reservedUnits": reserved_units, "availableUnits": max(0, units_per_line * lines - reserved_units), "fontSizePt": style["fontSizePt"], "lineHeightPt": style["lineHeightPt"], "paragraphAfterPt": style["paragraphAfterPt"], "heightPt": max(0, height_pt), "maxItems": slot.maxItems}
+    if rich_text:
+        result["richText"] = rich_text
+    return result
 
 
 def text_units(text):

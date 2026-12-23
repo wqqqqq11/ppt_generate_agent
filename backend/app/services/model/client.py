@@ -14,7 +14,23 @@ from app.services.model.diagnostics import ModelDiagnostics, standalone_diagnost
 logger = logging.getLogger("ppt_agent.llm")
 # The locked SDK honors provider Retry-After delays of up to two minutes.
 SDK_RETRY_DELAY_BUDGET_SECONDS = 120
-MODEL_CONTEXT_MAX_BYTES = 100_000
+MODEL_CONTEXT_MAX_BYTES = 100_0000
+
+
+def response_format(settings, contract):
+    if settings.llm_strict_schema:
+        def strict(node):
+            if isinstance(node, list):
+                return [strict(item) for item in node]
+            if not isinstance(node, dict):
+                return node
+            result = {key: strict(value) for key, value in node.items() if key != "default"}
+            if "properties" in result:
+                result["required"] = list(result["properties"])
+                result["additionalProperties"] = False
+            return result
+        return {"type": "json_schema", "json_schema": {"name": contract.__name__, "strict": True, "schema": strict(contract.model_json_schema())}}
+    return {"type": "json_object"} if settings.llm_json_mode else omit
 
 
 def model_context_bytes(contract, user) -> int:
@@ -55,6 +71,7 @@ def generate_json(
     endpoint,
     deadline=None,
     diagnostics: ModelDiagnostics | None = None,
+    reasoning_effort=None,
 ):
     started = perf_counter()
     diagnostics = diagnostics if diagnostics is not None else standalone_diagnostics(settings)
@@ -70,6 +87,7 @@ def generate_json(
             deadline=deadline,
             diagnostics=diagnostics,
             call_id=call_id,
+            reasoning_effort=reasoning_effort,
         )
         logger.info(
             "model_output_validated contract=%s duration_ms=%s",
@@ -99,6 +117,7 @@ def _generate_json(
     deadline=None,
     diagnostics: ModelDiagnostics,
     call_id: str,
+    reasoning_effort=None,
 ):
     require_model(settings)
     schema = json.dumps(contract.model_json_schema(), ensure_ascii=False)
@@ -154,7 +173,8 @@ def _generate_json(
                     model=model,
                     messages=messages,
                     max_tokens=settings.llm_max_tokens,
-                    response_format={"type": "json_object"} if settings.llm_json_mode else omit,
+                    response_format=response_format(settings, contract),
+                    reasoning_effort=reasoning_effort or omit,
                 )
             except APITimeoutError:
                 raise AppError(504, "model_timeout", "模型响应超时，可重试或减少页数") from None

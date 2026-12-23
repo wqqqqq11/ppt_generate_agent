@@ -8,6 +8,7 @@ from app.schemas.common import Id, Model
 from app.schemas.generation import LearningVisual, Nonempty, PageTeachingPlan, SourceQuote, TeachingOutline
 from app.schemas.native_template import NativePrototype, Sha256, SourceField
 from app.schemas.assets import PreparedVisual
+from app.schemas.rich_text import NativeTextFormatting
 
 PageTitle = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=48)]
 
@@ -47,6 +48,33 @@ class NativePageTeaching(Model):
     pageId: Id
     title: PageTitle
     teaching: PageTeachingPlan
+    textFormatting: list[NativeTextFormatting] = Field(default_factory=list, max_length=200)
+
+    @model_validator(mode="before")
+    @classmethod
+    def canonical_display_fields(cls, value):
+        """Normalize only known, lossless spelling/location mistakes."""
+        if not isinstance(value, dict) or not isinstance(value.get("teaching"), dict):
+            return value
+        data = dict(value)
+        teaching = dict(data["teaching"])
+        display = teaching.get("firstDisplay")
+        if not isinstance(display, dict):
+            return value
+        display = dict(display)
+        if "task" in display and ("prompt" not in display or display["prompt"] == display["task"]):
+            display["prompt"] = display.pop("task")
+        if "answerReveal" in display and ("answerReveal" not in teaching or teaching["answerReveal"] == display["answerReveal"]):
+            teaching["answerReveal"] = display.pop("answerReveal")
+        teaching["firstDisplay"] = display
+        data["teaching"] = teaching
+        return data
+
+    @model_validator(mode="after")
+    def unique_formatting(self):
+        if len({item.slotId for item in self.textFormatting}) != len(self.textFormatting):
+            raise ValueError("同一原生区域只能配置一次文字格式分配")
+        return self
 
 
 class NativeTeachingBatch(Model):
@@ -70,8 +98,8 @@ class NativeSequencePage(Model):
 
 class NativeRegionValues(Model):
     field: SourceField
-    texts: list[Annotated[str, StringConstraints(max_length=100)]] = Field(default_factory=list)
-    images: list[LearningVisual] = Field(default_factory=list, max_length=3)
+    texts: list[Annotated[str, StringConstraints(max_length=100)]] = Field(default_factory=list, max_length=200, description="只返回出错区域内此来源的新文字，不返回整页数组或空字符串占位。")
+    images: list[LearningVisual] = Field(default_factory=list, max_length=20, description="只返回出错区域对应的图片，不返回其他区域的图片。")
 
     @model_validator(mode="after")
     def field_type(self):
@@ -83,10 +111,13 @@ class NativeRegionValues(Model):
 class NativeRegionRepair(Model):
     pageId: Id
     regionId: Id
-    changes: list[NativeRegionValues] = Field(min_length=1, max_length=7)
+    changes: list[NativeRegionValues] = Field(default_factory=list, max_length=7)
+    textFormatting: NativeTextFormatting | None = None
 
     @model_validator(mode="after")
     def unique_fields(self):
+        if not self.changes and self.textFormatting is None:
+            raise ValueError("局部修复须修改文字来源或格式分配")
         if len({change.field for change in self.changes}) != len(self.changes):
             raise ValueError("同一来源只能修改一次")
         return self
@@ -118,7 +149,7 @@ class NativeBlueprint(Model):
     layoutId: Id
     prototype: NativePrototype
     regions: dict
-    materials: list[PreparedVisual] = Field(default_factory=list, max_length=3)
+    materials: list[PreparedVisual] = Field(default_factory=list, max_length=20)
 
 
 class NativePageLayoutValidation(Model):

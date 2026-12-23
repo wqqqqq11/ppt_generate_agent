@@ -17,9 +17,11 @@ from app.services.pptx.mutations import image_fill, read_image, replace_text, wr
 from app.services.pptx.package import Package, encoded, first, objects, xpath
 from app.services.pptx.render import render_native
 from app.services.pptx.scan import scan
+from app.services.pptx.transitions import browser_transition
 
 logger = logging.getLogger("ppt_agent.native_web")
-POLICY = "browser-native/2"
+POLICY = "browser-native/3"
+PREVIOUS_POLICY = "browser-native/2"
 
 
 def _frame(frame, width, height):
@@ -53,7 +55,7 @@ def _build_view(payload, settings):
     for slide in scanned["slides"]:
         part, root = roots[slide["slideId"]]
         by_id = objects(root)
-        page = {"id": slide["slideId"], "title": f"第 {slide['pageNumber']} 页", "objects": [], "warnings": []}
+        page = {"id": slide["slideId"], "title": f"第 {slide['pageNumber']} 页", "objects": [], "warnings": [], "transition": browser_transition(root).model_dump(mode="json")}
         for obj in slide["objects"]:
             shape = by_id[obj["id"]]
             frame = obj["frame"]
@@ -120,6 +122,18 @@ def _build_view(payload, settings):
     return {"policy": POLICY, "sourceSha256": digest(payload), "aspect": scanned["widthEmu"] / scanned["heightEmu"], "pages": pages}
 
 
+def _upgrade_view(previous, payload, settings):
+    """Reuse existing canvas/background assets; only derive new playback metadata."""
+    slides = Package(payload, settings).slides()
+    if [page.get("id") for page in previous.get("pages", [])] != [slide[0] for slide in slides]:
+        raise AppError(409, "web_view_changed", "已有网页画布的页序与原生修订不一致")
+    upgraded = copy.deepcopy(previous)
+    for page, (_, _, _, root) in zip(upgraded["pages"], slides, strict=True):
+        page["transition"] = browser_transition(root).model_dump(mode="json")
+    upgraded["policy"] = POLICY
+    return upgraded
+
+
 def web_view(row, settings):
     storage = LocalStorage(settings.data_root)
     key = f"data/native-web/{row.pptx_sha256}/{POLICY.replace('/', '-')}/view.json"
@@ -133,7 +147,15 @@ def web_view(row, settings):
                 if result.get("sourceSha256") != row.pptx_sha256 or result.get("policy") != POLICY:
                     raise AppError(409, "web_view_changed", "网页画布缓存与当前 PPTX 不一致")
                 return result
-            result = _build_view(revision_bytes(row, settings), settings)
+            payload = revision_bytes(row, settings)
+            previous_path = storage.path(f"data/native-web/{row.pptx_sha256}/{PREVIOUS_POLICY.replace('/', '-')}/view.json")
+            if previous_path.is_file():
+                previous = json.loads(previous_path.read_bytes())
+                if previous.get("sourceSha256") != row.pptx_sha256 or previous.get("policy") != PREVIOUS_POLICY:
+                    raise AppError(409, "web_view_changed", "已有网页画布缓存与当前 PPTX 不一致")
+                result = _upgrade_view(previous, payload, settings)
+            else:
+                result = _build_view(payload, settings)
             storage.publish(key, json.dumps(result, ensure_ascii=False).encode())
             return result
     except Timeout as error:

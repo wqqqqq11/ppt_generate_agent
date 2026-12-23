@@ -10,10 +10,11 @@ from PIL import Image
 from app.core.errors import AppError
 from app.core.identifiers import digest, new_id
 from app.core.storage import LocalStorage
-from app.services.generation.regions import native_page_layout, validate_native_page
+from app.services.generation.regions import blueprint_text_formatting, native_page_layout, validate_native_page
 from app.services.pptx.images import image_canvas
 from app.services.pptx.mutations import replace_text, write_bound_picture
 from app.services.pptx.package import NS, Package, encoded, first, objects, rels_name, resolve, xml, xpath
+from app.services.templates.diagnostics import log_template_failure
 
 
 def replace_picture(package, slide_part, shape, slot, prepared, db, settings, frame=None):
@@ -33,7 +34,7 @@ def replace_picture(package, slide_part, shape, slot, prepared, db, settings, fr
         path = LocalStorage(settings.data_root).path(asset.storage_key)
         if not path.is_file() or digest(path.read_bytes()) != asset.sha256:
             raise AppError(409, "native_asset_hash", "教材图片原件缺失或指纹不一致")
-        payload, presentation = image_canvas(path.read_bytes(), frame, slot.imageFit)
+        payload, presentation = image_canvas(path.read_bytes(), frame, slot.imageFit, trim=slot.imageTrim)
     record = write_bound_picture(package, slide_part, shape, slot.operation, payload, frame=frame, description=prepared.visual.subject if prepared is not None else "")
     return {"objectId": slot.target.objectId, "operation": slot.operation, "assetId": prepared.asset.id if prepared else None, "mediaPart": record["mediaPart"], "mediaSha256": record["mediaSha256"], "relationshipId": record["relationshipId"], "presentation": presentation}
 
@@ -42,8 +43,16 @@ def fill_native(pptx, bindings, scanned, draft, blueprints, db, settings):
     package = Package(pptx, settings)
     originals = {sid: (part, root) for sid, _, part, root in package.slides()}
     presentation_rels = package.relationships("ppt/presentation.xml")
+    presentation_refs = {
+        value for node in package.presentation.iter() for key, value in node.attrib.items()
+        if key.startswith(f"{{{NS['r']}}}")
+    }
     for rel in list(presentation_rels):
-        if rel.get("Type", "").endswith("/slide"):
+        # Some exporters add unused presentation-level notes relationships.
+        # Their notes-to-slide backlinks keep original slides reachable after
+        # pruning. Generated slides handle their own notes below.
+        unused_notes = rel.get("Type", "").endswith("/notesSlide") and rel.get("Id") not in presentation_refs
+        if rel.get("Type", "").endswith("/slide") or unused_notes:
             presentation_rels.remove(rel)
     slide_list = first(package.presentation, "./p:sldIdLst")
     for item in list(slide_list):
@@ -54,8 +63,13 @@ def fill_native(pptx, bindings, scanned, draft, blueprints, db, settings):
     mappings, expected_texts, image_manifest, layout_pages = [], [], [], []
     untouched = {}
     for index, (page, blueprint) in enumerate(zip(draft.pages, blueprints, strict=True)):
-        values = validate_native_page(page, blueprint, scanned)
         prototype = blueprint.prototype
+        try:
+            values = validate_native_page(page, blueprint, scanned)
+        except AppError as error:
+            error.details.update(pageNumber=prototype.pageNumber, outputPageNumber=index + 1)
+            log_template_failure(bindings.templateId, "filling", None, {"code": error.code, "message": error.message, "details": error.details}, scanned)
+            raise
         original_part, original_root = originals[prototype.slideId]
         root = copy.deepcopy(original_root)
         root.set("show", "1")
@@ -87,16 +101,23 @@ def fill_native(pptx, bindings, scanned, draft, blueprints, db, settings):
         observed = {obj["id"]: obj for obj in scan_slide["objects"]}
         changed = set()
         expected = []
+        formatting = {item.slotId: item for item in blueprint_text_formatting(blueprint)}
         for slot in prototype.slots:
             shape = by_id[slot.target.objectId]
             if slot.kind == "text":
-                replace_text(shape, slot, values[slot.id])
+                try:
+                    replace_text(shape, slot, values[slot.id], formatting=formatting.get(slot.id))
+                except AppError as error:
+                    error.details.update(pageNumber=prototype.pageNumber, pageIndex=index, outputPageNumber=index + 1, objectId=slot.target.objectId, objectName=slot.name, slotId=slot.id)
+                    log_template_failure(bindings.templateId, "filling", None, {"code": error.code, "message": error.message, "details": error.details}, scanned)
+                    raise
                 expected.extend(values[slot.id])
             else:
                 try:
                     record = replace_picture(package, part, shape, slot, values[slot.id][0] if values[slot.id] else None, db, settings, observed[slot.target.objectId]["frame"])
                 except AppError as error:
-                    error.details.update(pageIndex=blueprint.pageIndex, slotId=slot.id)
+                    error.details.update(pageIndex=blueprint.pageIndex, pageNumber=prototype.pageNumber, outputPageNumber=index + 1, objectId=slot.target.objectId, objectName=slot.name, slotId=slot.id)
+                    log_template_failure(bindings.templateId, "filling", None, {"code": error.code, "message": error.message, "details": error.details}, scanned)
                     raise
                 if first(shape, "./p:blipFill/a:blip | ./p:spPr/a:blipFill/a:blip").get(f"{{{NS['r']}}}embed") != record["relationshipId"] or digest(package.parts[record["mediaPart"]]) != record["mediaSha256"]:
                     raise AppError(500, "native_image_write", "教材图片未正确写入原生对象及独立资源关系", pageIndex=index, slotId=slot.id)
@@ -158,8 +179,22 @@ def fill_native(pptx, bindings, scanned, draft, blueprints, db, settings):
         if original_package.parts[name] != package.parts[name]:
             raise AppError(500, "native_part_changed", "共享原生资源发生非预期修改", part=name)
         preserved_parts[name] = digest(package.parts[name])
-    if any(part in package.parts for part, _ in originals.values()):
-        raise AppError(500, "native_unused_slide", "未使用的模板原页仍被引用，拒绝发布")
+    retained = {slide["part"]: slide["pageNumber"] for slide in scanned["slides"] if slide["part"] in package.parts}
+    if retained:
+        issues = []
+        for name in sorted(package.parts):
+            if not name.endswith(".rels"):
+                continue
+            owner = "" if name == "_rels/.rels" else name.replace("/_rels/", "/")[:-5]
+            for rel in xml(package.parts[name]):
+                if rel.get("TargetMode") == "External":
+                    continue
+                target = resolve(owner, rel.get("Target", ""))
+                if target in retained:
+                    issues.append({"code": "native_unused_slide", "pageNumber": retained[target], "part": target, "message": f"模板原页仍被 {owner or '_rels/.rels'} 的关系 {rel.get('Id')} 引用"})
+        failure = {"code": "native_unused_slide", "message": "未使用的模板原页仍被引用，拒绝发布", "issues": issues}
+        log_template_failure(bindings.templateId, "filling", None, failure, scanned)
+        raise AppError(500, failure["code"], failure["message"], issues=issues)
     final_package = Package(result, settings)
     if sum(len(blueprint.materials) for blueprint in blueprints) != sum(record["assetId"] is not None for record in image_manifest):
         raise AppError(500, "native_image_write", "原生文件图片数量与已绑定教学素材不一致")

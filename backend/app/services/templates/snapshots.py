@@ -17,7 +17,7 @@ from app.services.templates.validation import validate_bindings
 
 def snapshot_template(db, settings, template_id):
     if template_id == "auto":
-        row = db.scalar(select(NativeTemplate).where(NativeTemplate.status == "enabled").order_by(NativeTemplate.created_at, NativeTemplate.id).limit(1))
+        row = db.scalar(select(NativeTemplate).where(NativeTemplate.status == "enabled", NativeTemplate.bindings["schemaVersion"].as_string() == NativeBindings.model_fields["schemaVersion"].default).order_by(NativeTemplate.created_at, NativeTemplate.id).limit(1))
         if row is None:
             raise AppError(422, "template_required", "请先在模板中心上传 PPTX，等待自动处理完成")
     else:
@@ -41,7 +41,7 @@ def load_snapshot(snapshot, settings):
         if digest(pptx) != snapshot["sourceSha256"] or digest(binding_bytes) != snapshot["bindingsSha256"] or fingerprint(raw) != snapshot["bindingsSha256"]:
             raise AppError(409, "template_input_changed", "任务固定的模板输入指纹不一致")
         if raw.get("schemaVersion") != NativeBindings.model_fields["schemaVersion"].default:
-            raise AppError(409, "template_protocol_changed", "模板填充协议已更新，请等待模板自动解析完成后新建课件任务；原课件和源文件仍保留")
+            raise AppError(409, "template_protocol_changed", "仅支持已按对象命名规范解析的 2.0.0 模板，请整理对象名称后重新上传；原课件和源文件仍保留")
         bindings = NativeBindings.model_validate(raw)
         scanned = scan(pptx, settings)
         if bindings.templateId != snapshot["templateId"]:

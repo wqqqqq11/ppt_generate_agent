@@ -7,8 +7,11 @@ from lxml import etree as ET
 from app.core.errors import AppError
 from app.core.identifiers import digest
 from app.services.pptx.animations import animations
-from app.services.pptx.package import EMU, Package, first, objects, placeholder, rels_name, resolve, xml, xpath
+from app.services.pptx.package import EMU, NS, Package, first, objects, placeholder, rels_name, resolve, xml, xpath
 from app.services.pptx.styles import effective_style, geometry, inherited_shapes, uniform_runs
+from app.services.pptx.rich_text import paragraph_text, rich_text_description
+
+SCAN_VERSION = "native-object-scan/2"
 
 
 def _scan(payload, settings):
@@ -16,12 +19,14 @@ def _scan(payload, settings):
     size = first(package.presentation, "./p:sldSz")
     if size is None:
         raise AppError(422, "pptx_canvas", "PPTX 缺少页面尺寸")
-    result = {"sourceSha256": digest(payload), "widthEmu": int(size.get("cx")), "heightEmu": int(size.get("cy")), "slides": [], "warnings": []}
+    result = {"scannerVersion": SCAN_VERSION, "sourceSha256": digest(payload), "widthEmu": int(size.get("cx")), "heightEmu": int(size.get("cy")), "slides": [], "warnings": []}
     if not 0 < result["widthEmu"] <= 200 * EMU or not 0 < result["heightEmu"] <= 200 * EMU:
         raise AppError(422, "pptx_canvas", "原生页面尺寸无效或超过处理上限")
     total_objects = 0
     for slide_id, index, part, root in package.slides():
         slide = {"slideId": slide_id, "pageNumber": index, "part": part, "sha256": digest(package.parts[part]), "hidden": root.get("show") == "0", "objects": [], "notes": "", "limitations": []}
+        transition = first(root, "./p:transition")
+        slide["transition"] = {"attributes": dict(transition.attrib), "effects": [ET.QName(child).localname for child in transition]} if transition is not None else {}
         if xpath(package.presentation, "./p:custShowLst | ./p:extLst//*[local-name()='sectionLst']"):
             slide["limitations"].append("自定义放映或分节引用暂不支持复制，请先在源文件中处理")
         dependencies, pending = {}, [part]
@@ -81,7 +86,7 @@ def _scan(payload, settings):
             if xpath(obj, ".//a:fld | .//a:buBlip | .//a:hlinkClick | .//a:hlinkMouseOver"):
                 flags.append("字段、图片项目符号或超链接文字暂不支持动态修改")
             if any(not uniform_runs(p) for p in paragraphs):
-                flags.append("不同格式的文字片段需要识别可替换的具体片段")
+                flags.append("混合格式文字保留原生片段样式，生成时须明确分配片段内容")
             body_attributes, autofit, warp, font_scale, line_reduction = {}, None, None, 100000, 0
             for inherited in reversed(inherited_shapes(package, part, obj)):
                 body_props = first(inherited, "./p:txBody/a:bodyPr")
@@ -118,6 +123,20 @@ def _scan(payload, settings):
         shape_by_id = objects(root)
         for observed in slide["objects"]:
             shape = shape_by_id[observed["id"]]
+            paragraphs = xpath(shape, "./p:txBody/a:p")
+            observed["paragraphs"] = [paragraph_text(paragraph) for paragraph in paragraphs]
+            observed["text"] = "\n".join(observed["paragraphs"])
+            rich = rich_text_description(paragraphs, observed["runStyles"])
+            if rich:
+                observed["richText"] = rich
+            observed["groupIds"] = [first(parent, "./p:nvGrpSpPr/p:cNvPr").get("id") for parent in reversed(list(shape.iterancestors())) if ET.QName(parent).localname == "grpSp" and first(parent, "./p:nvGrpSpPr/p:cNvPr") is not None]
+            observed["exampleImages"] = []
+            for blip in xpath(shape, "./p:blipFill/a:blip | ./p:spPr/a:blipFill/a:blip"):
+                rid = blip.get(f"{{{NS['r']}}}embed")
+                relation = next((rel for rel in package.relationships(part) if rel.get("Id") == rid and rel.get("TargetMode") != "External"), None)
+                if relation is not None:
+                    media_part = resolve(part, relation.get("Target"))
+                    observed["exampleImages"].append({"relationshipId": rid, "part": media_part, "sha256": digest(package.parts[media_part])})
             preset = first(shape, "./p:spPr/a:prstGeom")
             observed["imagePrompt"] = bool(re.fullmatch(r"(?:单击|点击|请)?\s*(?:此处)?\s*(?:插入|添加|放置|替换)\s*(?:教材)?(?:图片|配图|照片)|(?:图片|配图)(?:占位|位置|区域)|click\s+(?:here\s+)?to\s+(?:add|insert)\s+(?:an?\s+)?(?:image|picture|photo)|(?:image|picture|photo)\s+placeholder", observed["text"].strip(), re.I))
             observed["imageRegionSupported"] = observed["kind"] == "text" and observed["nativeType"] == "sp" and observed["dynamicSupported"] and not observed["hidden"] and first(shape, "./p:spPr") is not None and not xpath(shape, "./p:spPr/a:custGeom") and (preset is None or preset.get("prst") in {"rect", "roundRect"}) and all(animation["scope"] == "object" for animation in observed["animations"])

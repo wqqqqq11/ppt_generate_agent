@@ -6,6 +6,7 @@ import re
 from lxml import etree as ET
 
 from app.services.pptx.package import first, objects, placeholder, xml, xpath
+from app.services.pptx.rich_text import uniform_runs as uniform_runs
 
 
 def inherited_shapes(package, part, shape):
@@ -160,11 +161,3 @@ def geometry(package, part, shape):
     return {"x": int(off.get("x")), "y": int(off.get("y")), "w": int(ext.get("cx")), "h": int(ext.get("cy")), "rotation": int(transform.get("rot", "0"))}
 
 
-def uniform_runs(paragraph):
-    signatures = set()
-    for run in xpath(paragraph, "./a:r"):
-        props = first(run, "./a:rPr")
-        attributes = tuple(sorted((key, value) for key, value in props.attrib.items() if key not in {"dirty", "smtClean", "err"})) if props is not None else ()
-        children = tuple(ET.tostring(child, method="c14n") for child in props) if props is not None else ()
-        signatures.add((attributes, children))
-    return len(signatures) <= 1

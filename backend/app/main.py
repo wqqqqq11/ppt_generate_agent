@@ -74,22 +74,20 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                     },
                     status_code=403,
                 )
-            # Read the stream under a hard bound; Content-Length alone is not trusted.
-            body = bytearray()
-            if request.url.path.startswith("/api/templates"):
-                limit = settings.template_max_bytes + 65536
-            elif request.url.path in {"/api/materials", "/api/images"}:
-                limit = settings.material_max_bytes + 65536
-            else:
-                limit = 1_000_000
-            async for chunk in request.stream():
-                body.extend(chunk)
-                if len(body) > limit:
-                    return JSONResponse(
-                        {"code": "request_too_large", "message": "请求内容超过大小上限"},
-                        status_code=413,
-                    )
-            request._body = bytes(body)
+            # Let multipart template uploads stream into UploadFile's spool;
+            # do not impose a PPTX byte cap or duplicate the whole request here.
+            template_upload = request.method == "POST" and request.url.path.rstrip("/") == "/api/templates"
+            if not template_upload:
+                body = bytearray()
+                limit = settings.material_max_bytes + 65536 if request.url.path in {"/api/materials", "/api/images"} else 1_000_000
+                async for chunk in request.stream():
+                    body.extend(chunk)
+                    if len(body) > limit:
+                        return JSONResponse(
+                            {"code": "request_too_large", "message": "请求内容超过大小上限"},
+                            status_code=413,
+                        )
+                request._body = bytes(body)
         response = await call_next(request)
         response.headers["X-Request-ID"] = request_id
         response.headers["X-Content-Type-Options"] = "nosniff"

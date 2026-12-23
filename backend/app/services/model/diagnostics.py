@@ -28,6 +28,13 @@ class ModelDiagnostics:
         self._storage: LocalStorage | None = None
         self.records: list[dict[str, Any]] = []
 
+    def child(self):
+        """A request-local collector for concurrent calls in the same job."""
+        return ModelDiagnostics(self._settings, self._prefix)
+
+    def absorb(self, child):
+        self.records.extend(child.records)
+
     def _capture(self, text: str, limit: int) -> dict[str, Any]:
         redacted = text.replace(self._secret, "[REDACTED]") if self._secret else text
         encoding_replaced = False

@@ -8,14 +8,17 @@ from lxml import etree as ET
 from app.core.errors import AppError
 from app.core.identifiers import digest, new_id
 from app.services.pptx.package import NS, encoded, first, rels_name, resolve, xml, xpath
+from app.services.pptx.rich_text import write_rich_paragraph
 
 
-def replace_paragraph(paragraph, text, run_index=None):
+def replace_paragraph(paragraph, text, run_index=None, fragments=None):
     runs = xpath(paragraph, "./a:r")
     if run_index is not None:
         if "\n" in text:
             raise AppError(422, "native_run_structure", "片段填充不能改变原生文字片段结构")
         first(runs[run_index], "./a:t").text = text
+        return
+    if write_rich_paragraph(paragraph, text, fragments):
         return
     original = runs[0] if runs else None
     for child in list(paragraph):
@@ -37,8 +40,10 @@ def replace_paragraph(paragraph, text, run_index=None):
         insert_at += 1
 
 
-def replace_text(shape, slot, items):
+def replace_text(shape, slot, items, formatting=None):
     body = first(shape, "./p:txBody")
+    if formatting is not None and len(formatting.paragraphs) != len(items):
+        raise AppError(422, "native_rich_text_structure", "格式段落数量与填写文字不一致")
     if slot is None or slot.kind == "text":
         properties = first(body, "./a:bodyPr")
         if properties is None:
@@ -53,7 +58,7 @@ def replace_text(shape, slot, items):
     paragraphs = xpath(body, "./a:p")
     if slot is not None and slot.target.paragraph is not None:
         paragraph = paragraphs[slot.target.paragraph]
-        replace_paragraph(paragraph, items[0] if items else "", slot.target.run)
+        replace_paragraph(paragraph, items[0] if items else "", slot.target.run, formatting.paragraphs[0] if formatting is not None and items else None)
         return
     if not items:
         for p in paragraphs:
@@ -68,8 +73,8 @@ def replace_text(shape, slot, items):
         paragraphs = [copy.deepcopy(prototype) for _ in items]
         for p in paragraphs:
             body.append(p)
-    for p, text in zip(paragraphs, items, strict=True):
-        replace_paragraph(p, text)
+    for index, (p, text) in enumerate(zip(paragraphs, items, strict=True)):
+        replace_paragraph(p, text, fragments=formatting.paragraphs[index] if formatting is not None else None)
 
 
 def write_image(package, part, shape, data):
@@ -163,7 +168,26 @@ def new_shape(tree, object_id, kind, page_width):
     return shape
 
 
+def _release_replaced_image_relationships(package, slide_part, shape, previous_ids):
+    root = shape.getroottree().getroot()
+    if not previous_ids or root.tag != f"{{{NS['p']}}}sld":
+        return
+    # A relationship may be shared by another picture, background, extension
+    # or animation. Only release image relationships no longer referenced by
+    # any attribute in this slide's relationship namespace.
+    used = {value for node in root.iter() for key, value in node.attrib.items() if key.startswith("{" + NS["r"] + "}")}
+    rels = package.relationships(slide_part)
+    removed = False
+    for relation in list(rels):
+        if relation.get("Id") in previous_ids - used and relation.get("Type", "").endswith("/image"):
+            rels.remove(relation)
+            removed = True
+    if removed:
+        package.parts[rels_name(slide_part)] = encoded(rels)
+
+
 def write_bound_picture(package, slide_part, shape, operation, payload, *, frame=None, description=""):
+    previous_ids = {value for fill in xpath(shape, "./p:blipFill | ./p:spPr/a:blipFill") for node in fill.iter() for key, value in node.attrib.items() if key.startswith("{" + NS["r"] + "}")}
     # Content-addressed media can be reused safely: every edit creates new
     # immutable bytes and each slide owns its relationship to those bytes.
     media = f"ppt/media/native-{digest(payload)}.png"
@@ -218,4 +242,5 @@ def write_bound_picture(package, slide_part, shape, operation, payload, *, frame
     if not any(n.get("Extension") == "png" for n in types):
         ET.SubElement(types, f"{{{NS['ct']}}}Default", Extension="png", ContentType="image/png")
         package.parts["[Content_Types].xml"] = encoded(types)
+    _release_replaced_image_relationships(package, slide_part, shape, previous_ids)
     return {"mediaPart": media, "mediaSha256": digest(payload), "relationshipId": rel_id}

@@ -32,11 +32,26 @@ class WebObject(Model):
     limitation: str = ""
 
 
+class WebTransition(Model):
+    effect: Literal["none", "cut", "fade", "push", "wipe", "cover", "uncover", "split"] = "none"
+    sourceEffect: str = ""
+    direction: Literal["left", "right", "up", "down"] = "left"
+    orientation: Literal["horizontal", "vertical"] = "horizontal"
+    outward: bool = False
+    throughBlack: bool = False
+    durationMs: int = Field(default=0, ge=0, le=10000)
+    advanceOnClick: bool = True
+    advanceAfterMs: int | None = Field(default=None, ge=0, le=2147483647)
+    approximated: bool = False
+    parameters: dict[str, str] = Field(default_factory=dict)
+
+
 class WebPage(Model):
     id: Id
     title: str
     backgroundUrl: str
     objects: list[WebObject]
+    transition: WebTransition = Field(default_factory=WebTransition)
     warnings: list[str] = Field(default_factory=list)
 
 

@@ -100,8 +100,8 @@ class LearningVisual(Model):
 
 
 class InitialDisplayPlan(Model):
-    prompt: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)]
-    content: list[Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)]] = Field(default_factory=list)
+    prompt: Annotated[str, StringConstraints(strip_whitespace=True, max_length=100)] = Field(description="首次显示的任务指令；字段名为 prompt，不是 task。")
+    content: list[Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)]] = Field(default_factory=list, max_length=200)
     support: Annotated[str, StringConstraints(max_length=100)] = ""
 
 
@@ -109,10 +109,10 @@ class PageTeachingPlan(Model):
     mainTask: Nonempty
     taskType: Literal["introduce", "observe", "demonstrate", "read-aloud", "explain", "practice", "discuss", "check", "summarize"]
     firstDisplay: InitialDisplayPlan
-    answerReveal: bool
-    answerPlan: list[Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)]] = Field(default_factory=list, max_length=2)
+    answerReveal: bool = Field(description="teaching 的直接字段，与 firstDisplay 同级，不放入 firstDisplay。")
+    answerPlan: list[Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)]] = Field(default_factory=list, max_length=200)
     contentKind: Literal["text", "table", "formula"] = "text"
-    materials: list[LearningVisual] = Field(default_factory=list, max_length=3)
+    materials: list[LearningVisual] = Field(default_factory=list, max_length=20)
     labelVisibility: Literal["initial", "answer"] = "initial"
 
     @model_validator(mode="after")
@@ -128,10 +128,6 @@ class PageTeachingPlan(Model):
             raise ValueError("答案揭示必须明确答案要点或待揭示的图片标签")
         if self.contentKind != "text" and self.materials:
             raise ValueError("表格、公式和图片活动分别成页")
-        if len(self.materials) > 1 and len(self.answerPlan) > 1:
-            raise ValueError("多图页面仅保留一句简短揭示答案")
-        if len(self.materials) == 1 and labels and self.answerPlan:
-            raise ValueError("单图已有完整揭示答案时，将图片 label 留空")
         visible = [self.firstDisplay.prompt, *self.firstDisplay.content, self.firstDisplay.support]
         if self.labelVisibility == "initial":
             visible.extend(labels)
@@ -240,15 +236,15 @@ class LearningActivity(Model):
         "explain",
         "summary",
     ]
-    prompt: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)]
+    prompt: Annotated[str, StringConstraints(strip_whitespace=True, max_length=100)]
     content: list[
         Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)]
-    ] = Field(default_factory=list)
+    ] = Field(default_factory=list, max_length=200)
     responseFrame: Annotated[str, StringConstraints(max_length=100)] = ""
     answer: list[
         Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)]
-    ] = Field(default_factory=list, max_length=2)
-    materials: list[LearningVisual] = Field(default_factory=list, max_length=3)
+    ] = Field(default_factory=list, max_length=200)
+    materials: list[LearningVisual] = Field(default_factory=list, max_length=20)
 
     @model_validator(mode="after")
     def classroom_capacity(self):
@@ -256,10 +252,6 @@ class LearningActivity(Model):
             raise ValueError(
                 "封面、示范和总结的目标语言放入 content；answer 专用于等待学生作答后的揭示"
             )
-        if len(self.materials) > 1 and len(self.answer) > 1:
-            raise ValueError("多图页面仅保留一句简短揭示答案")
-        if len(self.materials) == 1 and self.materials[0].label and self.answer:
-            raise ValueError("单图任务已有完整揭示答案时，将图片 label 留空，避免重复呈现")
         return self
 
 
@@ -288,8 +280,8 @@ class ClassroomDraft(Model):
 
 class PlannedPageContent(Model):
     pageId: Id
-    content: list[Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)]] = Field(default_factory=list)
-    answer: list[Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)]] = Field(default_factory=list, max_length=2)
+    content: list[Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)]] = Field(default_factory=list, max_length=200)
+    answer: list[Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)]] = Field(default_factory=list, max_length=200)
     columns: list[Short] = Field(default_factory=list, max_length=4)
     rows: list[list[Short]] = Field(default_factory=list, max_length=5)
     formula: Annotated[str, StringConstraints(max_length=300)] = ""

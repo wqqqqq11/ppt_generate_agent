@@ -133,3 +133,23 @@ def test_authentication_failure_is_not_retried_as_schema_failure(offline_model):
 def test_schema_retry_configuration_is_bounded(retries):
     with pytest.raises(ValidationError):
         Settings(_env_file=None, llm_schema_retries=retries)
+
+
+def test_strict_output_and_filling_reasoning_are_explicit_options(offline_model):
+    settings, requests, install, invoke = offline_model
+    settings.llm_strict_schema = True
+    install(lambda attempt: '{"label":"valid"}')
+    assert invoke(reasoning_effort="low").label == "valid"
+    request = requests[0]
+    assert request["reasoning_effort"] == "low"
+    schema = request["response_format"]["json_schema"]
+    assert schema["strict"] is True
+    assert schema["schema"]["additionalProperties"] is False
+    assert schema["schema"]["required"] == ["label"]
+
+
+def test_default_request_preserves_provider_reasoning_behavior(offline_model):
+    _, requests, install, invoke = offline_model
+    install(lambda attempt: '{"label":"valid"}')
+    invoke()
+    assert "reasoning_effort" not in requests[0]

@@ -11,6 +11,19 @@ Label = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, ma
 SourceField = Literal["heading", "task", "content", "support", "answer", "image", "imageLabel"]
 
 
+class NativeImageExample(Model):
+    relationshipId: str
+    part: str
+    sha256: Sha256
+
+
+class NativeExample(Model):
+    text: str = ""
+    paragraphs: list[str] = Field(default_factory=list)
+    description: str = ""
+    images: list[NativeImageExample] = Field(default_factory=list)
+
+
 class NativeSource(Model):
     field: SourceField
     start: int = Field(default=0, ge=0, le=200)
@@ -49,6 +62,11 @@ class NativeSlot(Model):
     name: Label
     kind: Literal["text", "image"]
     purpose: Label
+    semanticHint: str = ""
+    example: NativeExample = Field(default_factory=NativeExample)
+    readingOrder: int = Field(default=0, ge=0, le=999)
+    animations: list[dict] = Field(default_factory=list)
+    textCapacity: dict = Field(default_factory=dict)
     target: NativeTarget
     sources: list[NativeSource] = Field(min_length=1, max_length=7)
     required: bool = True
@@ -63,6 +81,8 @@ class NativeSlot(Model):
     allowFontResize: Literal[False] = False
     presentation: Literal["initial", "native-entrance", "answer-reveal"] = "initial"
     imageFit: Literal["contain", "cover"] = "contain"
+    imageAspectRatio: float | None = Field(default=None, gt=0)
+    imageTrim: bool = False
     labelSlotId: Id | None = None
     freezeAutoFit: bool = False
 
@@ -93,6 +113,10 @@ class NativeSlot(Model):
 class ObjectDisposition(Model):
     target: NativeTarget
     action: Literal["keep", "clear"]
+    name: str = ""
+    semanticHint: str = ""
+    example: NativeExample = Field(default_factory=NativeExample)
+    animations: list[dict] = Field(default_factory=list)
 
 
 class NativePrototype(Model):
@@ -100,6 +124,9 @@ class NativePrototype(Model):
     name: Label
     slideId: str = Field(pattern=r"^[0-9]+$")
     pageNumber: int = Field(ge=1)
+    role: Literal["cover", "body", "contents", "ending", "reference"] = "body"
+    roleReason: str = ""
+    transition: dict = Field(default_factory=dict)
     enabled: bool = False
     activities: list[Literal["cover", "observe", "model", "guided-practice", "pair-practice", "check", "explain", "summary"]] = Field(default_factory=list, max_length=8)
     slots: list[NativeSlot] = Field(default_factory=list, max_length=200)
@@ -109,7 +136,8 @@ class NativePrototype(Model):
 
 
 class NativeBindings(Model):
-    schemaVersion: Literal["1.2.0"] = "1.2.0"
+    schemaVersion: Literal["2.0.0"] = "2.0.0"
+    namingConvention: Literal["semantic-object-names/1"] = "semantic-object-names/1"
     templateId: Id
     name: Label
     description: str = Field(default="", max_length=2000)
@@ -166,7 +194,7 @@ class RestoreNativeRevision(Model):
 
 
 class NativeRuntimeConfig(Model):
-    maxUploadBytes: int
+    maxUploadBytes: None
     editor: Literal["browser-native"] = "browser-native"
     savePolicy: str = "网页编辑保存为新的不可变 PPTX 修订"
     renderer: str = "LibreOffice Impress"

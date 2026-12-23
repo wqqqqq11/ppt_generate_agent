@@ -2,6 +2,7 @@ import os
 from functools import lru_cache
 from pathlib import Path
 from tempfile import gettempdir
+from typing import Literal
 
 from pydantic import AliasChoices, Field, SecretStr, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -31,14 +32,15 @@ class Settings(BaseSettings):
     llm_max_tokens: int = Field(default=32768, ge=1)
     llm_schema_retries: int = Field(default=3, ge=0, le=5)
     llm_json_mode: bool = False
+    llm_strict_schema: bool = False
+    llm_filling_reasoning_effort: Literal["", "low", "medium", "high"] = ""
+    outline_page_concurrency: int = Field(default=2, ge=1, le=4)
     llm_diagnostic_max_output_bytes: int = Field(default=262144, ge=4096, le=2097152)
     llm_diagnostic_max_issues: int = Field(default=200, ge=1, le=2000)
     generation_lease_seconds: int = Field(default=1500, ge=600, le=3600)
     max_active_generations: int = Field(default=2, ge=1, le=10)
     material_max_bytes: int = Field(default=10 * 1024 * 1024, ge=1024, le=20 * 1024 * 1024)
     material_parse_timeout_seconds: int = Field(default=45, ge=5, le=90)
-    template_max_bytes: int = Field(default=50 * 1024 * 1024, ge=1024, le=100 * 1024 * 1024)
-    pptx_max_unpacked_bytes: int = Field(default=300 * 1024 * 1024, ge=1024)
     native_render_timeout_seconds: int = Field(default=120, ge=10, le=600)
     native_soffice: str = "soffice"
     native_pdftoppm: str = "pdftoppm"

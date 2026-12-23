@@ -2,7 +2,6 @@
 
 from app.core.errors import AppError
 from app.schemas.native_planning import NativeSequencePage
-from app.services.templates.constants import BODY_ACTIVITIES
 
 
 def _capabilities(page):
@@ -42,22 +41,25 @@ def ordered_native_sequence(bindings, scanned, page_count, has_images):
             omitted.append({"templatePageId": page.id, "sourcePageNumber": slide["pageNumber"], "reason": "本轮没有可用教学图片来源，此页必须填图"})
         else:
             pages.append(page)
-    covers = [page for page in pages if page.activities == ["cover"]]
-    summaries = [page for page in pages if page.activities == ["summary"]]
-    bodies = [page for page in pages if any(activity in BODY_ACTIVITIES for activity in page.activities)]
-    cover = next(iter(covers), next((page for page in pages if "cover" in page.activities), None))
-    summary = next(iter(reversed(summaries)), next((page for page in reversed(pages) if "summary" in page.activities), None))
+    covers = [page for page in pages if page.role == "cover"]
+    summaries = [page for page in pages if page.role == "ending"]
+    bodies = [page for page in pages if page.role == "body"]
+    contents = [page for page in pages if page.role == "contents"]
+    cover = next(iter(covers), None)
+    summary = next(iter(reversed(summaries)), None)
     if cover is None or summary is None or not bodies:
         raise AppError(422, "native_template_sequence", "模板无法按当前素材范围组成封面、正文和总结，请核对模板解析结果或素材来源", omittedPages=omitted)
-    count = page_count - 2
+    # Reserve at most one contents page; only body prototypes may cycle.
+    contents_page = contents[:1]
+    count = page_count - 2 - len(contents_page)
     selected = _ordered_subset(bodies, count) if count < len(bodies) else [bodies[index % len(bodies)] for index in range(count)]
-    prototypes = [cover, *selected, summary]
+    prototypes = [cover, *contents_page, *selected, summary]
     source_numbers = {slide["slideId"]: slide["pageNumber"] for slide in scanned["slides"]}
     sequence = [
         NativeSequencePage(
             pageId=f"p{index + 1}", pageIndex=index, templatePageId=page.id,
             sourceSlideId=page.slideId, sourcePageNumber=source_numbers[page.slideId],
-            cycle=0 if index in {0, page_count - 1} else (index - 1) // len(bodies) + 1,
+            cycle=0 if page.role != "body" else (index - 1 - len(contents_page)) // len(bodies) + 1,
         )
         for index, page in enumerate(prototypes)
     ]
