@@ -12,6 +12,7 @@ from app.core.identifiers import digest, new_id
 from app.core.storage import LocalStorage
 from app.services.generation.regions import blueprint_text_formatting, native_page_layout, validate_native_page
 from app.services.pptx.images import image_canvas
+from app.services.pptx.media import replace_embedded_media, verify_embedded_media
 from app.services.pptx.mutations import replace_text, write_bound_picture
 from app.services.pptx.package import NS, Package, encoded, first, objects, rels_name, resolve, xml, xpath
 from app.services.templates.diagnostics import log_template_failure
@@ -39,7 +40,14 @@ def replace_picture(package, slide_part, shape, slot, prepared, db, settings, fr
     return {"objectId": slot.target.objectId, "operation": slot.operation, "assetId": prepared.asset.id if prepared else None, "mediaPart": record["mediaPart"], "mediaSha256": record["mediaSha256"], "relationshipId": record["relationshipId"], "presentation": presentation}
 
 
-def fill_native(pptx, bindings, scanned, draft, blueprints, db, settings):
+def fill_native(pptx, bindings, scanned, draft, blueprints, db, settings, *, preview_image_labels=None):
+    if preview_image_labels is not None and len(preview_image_labels) != len(blueprints):
+        raise AppError(422, "native_preview_sources", "排版预览的图片标签页数不一致")
+    if any(getattr(blueprint, "pendingMedia", []) for blueprint in blueprints):
+        raise AppError(409, "native_materials_pending", "素材需求尚未取得实际产物，不能发布课件")
+    missing_media = [{"pageId": blueprint.pageId if hasattr(blueprint, "pageId") else None, "slotId": slot.id, "objectId": slot.target.objectId} for blueprint in blueprints for slot in blueprint.prototype.slots if slot.kind in {"audio", "video"} and not any(item.slotId == slot.id for item in getattr(blueprint, "mediaAssets", []))]
+    if missing_media:
+        raise AppError(409, "native_materials_pending", "音视频区域尚未绑定真实素材，不能发布模板示例", missingMedia=missing_media)
     package = Package(pptx, settings)
     originals = {sid: (part, root) for sid, _, part, root in package.slides()}
     presentation_rels = package.relationships("ppt/presentation.xml")
@@ -61,11 +69,12 @@ def fill_native(pptx, bindings, scanned, draft, blueprints, db, settings):
     if xpath(package.presentation, "./p:custShowLst | ./p:extLst//*[local-name()='sectionLst']"):
         raise AppError(422, "native_sequence_unsupported", "模板包含自定义放映或分节引用，请在源文件中处理后导入")
     mappings, expected_texts, image_manifest, layout_pages = [], [], [], []
+    media_manifest = []
     untouched = {}
     for index, (page, blueprint) in enumerate(zip(draft.pages, blueprints, strict=True)):
         prototype = blueprint.prototype
         try:
-            values = validate_native_page(page, blueprint, scanned)
+            values = validate_native_page(page, blueprint, scanned, preview_image_labels=preview_image_labels[index] if preview_image_labels is not None else None)
         except AppError as error:
             error.details.update(pageNumber=prototype.pageNumber, outputPageNumber=index + 1)
             log_template_failure(bindings.templateId, "filling", None, {"code": error.code, "message": error.message, "details": error.details}, scanned)
@@ -112,6 +121,15 @@ def fill_native(pptx, bindings, scanned, draft, blueprints, db, settings):
                     log_template_failure(bindings.templateId, "filling", None, {"code": error.code, "message": error.message, "details": error.details}, scanned)
                     raise
                 expected.extend(values[slot.id])
+            elif slot.kind in {"audio", "video"}:
+                prepared = next((item for item in blueprint.mediaAssets if item.slotId == slot.id), None)
+                try:
+                    record = replace_embedded_media(package, part, root, shape, slot, prepared, db, settings)
+                except AppError as error:
+                    error.details.update(pageIndex=index, pageNumber=prototype.pageNumber, outputPageNumber=index + 1, objectId=slot.target.objectId, slotId=slot.id)
+                    log_template_failure(bindings.templateId, "media-filling", None, {"code": error.code, "message": error.message, "details": error.details}, scanned)
+                    raise
+                media_manifest.append({"pageId": blueprint.pageId, "slidePart": part, **record})
             else:
                 try:
                     record = replace_picture(package, part, shape, slot, values[slot.id][0] if values[slot.id] else None, db, settings, observed[slot.target.objectId]["frame"])
@@ -214,4 +232,8 @@ def fill_native(pptx, bindings, scanned, draft, blueprints, db, settings):
             or digest(final_package.parts.get(record["mediaPart"], b"")) != record["mediaSha256"]
         ):
             raise AppError(500, "native_image_write", "图片资源未完整保留在最终 PPTX 文件中", pageId=record["pageId"], slotId=record["slotId"])
-    return result, {"pages": mappings, "images": image_manifest, "unchangedObjectSha256": untouched, "unchangedPartsSha256": preserved_parts, "animations": "original-timing-and-transition-preserved", "cleanup": "unused-template-parts-pruned"}, expected_texts, layout_pages
+    if sum(len(getattr(blueprint, "mediaAssets", [])) for blueprint in blueprints) != len(media_manifest):
+        raise AppError(500, "native_media_write", "音视频素材数量与实际嵌入对象不一致")
+    for record in media_manifest:
+        verify_embedded_media(final_package, record)
+    return result, {"pages": mappings, "images": image_manifest, "media": media_manifest, "unchangedObjectSha256": untouched, "unchangedPartsSha256": preserved_parts, "animations": "original-timing-and-transition-preserved", "cleanup": "unused-template-parts-pruned"}, expected_texts, layout_pages

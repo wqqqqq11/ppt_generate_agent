@@ -1,6 +1,7 @@
 """Strictly validate bindings, native targets, capacities and presentation requirements."""
 
 from app.core.errors import AppError
+from app.schemas.native_template import NativeMediaObject
 from app.services.pptx.capacity import capacity
 from app.services.templates.bindings import native_example
 from app.services.templates.naming import validate_named_slide
@@ -63,6 +64,12 @@ def validate_bindings(bindings, scanned):
                 issue("named_boundary", "绑定不能改变对象名称声明的固定或替换边界", prototype, rule if dynamic else None, object_fact=obj)
             if rule.name != obj["name"] or rule.semanticHint != declaration["hint"] or rule.example != native_example(obj) or rule.animations != obj["animations"]:
                 issue("object_metadata", "对象名称、示例内容或动画记录与 PPTX 不一致", prototype, rule if dynamic else None, object_fact=obj)
+            # Legacy fixed-media objects had no media metadata. Reading those
+            # immutable packages must not require rewriting their bindings.
+            if bindings.schemaVersion == "2.1.0" or rule.media is not None:
+                expected_media = NativeMediaObject.model_validate(obj["mediaInfo"]) if obj.get("mediaInfo") else None
+                if rule.media != expected_media:
+                    issue("media_metadata", "媒体资源、对象区域、封面或播放关联与 PPTX 不一致", prototype, rule if dynamic else None, object_fact=obj)
             if not hasattr(rule, "sources"):
                 if rule.action != "keep":
                     issue("fixed_action", "命名固定对象必须原样保留", prototype, object_fact=obj)
@@ -86,7 +93,8 @@ def validate_bindings(bindings, scanned):
                     issue("source_distribution", "自动绑定的教学内容范围无效或重复", prototype, slot)
                 covered_sources.update(tokens)
             image_fill = slot.operation == "fill-image" and slot.kind == "image" and obj.get("imageRegionSupported", False)
-            if not obj["dynamicSupported"] or (not image_fill and slot.kind != obj["kind"]) or (slot.operation == "fill-image" and not image_fill):
+            supported = obj.get("mediaReplacementSupported", False) if slot.kind in {"audio", "video"} else obj["dynamicSupported"]
+            if not supported or (not image_fill and slot.kind != obj["kind"]) or (slot.operation == "fill-image" and not image_fill):
                 issue("unsupported_operation", "该原生对象不支持所选动态填充操作", prototype, slot)
                 continue
             if obj["hidden"]:
@@ -121,8 +129,8 @@ def validate_bindings(bindings, scanned):
                 if any(a["scope"] == "characters" for a in obj["animations"]):
                     issue("character_animation", "带字符范围动画的动态文字暂不支持修改", prototype, slot)
             entrances = [a for a in obj["animations"] if a["presetClass"] == "entr"]
-            if slot.presentation == "answer-reveal" and (not entrances or not any(a["click"] for a in entrances) or any(a["scope"] != "object" or a["interactive"] or a["presetClass"] not in {"entr"} for a in obj["animations"])):
-                issue("answer_animation", "答案揭示需要真实的对象级点击入场，且不能混入退出、段落、字符或交互触发动画", prototype, slot)
+            if slot.presentation == "answer-reveal" and (not entrances or any(a["scope"] != "object" or a["interactive"] or a["presetClass"] not in {"entr"} for a in obj["animations"])):
+                issue("answer_animation", "答案揭示需要真实的对象级入场，且不能混入退出、段落、字符或交互触发动画", prototype, slot)
             if slot.presentation == "initial" and entrances:
                 issue("initial_animation", "自动呈现要求与原生入场不一致", prototype, slot)
             if slot.presentation == "native-entrance" and not entrances:
@@ -144,7 +152,7 @@ def validate_bindings(bindings, scanned):
                 continue
             steps = [a.get("clickStep") for a in by_id[slot.target.objectId]["animations"] if a["presetClass"] == "entr"]
             if not steps or any(step is None for step in steps) or min(step for step in steps if step is not None) <= max((step for step in first_steps if step is not None), default=0):
-                issue("answer_animation_order", "答案入场必须位于首次展示内容之后的独立点击步骤", prototype, slot)
+                issue("answer_animation_order", "答案入场必须位于首次展示内容之后；同一步骤可揭示多个答案", prototype, slot)
         labels = [slot.labelSlotId for slot in prototype.slots if slot.labelSlotId]
         if len(labels) != len(set(labels)):
             issue("label_duplicate", "同一图片说明不能关联多张图片", prototype)

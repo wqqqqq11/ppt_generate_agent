@@ -9,6 +9,7 @@ from app.schemas.native_planning import NativeBlueprint
 from app.schemas.rich_text import NativeTextFormatting
 from app.services.generation.teaching import validate_task
 from app.services.generation.allocation import source_limits
+from app.services.generation.media import duration_window, media_values, pending_requirements, validate_media_plan
 from app.services.pptx.capacity import capacity, fits_text, text_usage
 from app.services.pptx.layout import EMU_PER_POINT, bounds
 from app.services.pptx.rich_text import validate_fragments
@@ -20,7 +21,7 @@ def sources(page, prepared):
 
 def teaching_values(planned):
     teaching = planned.teaching
-    return {"heading": [planned.title], "task": [teaching.firstDisplay.prompt], "content": teaching.firstDisplay.content, "support": [teaching.firstDisplay.support] if teaching.firstDisplay.support else [], "answer": teaching.answerPlan, "image": teaching.materials, "imageLabel": [visual.label for visual in teaching.materials]}
+    return {"heading": [planned.title], "task": [teaching.firstDisplay.prompt], "content": teaching.firstDisplay.content, "support": [teaching.firstDisplay.support] if teaching.firstDisplay.support else [], "answer": teaching.answerPlan, "image": teaching.materials, "imageLabel": [visual.label for visual in teaching.materials], **media_values(teaching)}
 
 
 def requires_picture(text):
@@ -82,14 +83,14 @@ def allocate(prototype, slide, values, page_index):
             allocations[slot.id] = text_items
         else:
             if len(items) > 1:
-                fail("native_binding_failed", "一个原生图片区域只能放一张教材图片")
+                fail("native_binding_failed", "一个原生媒体区域只能对应一项素材")
             allocations[slot.id] = items
     if consumed != required:
         raise AppError(422, "native_binding_failed", "原型没有完整覆盖本页教学内容", pageIndex=page_index, sources=[f"{field}[{i}]" for field, i in sorted(required - consumed)])
     return allocations
 
 
-def native_regions(prototype, scanned):
+def native_regions(prototype, scanned, *, media_planning=False):
     slide = next((s for s in scanned["slides"] if s["slideId"] == prototype.slideId), None)
     if slide is None:
         raise AppError(409, "native_template_page_missing", "选定的模板页不存在", templatePageId=prototype.id)
@@ -99,6 +100,7 @@ def native_regions(prototype, scanned):
             "name": slot.name, "purpose": slot.purpose, "kind": slot.kind,
             "semanticHint": slot.semanticHint, "example": slot.example.model_dump(mode="json"),
             "readingOrder": slot.readingOrder, "animations": slot.animations,
+            **({"objectId": slot.target.objectId, "frameEmu": objects_by_id[slot.target.objectId]["frame"], "nativeMedia": slot.media.model_dump(mode="json") if slot.media else None, "targetDurationSeconds": duration_window(slot)} if media_planning else {}),
             "imageFit": slot.imageFit if slot.kind == "image" else None,
             "imageAspectRatio": slot.imageAspectRatio,
             "imageFrameEmu": objects_by_id[slot.target.objectId]["frame"] if slot.kind == "image" else None,
@@ -161,11 +163,13 @@ def blueprint_text_formatting(blueprint):
     return [NativeTextFormatting(slotId=slot_id, paragraphs=region["textFormatting"]) for slot_id, region in getattr(blueprint, "regions", {}).items() if "textFormatting" in region]
 
 
-def validate_native_teaching(planned, prototype, scanned, index, text_formatting=None):
+def validate_native_teaching(planned, prototype, scanned, index, text_formatting=None, *, media_planning=False):
     """Run the real allocator before retrieving assets or exposing an outline."""
     if not prototype.enabled or planned.activityType not in prototype.activities:
         raise AppError(422, "native_template_activity", "选定的模板页不支持本页教学任务", pageIndex=index, templatePageId=prototype.id)
     teaching = planned.teaching
+    if media_planning:
+        validate_media_plan(teaching, prototype, index)
     if not teaching.materials and any(requires_picture(text) for text in (teaching.firstDisplay.prompt, *teaching.firstDisplay.content, teaching.firstDisplay.support)):
         raise AppError(422, "native_image_required", "本页要求看图，但没有规划可核对的教学图片", pageIndex=index)
     if teaching.contentKind != "text":
@@ -182,36 +186,42 @@ def validate_native_teaching(planned, prototype, scanned, index, text_formatting
             raise AppError(422, "native_image_visibility", "教学图片必须在首次展示中出现，不能绑定为答案图片", pageIndex=index, slotId=slot.id)
         if any(source.field == "imageLabel" for source in slot.sources) and (slot.presentation == "answer-reveal") != (teaching.labelVisibility == "answer"):
             raise AppError(422, "native_label_visibility", "图片标签呈现与教学安排不一致", pageIndex=index, slotId=slot.id)
-    validate_task(preview, index, teaching.materials, blueprint=planned)
+    validate_task(preview, index, teaching.materials, blueprint=planned, media_prototype=prototype if media_planning else None)
     return allocations
 
 
-def build_native_blueprint(planned, prototype, bindings, scanned, prepared, index, text_formatting=None):
-    validate_native_teaching(planned, prototype, scanned, index, text_formatting)
+def build_native_blueprint(planned, prototype, bindings, scanned, prepared, index, text_formatting=None, *, media_planning=False, media_assets=()):
+    validate_native_teaching(planned, prototype, scanned, index, text_formatting, media_planning=media_planning)
     expected = [visual.model_dump(exclude={"assetKey"}) for visual in planned.teaching.materials]
     actual = [item.visual.model_dump(exclude={"assetKey"}) for item in prepared]
-    if expected != actual:
+    pending = pending_requirements(planned.teaching, prepared, index, media_assets) if media_planning else []
+    if not media_planning and expected != actual:
         raise AppError(409, "native_material_plan_changed", "教材图片绑定与本页教学安排不一致", pageIndex=index)
     package_fingerprint = fingerprint({"sourceSha256": bindings.sourceSha256, "bindingsSha256": fingerprint(bindings.model_dump(mode="json"))})
-    regions = native_regions(prototype, scanned)
+    regions = native_regions(prototype, scanned, media_planning=media_planning)
     # Prompt-only limits are derived data, not part of persisted blueprints.
     # Keep confirmed preflights readable across this orchestration update.
     for region in regions.values():
         region.pop("sourceLimits", None)
     for item in text_formatting or []:
         regions[item.slotId]["textFormatting"] = item.model_dump(mode="json")["paragraphs"]
-    return NativeBlueprint(pageId=f"p{index + 1}", pageIndex=index, title=planned.title, activityType=planned.activityType, teaching=planned.teaching, templateId=bindings.templateId, templateFingerprint=package_fingerprint, layoutId=prototype.id, prototype=prototype, regions=regions, materials=prepared)
+    return NativeBlueprint(pageId=f"p{index + 1}", pageIndex=index, title=planned.title, activityType=planned.activityType, teaching=planned.teaching, templateId=bindings.templateId, templateFingerprint=package_fingerprint, layoutId=prototype.id, prototype=prototype, regions=regions, materials=prepared, mediaPlanning=media_planning, pendingMedia=pending, mediaAssets=list(media_assets))
 
 
 def native_evidence_plan(blueprint):
     return {"pageId": blueprint.pageId, "title": blueprint.title, "activityType": blueprint.activityType, "teaching": blueprint.teaching.model_dump(mode="json", exclude={"materials"}), "materials": [{"subject": p.visual.subject, "label": p.visual.label, "assetId": p.asset.id, "source": p.asset.source} for p in blueprint.materials]}
 
 
-def validate_native_page(page, blueprint, scanned):
+def validate_native_page(page, blueprint, scanned, *, preview_image_labels=None):
     if page.activity.content != blueprint.teaching.firstDisplay.content or page.activity.answer != blueprint.teaching.answerPlan:
         raise AppError(422, "page_plan_mismatch", "投屏文字与已确认且通过容量校验的教学安排不一致", pageId=blueprint.pageId, pageIndex=blueprint.pageIndex)
     slide = next(s for s in scanned["slides"] if s["slideId"] == blueprint.prototype.slideId)
-    allocations = allocate(blueprint.prototype, slide, sources(page, blueprint.materials), blueprint.pageIndex)
+    values = sources(page, blueprint.materials)
+    if getattr(blueprint, "mediaPlanning", False):
+        values.update(media_values(blueprint.teaching))
+    if preview_image_labels is not None:
+        values["imageLabel"] = preview_image_labels
+    allocations = allocate(blueprint.prototype, slide, values, blueprint.pageIndex)
     validate_text_formatting(blueprint.prototype, slide, allocations, blueprint_text_formatting(blueprint), blueprint.pageIndex)
     return allocations
 

@@ -10,7 +10,7 @@ from app.core.errors import AppError
 from app.core.logging import log_job, update_log_context
 from app.core.storage import LocalStorage
 from app.core.time import now
-from app.repositories.models import Deck, GenerationJob, Material, Revision
+from app.repositories.models import Deck, GenerationJob, GenerationMaterial, Material, Revision
 from app.schemas.generation import (
     ClassroomDraft,
     GenerationRequest,
@@ -24,10 +24,13 @@ from app.services.model.client import MODEL_CONTEXT_MAX_BYTES, generate_json, mo
 from app.services.model.diagnostics import ModelDiagnostics
 from app.services.generation.teaching import assemble_page
 from app.services.generation.planning import load_native_preflight, needs_native_plan, plan_native_outline
+from app.services.generation.asset_inputs import finalize_asset_inputs
 from app.services.textbooks.catalog import GRADES, SUBJECTS, prepare_textbook, unit_request_prompt
 from app.services.templates.snapshots import load_snapshot, snapshot_template
 from app.services.generation.assembly import native_document
 from app.services.generation.regions import native_evidence_plan, validate_native_page
+from app.services.generation.media import pending_media
+from app.services.materials.generation import ensure_material_tasks, task_views
 
 logger = logging.getLogger("ppt_agent.generation")
 PROMPT_VERSION = "native-pptx-v4-rendered-region-planning"
@@ -77,7 +80,7 @@ def create_generation(db, request, settings):
             select(func.count())
             .select_from(GenerationJob)
             .where(
-                GenerationJob.status.in_(["queued", "running", "awaiting_confirmation"]),
+                GenerationJob.status.in_(["queued", "running", "awaiting_confirmation", "awaiting_assets", "awaiting_assembly"]),
                 GenerationJob.request["schemaVersion"].as_string() == "0.5.0",
             )
         )
@@ -127,7 +130,7 @@ def regenerate_outline(db, source, payload, settings):
         return existing
     if source.status != "succeeded" or not source.plan or fingerprint(source.plan) != payload.planHash:
         raise AppError(409, "plan_changed", "原任务尚未生成成功或大纲已变化，请重新载入")
-    active = db.scalar(select(func.count()).select_from(GenerationJob).where(GenerationJob.status.in_(["queued", "running", "awaiting_confirmation"]), GenerationJob.request["schemaVersion"].as_string() == "0.5.0")) or 0
+    active = db.scalar(select(func.count()).select_from(GenerationJob).where(GenerationJob.status.in_(["queued", "running", "awaiting_confirmation", "awaiting_assets", "awaiting_assembly"]), GenerationJob.request["schemaVersion"].as_string() == "0.5.0")) or 0
     if active >= settings.max_active_generations or current_deck_count(db) >= settings.max_decks:
         raise AppError(429, "generation_quota", "生成任务或课件数量已达上限，请先完成已有任务")
     _, bindings, scanned = load_snapshot(source.template_input, settings)
@@ -152,6 +155,91 @@ def source_context(materials):
         }
         for material in materials
     ]
+
+
+def resume_cancelled_generation(db, source_id, payload, settings):
+    """Continue immutable inputs in a new job; cancelled workers stay fenced out."""
+    lock_workspace(db)
+    source = db.scalar(select(GenerationJob).where(GenerationJob.id == source_id).with_for_update().execution_options(populate_existing=True))
+    if source is None:
+        raise AppError(404, "generation_missing", "生成任务不存在")
+    if source.request.get("schemaVersion") != "0.5.0":
+        raise AppError(409, "generation_schema_unsupported", "该历史任务的格式已停用，请新建生成任务")
+    if payload.planHash != (fingerprint(source.plan) if source.plan else None):
+        raise AppError(409, "plan_changed", "大纲已变化，请重新载入后继续")
+    intent = {"operation": "resume-cancelled", "sourceJobId": source.id, **payload.model_dump(mode="json")}
+    request_hash = fingerprint(intent)
+    existing = db.scalar(select(GenerationJob).where(GenerationJob.idempotency_key == payload.idempotencyKey))
+    if existing:
+        if existing.request_hash != request_hash:
+            raise AppError(409, "idempotency_conflict", "同一继续生成请求不能用于不同任务或大纲")
+        return existing
+    if source.status != "cancelled":
+        raise AppError(409, "generation_state", "只有已取消的任务可以继续生成")
+    previous = (source.report or {}).get("resumedAs")
+    if previous:
+        continued = db.get(GenerationJob, previous)
+        if continued is None:
+            raise AppError(409, "generation_resume_missing", "后续任务记录缺失，原大纲和取消记录仍保留")
+        return continued
+    active = db.scalar(select(func.count()).select_from(GenerationJob).where(GenerationJob.status.in_(["queued", "running", "awaiting_confirmation", "awaiting_assets", "awaiting_assembly"]), GenerationJob.request["schemaVersion"].as_string() == "0.5.0")) or 0
+    if active >= settings.max_active_generations or current_deck_count(db) >= settings.max_decks:
+        raise AppError(429, "generation_quota", "生成任务或课件数量已达上限，请先完成或取消已有任务")
+    if not source.template_input:
+        raise AppError(409, "native_template_required", "原任务缺少固定模板输入，不能安全继续")
+    _, bindings, scanned = load_snapshot(source.template_input, settings)
+    request = GenerationRequest.model_validate(source.request).model_copy(update={"idempotencyKey": payload.idempotencyKey})
+    selected_materials(db, request)
+    needs_planning = needs_native_plan(source)
+    pending, preflight = [], None
+    cancellation = (source.report or {}).get("cancelledFrom") or {}
+    # New cancellations carry an explicit confirmation record. Legacy jobs can
+    # be inferred from the post-confirmation stages without assuming consent.
+    if "outlineConfirmed" in cancellation:
+        confirmed = cancellation["outlineConfirmed"] is True
+    else:
+        confirmed = (source.report or {}).get("outlineConfirmed") is True or source.stage in {"materials", "materials-ready", "material-finalization", "drafting"}
+    if cancellation.get("status") == "awaiting_confirmation":
+        confirmed = False
+    if not needs_planning:
+        _, preflight = load_native_preflight(source, bindings, scanned, settings, db, require_assets=False)
+        pending = pending_media(preflight)
+    if needs_planning:
+        status, stage = "queued", "planning"
+    elif not confirmed:
+        status, stage = "awaiting_confirmation", "outline"
+    elif pending:
+        status, stage = "awaiting_assets", "materials"
+    else:
+        status, stage = "queued", "drafting"
+    if status == "queued":
+        require_model(settings)
+    state = copy.deepcopy(source.native_planning)
+    if state is not None:
+        state["continuedFrom"] = source.id
+    report = {key: copy.deepcopy(value) for key, value in (source.report or {}).items() if key not in {"resumedAs", "resumedAt", "cancelledFrom", "errorCode", "details", "message"}}
+    report.update(continuedFrom=source.id, outlineConfirmed=confirmed and not needs_planning, message="已恢复大纲，请确认教学安排后生成" if status == "awaiting_confirmation" else "沿用已有规划检查点继续备课" if needs_planning else "沿用已确认大纲和已有素材继续生成")
+    job = GenerationJob(id=new_id(), idempotency_key=payload.idempotencyKey, request_hash=request_hash, request=request.model_dump(mode="json"), template_input=copy.deepcopy(source.template_input), native_planning=state, plan=copy.deepcopy(source.plan), model=source.model, endpoint=source.endpoint, status=status, stage=stage, report=report)
+    db.add(job)
+    db.flush()
+    # Link the same durable tasks, including queued/unknown submissions and
+    # finished products; never create fresh requests just because a job resumed.
+    for link in db.scalars(select(GenerationMaterial).where(GenerationMaterial.job_id == source.id)).all():
+        db.add(GenerationMaterial(job_id=job.id, page_id=link.page_id, slot_id=link.slot_id, task_id=link.task_id, requirement=copy.deepcopy(link.requirement)))
+    db.flush()
+    if confirmed and pending:
+        configured = ensure_material_tasks(db, job, preflight, settings)
+        report.update(pendingMedia=pending, materialServiceConfigured=configured)
+    views = task_views(db, job.id)
+    report["materialTasks"] = views
+    job.report = copy.deepcopy(report)
+    if state is not None:
+        job.native_planning = {**copy.deepcopy(state), "materialTasks": views}
+    source.report = {**(source.report or {}), "resumedAs": job.id, "resumedAt": now().isoformat()}
+    source.updated_at = now()
+    db.commit()
+    logger.info("generation_resumed source_job_id=%s job_id=%s status=%s", source.id, job.id, status)
+    return job
 
 
 @log_job
@@ -291,7 +379,7 @@ def run_generation(job_id, settings, sessions):
                     .values(
                         native_planning=state,
                         stage=stage,
-                        report={"promptVersion": PROMPT_VERSION, "completedPages": completed, "pageCount": request.pageCount, "message": "正在按模板原顺序规划并校验教学安排", "repair": state.get("repairing"), "templateSequence": [{"sourcePageNumber": page["sourcePageNumber"], "cycle": page["cycle"]} for page in state.get("sequence", [])], "outlineRepairs": sum(state.get("repairCounts", {}).values())},
+                        report={"promptVersion": PROMPT_VERSION, "completedPages": completed, "pageCount": request.pageCount, "message": "素材已就绪，正在核对原生图片与排版" if stage == "material-finalization" else "正在按模板原顺序规划并校验教学安排", "repair": state.get("repairing"), "templateSequence": [{"sourcePageNumber": page["sourcePageNumber"], "cycle": page["cycle"]} for page in state.get("sequence", [])], "outlineRepairs": sum(state.get("repairCounts", {}).values()), "materialTasks": state.get("materialTasks", []), "pendingMedia": state.get("pendingMedia", [])},
                         updated_at=now(),
                     )
                 )
@@ -331,9 +419,13 @@ def run_generation(job_id, settings, sessions):
                         lease_until=None,
                         report={
                             "promptVersion": PROMPT_VERSION,
-                            "message": "请确认大纲后生成课件",
+                            "message": "请核对教学安排和素材需求；尚未取得的素材不会作为生成课件发布" if planning.get("pendingMedia") else "请确认大纲后生成课件",
                             "outlineTemplateValidated": True,
                             "outlineNativeLayoutValidated": True,
+                            "materialsReady": not bool(planning.get("pendingMedia")),
+                            "pendingMedia": planning.get("pendingMedia", []),
+                            "mediaBindings": planning.get("mediaBindings", []),
+                            "layoutValidationScope": "text-and-template-geometry" if planning.get("pendingMedia") else "filled-native-pages",
                             "completedPages": len(outline.pages),
                             "pageCount": request.pageCount,
                             "blueprintKey": planning["validatedInput"]["key"],
@@ -354,6 +446,9 @@ def run_generation(job_id, settings, sessions):
                 )
                 return changed.rowcount == 1
         ensure_active()
+        saved_tasks = (job.native_planning or {}).get("materialTasks", [])
+        if job.stage == "material-finalization" or (job.native_planning.get("pendingMedia") and saved_tasks and all(item["status"] == "succeeded" for item in saved_tasks)):
+            job.native_planning = finalize_asset_inputs(job, native_input, settings, sessions, deadline=model_deadline, ensure_active=ensure_active, checkpoint=checkpoint_planning)
         with sessions() as db:
             outline, preflight = load_native_preflight(job, native_bindings, native_scan, settings, db)
         blueprints = preflight.pages

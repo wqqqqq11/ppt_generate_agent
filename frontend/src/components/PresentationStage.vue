@@ -4,12 +4,13 @@ import type { WebPage } from '../api/native'
 import { slideAnimation } from '../presentation/transitions'
 import NativeCanvas from './NativeCanvas.vue'
 
-const props = defineProps<{page: WebPage; aspect: number; step: number; reverse?: boolean}>()
-const emit = defineEmits<{busy: [boolean]}>()
+const props = defineProps<{page: WebPage; aspect: number; step: number; reverse?: boolean;active?:boolean}>()
+const emit = defineEmits<{busy: [boolean];mediaBusy:[boolean]}>()
 const displayed = shallowRef(props.page), displayedStep = ref(props.step)
 const outgoing = shallowRef<{page: WebPage; step: number}>()
 const incomingLayer = ref<HTMLElement>(), outgoingLayer = ref<HTMLElement>()
 const outgoingOnTop = ref(false)
+const switching=ref(false),canvas=ref<InstanceType<typeof NativeCanvas>>()
 let serial = 0, animations: Animation[] = [], preloadTimer: ReturnType<typeof setTimeout> | undefined
 let motion: MediaQueryList | undefined, releasePreload: (() => void) | undefined
 
@@ -22,7 +23,7 @@ function stopPreload() {
   releasePreload?.();releasePreload = undefined
 }
 async function prepare(page: WebPage) {
-  const urls = [...new Set([page.backgroundUrl, ...page.objects.filter(item => item.kind === 'image').map(item => item.imageUrl)].filter(Boolean))]
+  const urls = [...new Set([page.backgroundUrl, ...page.objects.flatMap(item => [item.kind === 'image'?item.imageUrl:'',item.posterUrl??''])].filter(Boolean))]
   const images = urls.map(url => new Promise<void>(resolve => {
     const image = new Image()
     image.onload = () => resolve();image.onerror = () => resolve();image.src = url
@@ -31,7 +32,7 @@ async function prepare(page: WebPage) {
   await Promise.race([Promise.all(images), new Promise<void>(resolve => {releasePreload = resolve;preloadTimer = setTimeout(resolve, 1500)})])
 }
 function finish() {
-  cancelAnimations();outgoing.value = undefined;emit('busy', false)
+  cancelAnimations();outgoing.value = undefined;switching.value=false;emit('busy', false)
 }
 async function display(page: WebPage, step: number) {
   const token = ++serial
@@ -39,8 +40,9 @@ async function display(page: WebPage, step: number) {
   if (page.id === displayed.value.id) {
     displayed.value = page;displayedStep.value = step;finish();return
   }
+  const previous = {page:canvas.value?.snapshotPage()??displayed.value,step:displayedStep.value}
+  canvas.value?.stopMedia();switching.value=true;emit('mediaBusy',false)
   emit('busy', true)
-  const previous = {page: displayed.value, step: displayedStep.value}
   const transition = props.reverse ? previous.page.transition : page.transition
   const plan = slideAnimation(transition, props.reverse)
   await prepare(page)
@@ -65,16 +67,17 @@ async function display(page: WebPage, step: number) {
 function motionChanged() {if (motion?.matches && outgoing.value) finish()}
 watch(() => [props.page, props.step] as const, ([page, step]) => {void display(page, step)})
 onMounted(() => {motion = window.matchMedia('(prefers-reduced-motion: reduce)');motion.addEventListener('change', motionChanged)})
-onBeforeUnmount(() => {serial++;stopPreload();cancelAnimations();motion?.removeEventListener('change', motionChanged);emit('busy', false)})
+onBeforeUnmount(() => {canvas.value?.stopMedia();serial++;stopPreload();cancelAnimations();motion?.removeEventListener('change', motionChanged);emit('busy', false);emit('mediaBusy',false)})
+defineExpose({stopMedia:()=>canvas.value?.stopMedia()})
 </script>
 
 <template>
   <div class="slide-transition-stage" :style="{aspectRatio: String(aspect)}">
     <div v-if="outgoing" ref="outgoingLayer" class="slide-transition-layer slide-transition-outgoing" :class="{'on-top': outgoingOnTop}" aria-hidden="true" inert>
-      <NativeCanvas :page="outgoing.page" :aspect="aspect" playback :step="outgoing.step"/>
+      <NativeCanvas :page="outgoing.page" :aspect="aspect" playback :step="outgoing.step" :media-active="false"/>
     </div>
     <div ref="incomingLayer" class="slide-transition-layer slide-transition-incoming">
-      <NativeCanvas :key="displayed.id" :page="displayed" :aspect="aspect" playback :step="displayedStep"/>
+      <NativeCanvas :key="displayed.id" ref="canvas" :page="displayed" :aspect="aspect" playback :step="displayedStep" :media-active="active!==false && !switching && displayed.id===page.id" @media-busy="emit('mediaBusy',$event)"/>
     </div>
   </div>
 </template>

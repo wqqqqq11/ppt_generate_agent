@@ -14,14 +14,15 @@ from app.core.identifiers import digest
 from app.core.storage import LocalStorage
 from app.services.courseware.revisions import revision_bytes
 from app.services.pptx.mutations import image_fill, read_image, replace_text, write_image
-from app.services.pptx.package import Package, encoded, first, objects, xpath
+from app.services.pptx.package import NS, Package, encoded, first, objects, rels_name, xpath
 from app.services.pptx.render import render_native
 from app.services.pptx.scan import scan
 from app.services.pptx.transitions import browser_transition
+from app.services.pptx.browser_media import browser_media_playback
 
 logger = logging.getLogger("ppt_agent.native_web")
-POLICY = "browser-native/3"
-PREVIOUS_POLICY = "browser-native/2"
+POLICY = "browser-native/4"
+PREVIOUS_POLICY = "browser-native/3"
 
 
 def _frame(frame, width, height):
@@ -56,10 +57,51 @@ def _build_view(payload, settings):
         part, root = roots[slide["slideId"]]
         by_id = objects(root)
         page = {"id": slide["slideId"], "title": f"第 {slide['pageNumber']} 页", "objects": [], "warnings": [], "transition": browser_transition(root).model_dump(mode="json")}
+        media_shapes = []
         for obj in slide["objects"]:
             shape = by_id[obj["id"]]
             frame = obj["frame"]
-            if obj["hidden"] or not frame or not frame["w"] or not frame["h"]:
+            if obj["hidden"]:
+                continue
+            if obj.get("mediaInfo"):
+                inline_media = bool(frame and frame["w"] and frame["h"] and not obj["grouped"] and not frame["rotation"])
+                if not inline_media:
+                    page["warnings"].append(f"{obj['name']}的组合或旋转外观保留在原生背景中，可通过音视频控件播放。")
+                media_frame = _frame(frame, scanned["widthEmu"], scanned["heightEmu"]) if frame and frame["w"] and frame["h"] else {"x": 0, "y": 0, "w": 1, "h": 1}
+                media = obj["mediaInfo"]
+                resource = next((item for item in media["resources"] if item["relationshipType"].endswith("/media")), media["resources"][0])
+                extension = resource["part"].rsplit(".", 1)[-1].lower()
+                if not extension.isalnum() or len(extension) > 10:
+                    extension = "bin"
+                media_key = f"data/native-web-media/{resource['sha256']}.{extension}"
+                media_type = resource["contentType"]
+                if media_type == "application/octet-stream":
+                    media_type = {"mp4": "video/mp4" if media["kind"] == "video" else "audio/mp4", "m4a": "audio/mp4", "wav": "audio/wav", "mp3": "audio/mpeg", "webm": f"{media['kind']}/webm", "ogg": f"{media['kind']}/ogg"}.get(extension, media_type)
+                storage.publish(media_key, package.parts[resource["part"]])
+                steps = [item["clickStep"] for item in obj["animations"] if item.get("presetClass") == "entr" and item.get("clickStep") is not None]
+                playback = browser_media_playback(root, media)
+                record = {"id": obj["id"], "name": obj["name"], "kind": media["kind"], "frame": media_frame, "inlineMedia": inline_media, "canEditText": False, "canTransform": False, "canDelete": False, "entranceStep": min(steps) if steps else None, "mediaFileKey": media_key, "mediaFileSha256": resource["sha256"], "mediaType": media_type, "playback": playback.model_dump(mode="json"), "limitation": "保留原生音视频区域和播放关联；媒体的替换与裁剪请修改源模板。"}
+                if media["poster"]:
+                    try:
+                        poster, _ = read_image(package, part, shape)
+                        with Image.open(io.BytesIO(poster)) as image:
+                            if image.width * image.height > 24_000_000:
+                                raise AppError(422, "web_media_poster", "视频封面像素超过网页上限")
+                            image.thumbnail((1920, 1920))
+                            output = io.BytesIO()
+                            image.convert("RGBA").save(output, "PNG")
+                        poster = output.getvalue()
+                        poster_sha = digest(poster)
+                        storage.publish(f"data/native-web-media/{poster_sha}.png", poster)
+                        record["posterSha256"] = poster_sha
+                    except (OSError, ValueError, AppError):
+                        page["warnings"].append(f"{obj['name']}的原生封面无法直接显示，仍可尝试播放媒体。")
+                page["warnings"].extend(playback.warnings)
+                page["objects"].append(record)
+                if inline_media:
+                    media_shapes.append(shape)
+                continue
+            if not frame or not frame["w"] or not frame["h"]:
                 continue
             image = image_fill(shape) is not None
             if not image and not obj["text"].strip():
@@ -114,9 +156,27 @@ def _build_view(payload, settings):
                     record["limitation"] += "此文字含混合格式或字符动画，直接改字暂不支持。"
                 replace_text(shape, None, [])
             page["objects"].append(record)
+        visible_ids = {obj["id"] for obj in page["objects"] if obj.get("inlineMedia", True)}
+        if any(cue.get("triggerObjectId") and cue["triggerObjectId"] not in visible_ids for obj in page["objects"] for cue in (obj.get("playback") or {}).get("cues", [])):
+            page["warnings"].append("部分播放触发对象保留在原生背景中，请使用音视频播放控件。")
+        page["warnings"] = list(dict.fromkeys(page["warnings"]))
+        for shape in media_shapes:
+            shape.getparent().remove(shape)
+        if media_shapes:
+            # This static background is a derivative, never the revision PPTX.
+            # Its removed media must not leave animation targets in the renderer.
+            timing = first(root, "./p:timing")
+            if timing is not None:
+                root.remove(timing)
+            used = {value for node in root.iter() for key, value in node.attrib.items() if key.startswith("{" + NS["r"] + "}")}
+            relations = package.relationships(part)
+            for relation in list(relations):
+                if relation.get("Id") not in used and relation.get("Type", "").endswith(("/image", "/audio", "/video", "/media")):
+                    relations.remove(relation)
+            package.parts[rels_name(part)] = encoded(relations)
         package.parts[part] = encoded(root)
         pages.append(page)
-    background = render_native(package.bytes(), settings, len(pages))
+    background = render_native(package.bytes(prune=True), settings, len(pages))
     for index, page in enumerate(pages):
         page["backgroundKey"] = background["pageKeys"][index]
     return {"policy": POLICY, "sourceSha256": digest(payload), "aspect": scanned["widthEmu"] / scanned["heightEmu"], "pages": pages}
@@ -127,6 +187,8 @@ def _upgrade_view(previous, payload, settings):
     slides = Package(payload, settings).slides()
     if [page.get("id") for page in previous.get("pages", [])] != [slide[0] for slide in slides]:
         raise AppError(409, "web_view_changed", "已有网页画布的页序与原生修订不一致")
+    if any(xpath(root, ".//*[local-name()='videoFile' or local-name()='audioFile' or local-name()='wavAudioFile' or local-name()='media']") for _, _, _, root in slides):
+        return _build_view(payload, settings)
     upgraded = copy.deepcopy(previous)
     for page, (_, _, _, root) in zip(upgraded["pages"], slides, strict=True):
         page["transition"] = browser_transition(root).model_dump(mode="json")
@@ -148,10 +210,10 @@ def web_view(row, settings):
                     raise AppError(409, "web_view_changed", "网页画布缓存与当前 PPTX 不一致")
                 return result
             payload = revision_bytes(row, settings)
-            previous_path = storage.path(f"data/native-web/{row.pptx_sha256}/{PREVIOUS_POLICY.replace('/', '-')}/view.json")
-            if previous_path.is_file():
+            previous_path = next((candidate for policy in (PREVIOUS_POLICY, "browser-native/2") if (candidate := storage.path(f"data/native-web/{row.pptx_sha256}/{policy.replace('/', '-')}/view.json")).is_file()), None)
+            if previous_path is not None:
                 previous = json.loads(previous_path.read_bytes())
-                if previous.get("sourceSha256") != row.pptx_sha256 or previous.get("policy") != PREVIOUS_POLICY:
+                if previous.get("sourceSha256") != row.pptx_sha256 or previous.get("policy") not in {PREVIOUS_POLICY, "browser-native/2"}:
                     raise AppError(409, "web_view_changed", "已有网页画布缓存与当前 PPTX 不一致")
                 result = _upgrade_view(previous, payload, settings)
             else:
@@ -178,4 +240,9 @@ def public_view(row, document, settings):
         for obj in page["objects"]:
             if obj.get("mediaSha256"):
                 obj["imageUrl"] = f"{base}/media/{obj.pop('mediaSha256')}"
+            if obj.get("posterSha256"):
+                obj["posterUrl"] = f"{base}/media/{obj.pop('posterSha256')}"
+            if obj.get("mediaFileSha256"):
+                obj["mediaUrl"] = f"{base}/playable/{obj.pop('mediaFileSha256')}"
+                obj.pop("mediaFileKey", None)
     return {"deck": document, "aspect": view["aspect"], "pages": view["pages"]}

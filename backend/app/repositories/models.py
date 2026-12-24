@@ -130,6 +130,44 @@ class GenerationJob(Base):
     __table_args__ = (Index("ix_generation_pending", "status", "lease_until"),)
 
 
+class AssetGenerationTask(Base):
+    __tablename__ = "asset_generation_tasks"
+    id: Mapped[str] = mapped_column(String(40), primary_key=True)
+    service_url: Mapped[str] = mapped_column(String(500))
+    request_hash: Mapped[str] = mapped_column(String(64))
+    kind: Mapped[str] = mapped_column(String(16))
+    tool_name: Mapped[str] = mapped_column(String(80))
+    arguments: Mapped[dict] = mapped_column(JSON)
+    submitted_arguments: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    tool_schema: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    status: Mapped[str] = mapped_column(String(32), default="prepared")
+    remote_job_id: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    progress: Mapped[dict] = mapped_column(JSON, default=dict)
+    timings: Mapped[dict] = mapped_column(JSON, default=dict)
+    result: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    asset_id: Mapped[str | None] = mapped_column(ForeignKey("assets.id"), nullable=True)
+    error: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    attempt: Mapped[int] = mapped_column(Integer, default=0)
+    failures: Mapped[int] = mapped_column(Integer, default=0)
+    lease_token: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    lease_until: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    next_poll_at: Mapped[datetime] = mapped_column(DateTime, default=now)
+    dispatched_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=now)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=now)
+    __table_args__ = (UniqueConstraint("service_url", "request_hash", name="uq_asset_service_request"), UniqueConstraint("service_url", "remote_job_id", name="uq_asset_remote_job"), Index("ix_asset_tasks_due", "status", "next_poll_at", "lease_until"))
+
+
+class GenerationMaterial(Base):
+    __tablename__ = "generation_materials"
+    job_id: Mapped[str] = mapped_column(ForeignKey("generation_jobs.id"), primary_key=True)
+    page_id: Mapped[str] = mapped_column(String(80), primary_key=True)
+    slot_id: Mapped[str] = mapped_column(String(80), primary_key=True)
+    task_id: Mapped[str] = mapped_column(ForeignKey("asset_generation_tasks.id"))
+    requirement: Mapped[dict] = mapped_column(JSON)
+    __table_args__ = (Index("ix_generation_material_task", "task_id"),)
+
+
 class NativeTemplate(Base):
     __tablename__ = "native_templates"
     id: Mapped[str] = mapped_column(String(80), primary_key=True)

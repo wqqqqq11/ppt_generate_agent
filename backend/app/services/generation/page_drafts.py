@@ -6,7 +6,7 @@ import logging
 from time import perf_counter
 
 from app.core.errors import AppError
-from app.schemas.native_planning import NativePageTeaching
+from app.schemas.native_planning import NativePageTeachingDraft
 from app.services.model.client import generate_json
 
 logger = logging.getLogger("ppt_agent.generation.planning")
@@ -26,7 +26,7 @@ def generate_page_drafts(plans, context, prompt, settings, job, diagnostics, *, 
         started = perf_counter()
         logger.info("outline_page_request_started page_id=%s", plan["pageId"])
         proposal = generate_json(
-            settings, NativePageTeaching, prompt, {**context, "pagePlans": [plan]},
+            settings, NativePageTeachingDraft, prompt, {**context, "pagePlans": [plan]},
             model=job.model, endpoint=job.endpoint, deadline=deadline, diagnostics=child,
             reasoning_effort=settings.llm_filling_reasoning_effort or None,
         )

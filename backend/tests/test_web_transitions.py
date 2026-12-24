@@ -105,3 +105,62 @@ def test_cache_page_mismatch_is_rejected_without_modifying_evidence():
         views._upgrade_view(previous, presentation(), None)
     assert failure.value.code == "web_view_changed"
     assert previous == before
+
+
+def test_native_media_cues_keep_click_groups_delays_volume_and_stop():
+    from app.services.pptx.browser_media import browser_media_playback
+
+    root = slide('''<p:timing><p:tnLst><p:par><p:cTn id="1" nodeType="tmRoot"><p:childTnLst><p:seq><p:cTn id="2" nodeType="mainSeq"><p:childTnLst>
+      <p:par><p:cTn id="3"><p:childTnLst><p:video><p:cMediaNode vol="80000"><p:cTn id="4" dur="5000"><p:stCondLst><p:cond delay="120"/></p:stCondLst></p:cTn><p:tgtEl><p:spTgt spid="2"/></p:tgtEl></p:cMediaNode></p:video></p:childTnLst></p:cTn></p:par>
+      <p:par><p:cTn id="5"><p:childTnLst><p:cmd type="call" cmd="stop"><p:cBhvr><p:cTn id="6"/><p:tgtEl><p:spTgt spid="2"/></p:tgtEl></p:cBhvr></p:cmd></p:childTnLst></p:cTn></p:par>
+    </p:childTnLst></p:cTn></p:seq></p:childTnLst></p:cTn></p:par></p:tnLst></p:timing>''')
+    before = ET.tostring(root)
+    plan = browser_media_playback(root, {"objectId": "2", "resources": []})
+    assert [(cue.action, cue.step, cue.delayMs) for cue in plan.cues] == [("play", 1, 120), ("stop", 2, 0)]
+    assert plan.volume == 0.8 and plan.endSeconds == 5
+    assert ET.tostring(root) == before
+
+
+def test_native_media_object_trigger_does_not_become_automatic_play():
+    from app.services.pptx.browser_media import browser_media_playback
+
+    root = slide('''<p:timing><p:tnLst><p:seq><p:cTn id="1" nodeType="interactiveSeq"><p:stCondLst><p:cond evt="onClick" delay="0"><p:tgtEl><p:spTgt spid="7"/></p:tgtEl></p:cond></p:stCondLst><p:childTnLst><p:cmd cmd="playFrom(1.5)"><p:cBhvr><p:cTn id="2"/><p:tgtEl><p:spTgt spid="2"/></p:tgtEl></p:cBhvr></p:cmd></p:childTnLst></p:cTn></p:seq></p:tnLst></p:timing>''')
+    cue = browser_media_playback(root, {"objectId": "2", "resources": []}).cues[0]
+    assert cue.triggerObjectId == "7" and cue.step is None and cue.fromSeconds == 1.5
+
+
+def test_indefinite_media_placeholder_waits_for_native_command():
+    from app.services.pptx.browser_media import browser_media_playback
+
+    root = slide('''<p:timing><p:tnLst><p:video><p:cMediaNode><p:cTn id="1" dur="indefinite"><p:stCondLst><p:cond delay="indefinite"/></p:stCondLst></p:cTn><p:tgtEl><p:spTgt spid="2"/></p:tgtEl></p:cMediaNode></p:video></p:tnLst></p:timing>''')
+    plan = browser_media_playback(root, {"objectId": "2", "resources": []})
+    assert plan.cues == [] and plan.warnings
+
+
+def test_native_media_trim_end_is_amount_removed_not_absolute_endpoint():
+    from app.services.pptx.browser_media import browser_media_playback
+
+    root = slide()
+    tree = root.find(f"{{{NS['p']}}}cSld/{{{NS['p']}}}spTree")
+    picture = ET.fromstring(f'<p:pic xmlns:p="{NS["p"]}" xmlns:p14="http://schemas.microsoft.com/office/powerpoint/2010/main"><p:nvPicPr><p:cNvPr id="2"/><p:cNvPicPr/><p:nvPr><p:extLst><p:ext uri="media"><p14:media><p14:trim st="1250.5" end="2500.25"/></p14:media></p:ext></p:extLst></p:nvPr></p:nvPicPr></p:pic>')
+    tree.append(picture)
+    plan = browser_media_playback(root, {"objectId": "2", "resources": []})
+    assert plan.startSeconds == 1.2505 and plan.endTrimSeconds == 2.50025
+    assert plan.endSeconds is None
+
+
+def test_playable_media_is_scoped_to_revision_and_supports_byte_ranges(client, environment, monkeypatch):
+    import app.native_api as api
+
+    _, settings = environment
+    payload = b"0123456789abcdefghijklmnopqrstuvwxyz"
+    sha = digest(payload)
+    key = f"data/native-web-media/{sha}.mp4"
+    LocalStorage(settings.data_root).publish(key, payload)
+    monkeypatch.setattr(api, "native_revision", lambda *args: (None, object(), object()))
+    monkeypatch.setattr(api, "web_view", lambda *args: {"pages": [{"objects": [{"kind": "video", "mediaFileSha256": sha, "mediaFileKey": key, "mediaType": "video/mp4"}]}]})
+    response = client.get(f"/api/native/decks/deck/revisions/1/playable/{sha}", headers={"Range": "bytes=4-11"})
+    assert response.status_code == 206 and response.content == payload[4:12]
+    assert response.headers["content-range"] == f"bytes 4-11/{len(payload)}"
+    assert response.headers["content-type"] == "video/mp4"
+    assert client.get("/api/native/decks/deck/revisions/1/playable/foreign-media").status_code == 404

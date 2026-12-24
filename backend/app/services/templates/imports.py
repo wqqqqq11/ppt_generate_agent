@@ -19,7 +19,7 @@ from app.services.model.client import generate_json
 from app.services.model.diagnostics import ModelDiagnostics
 from app.services.pptx.render import render_native
 from app.services.pptx.scan import SCAN_VERSION, scan
-from app.services.templates.bindings import compile_bindings, compile_page
+from app.services.templates.bindings import bindings_for_prototypes, compile_bindings, compile_page
 from app.services.templates.recognition import RECOGNIZER, recognition_context
 from app.services.templates.registry import read_source, require_template
 from app.services.templates.naming import validate_named_template
@@ -96,7 +96,7 @@ def run_template_import(template_id, settings, sessions):
                     if required_role is not None and recognition.role != required_role:
                         raise AppError(422, "template_bookend_role_changed", "修复不能通过改变已识别的特殊页面用途回避错误", expectedRole=required_role, actualRole=recognition.role)
                     prototype = compile_page(scanned["slides"][index], recognition)
-                    check = validate_bindings(NativeBindings(templateId=template_id, name=name, sourceSha256=source_sha, prototypes=[prototype]), scanned) if prototype.enabled else {"valid": True}
+                    check = validate_bindings(bindings_for_prototypes(template_id, name, source_sha, [prototype]), scanned) if prototype.enabled else {"valid": True}
                     if not check["valid"]:
                         raise AppError(422, "template_automatic_binding_invalid", "自动绑定未通过原生对象校验", issues=check["issues"])
                 except (AppError, ValidationError) as error:

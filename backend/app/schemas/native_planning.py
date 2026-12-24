@@ -2,12 +2,12 @@
 
 from typing import Annotated, Literal
 
-from pydantic import Field, StringConstraints, model_validator
+from pydantic import Field, StringConstraints, model_serializer, model_validator
 
 from app.schemas.common import Id, Model
-from app.schemas.generation import LearningVisual, Nonempty, PageTeachingPlan, SourceQuote, TeachingOutline
+from app.schemas.generation import GeneratedMediaPlan, LearningVisual, MediaIntent, Nonempty, PageTeachingPlan, PlannedMedia, SourceQuote, TeachingOutline
 from app.schemas.native_template import NativePrototype, Sha256, SourceField
-from app.schemas.assets import PreparedVisual
+from app.schemas.assets import PreparedMedia, PreparedVisual
 from app.schemas.rich_text import NativeTextFormatting
 
 PageTitle = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=48)]
@@ -23,6 +23,7 @@ class NativePageIntent(Model):
     activityType: Literal["cover", "observe", "model", "guided-practice", "pair-practice", "check", "explain", "summary"]
     mainTask: Nonempty
     knowledgePoints: list[Nonempty] = Field(min_length=1, max_length=5)
+    mediaUses: list[MediaIntent] = Field(default_factory=list, max_length=200)
 
 
 class NativePageChoice(NativePageIntent):
@@ -77,6 +78,14 @@ class NativePageTeaching(Model):
         return self
 
 
+class GeneratedPageTeachingPlan(PageTeachingPlan):
+    media: list[GeneratedMediaPlan] = Field(default_factory=list, max_length=200)
+
+
+class NativePageTeachingDraft(NativePageTeaching):
+    teaching: GeneratedPageTeachingPlan
+
+
 class NativeTeachingBatch(Model):
     pages: list[NativePageTeaching] = Field(min_length=1, max_length=20)
 
@@ -100,11 +109,15 @@ class NativeRegionValues(Model):
     field: SourceField
     texts: list[Annotated[str, StringConstraints(max_length=100)]] = Field(default_factory=list, max_length=200, description="只返回出错区域内此来源的新文字，不返回整页数组或空字符串占位。")
     images: list[LearningVisual] = Field(default_factory=list, max_length=20, description="只返回出错区域对应的图片，不返回其他区域的图片。")
+    media: list[GeneratedMediaPlan] = Field(default_factory=list, max_length=1, description="只返回当前图片、音频或视频区域的素材需求；保持原区域、对象、来源索引和教学用途。音频仅支持带完整歌词的教学歌曲。")
 
     @model_validator(mode="after")
     def field_type(self):
-        if self.field == "image" and self.texts or self.field != "image" and self.images:
-            raise ValueError("文字来源只能返回 texts，图片来源只能返回 images")
+        if self.field in {"image", "audio", "video"}:
+            if self.texts or self.field != "image" and self.images or any(item.kind != self.field for item in self.media):
+                raise ValueError("媒体来源只返回对应类型的素材需求；图片可同时返回 images")
+        elif self.images or self.media:
+            raise ValueError("文字来源只能返回 texts")
         return self
 
 
@@ -150,6 +163,20 @@ class NativeBlueprint(Model):
     prototype: NativePrototype
     regions: dict
     materials: list[PreparedVisual] = Field(default_factory=list, max_length=20)
+    mediaAssets: list[PreparedMedia] = Field(default_factory=list, max_length=200)
+    mediaPlanning: bool = False
+    pendingMedia: list[PlannedMedia] = Field(default_factory=list, max_length=200)
+
+    @model_serializer(mode="wrap")
+    def legacy_serialization(self, handler):
+        result = handler(self)
+        if not self.mediaPlanning:
+            result.pop("mediaPlanning", None)
+        if not self.pendingMedia:
+            result.pop("pendingMedia", None)
+        if not self.mediaAssets:
+            result.pop("mediaAssets", None)
+        return result
 
 
 class NativePageLayoutValidation(Model):
@@ -160,7 +187,7 @@ class NativePageLayoutValidation(Model):
 
 
 class NativeOutlinePreflight(Model):
-    schemaVersion: Literal["native-outline/3"] = "native-outline/3"
+    schemaVersion: Literal["native-outline/3", "native-outline/4"] = "native-outline/3"
     templateFingerprint: Sha256
     outlineHash: Sha256
     sequence: list[NativeSequencePage] = Field(min_length=4, max_length=20)

@@ -24,16 +24,19 @@ def template_view(row):
     report = row.report or {}
     preview = report.get("preview") or {}
     active = [page for page in (row.bindings or {}).get("prototypes", []) if page.get("enabled")]
+    has_dynamic_media = any(slot.get("kind") in {"audio", "video"} for page in active for slot in page.get("slots", []))
     cover = next((page for page in active if page.get("activities") == ["cover"]), None)
     excluded = sorted({page["pageNumber"] for page in report.get("excludedPages", [])})
     description = f"已识别 {len(active)} 种可复用页面，可生成课件。"
+    if has_dynamic_media:
+        description = f"已识别 {len(active)} 种可复用页面，可按实际区域规划图、音、视频，确认大纲后自动生成素材并嵌入课件。"
     if excluded:
         description += "未纳入生成的原页：" + "、".join(f"第 {number} 页" for number in excluded) + "。"
     error = report.get("error") or {}
     details = error.get("details") or {}
     location = (f"第 {details['pageNumber']} 页" if details.get("pageNumber") else "") + (f"「{details['objectName']}」" if details.get("objectName") else "")
     error_message = f"{location}：{error['message']}" if location and error.get("message") else error.get("message")
-    return NativeTemplateSummary(id=row.id, name=row.name, description=description if row.status == "enabled" else "正在自动处理上传的 PPTX", status=row.status, stage="complete" if row.status == "enabled" else row.status if row.status in {"failed", "cancelled"} else report.get("stage", "queued"), pageCount=len(row.scan.get("slides", [])), usablePageCount=len(active) if row.status == "enabled" else 0, completedPages=report.get("completedPages", 0), previewReady=preview.get("status") == "ready", previewPage=cover["pageNumber"] if cover else active[0]["pageNumber"] if active else 1, error=error_message)
+    return NativeTemplateSummary(id=row.id, name=row.name, description=description if row.status == "enabled" else "正在自动处理上传的 PPTX", status=row.status, stage="complete" if row.status == "enabled" else row.status if row.status in {"failed", "cancelled"} else report.get("stage", "queued"), pageCount=len(row.scan.get("slides", [])), usablePageCount=len(active) if row.status == "enabled" else 0, generationReady=row.status == "enabled", completedPages=report.get("completedPages", 0), previewReady=preview.get("status") == "ready", previewPage=cover["pageNumber"] if cover else active[0]["pageNumber"] if active else 1, error=error_message)
 
 
 def read_source(row, settings):

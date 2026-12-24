@@ -6,7 +6,7 @@ from app.core.errors import AppError
 from app.core.storage import LocalStorage
 from app.core.time import now
 from app.repositories.models import Command, NativeTemplate, Revision
-from app.schemas.native_template import NativeBindings, NativeDeck, NativeRuntimeConfig, NativeTemplateSummary, RestoreNativeRevision
+from app.schemas.native_template import NativeDeck, NativeRuntimeConfig, NativeTemplateSummary, RestoreNativeRevision, SUPPORTED_BINDING_VERSIONS
 from app.services.courseware.revisions import native_revision, revision_bytes
 from app.core.identifiers import fingerprint, new_id
 from app.services.workspace import lock_workspace
@@ -34,7 +34,7 @@ def native_router(settings, sessions):
     def templates(enabled: bool = False, db=Depends(session)):
         query = select(NativeTemplate).where(NativeTemplate.status != "deleted").order_by(NativeTemplate.created_at.desc(), NativeTemplate.id)
         if enabled:
-            query = query.where(NativeTemplate.status == "enabled", NativeTemplate.bindings["schemaVersion"].as_string() == NativeBindings.model_fields["schemaVersion"].default)
+            query = query.where(NativeTemplate.status == "enabled", NativeTemplate.bindings["schemaVersion"].as_string().in_(SUPPORTED_BINDING_VERSIONS))
         return [template_view(row) for row in db.scalars(query)]
 
     @router.post("/templates", response_model=NativeTemplateSummary, status_code=202)
@@ -109,13 +109,26 @@ def native_router(settings, sessions):
     def browser_media(deck_id: str, revision: int, sha256: str, db=Depends(session)):
         _, row, _ = native_revision(db, deck_id, revision)
         view = web_view(row, settings)
-        allowed = {obj.get("mediaSha256") for page in view["pages"] for obj in page["objects"]}
+        allowed = {value for page in view["pages"] for obj in page["objects"] for value in (obj.get("mediaSha256"), obj.get("posterSha256")) if value}
         if sha256 not in allowed:
             raise AppError(404, "web_media_missing", "图片不属于此 PPTX 修订")
         path = storage.path(f"data/native-web-media/{sha256}.png")
         if not path.is_file():
             raise AppError(409, "web_media_missing", "网页图片缓存缺失，原生 PPTX 修订仍保留，请恢复受管数据")
         return FileResponse(path, media_type="image/png")
+
+    @router.get("/native/decks/{deck_id}/revisions/{revision}/playable/{sha256}")
+    def browser_playable(deck_id: str, revision: int, sha256: str, db=Depends(session)):
+        _, row, _ = native_revision(db, deck_id, revision)
+        view = web_view(row, settings)
+        record = next((obj for page in view["pages"] for obj in page["objects"] if obj.get("mediaFileSha256") == sha256 and obj.get("kind") in {"audio", "video"}), None)
+        if record is None:
+            raise AppError(404, "web_media_missing", "音视频不属于此 PPTX 修订")
+        path = storage.path(record["mediaFileKey"])
+        if not path.is_file():
+            raise AppError(409, "web_media_missing", "网页媒体缓存缺失，原生 PPTX 修订仍保留")
+        # FileResponse serves byte ranges for native browser seeking.
+        return FileResponse(path, media_type=record["mediaType"], headers={"Cache-Control": "private, max-age=31536000, immutable", "X-Content-Type-Options": "nosniff"})
 
     @router.post("/native/decks/{deck_id}/restore", response_model=NativeDeck)
     def restore(deck_id: str, payload: RestoreNativeRevision, db=Depends(session)):

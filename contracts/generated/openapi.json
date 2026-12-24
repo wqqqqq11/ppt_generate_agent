@@ -2178,6 +2178,11 @@
             "title": "Usablepagecount",
             "default": 0
           },
+          "generationReady": {
+            "type": "boolean",
+            "title": "Generationready",
+            "default": true
+          },
           "completedPages": {
             "type": "integer",
             "title": "Completedpages",
@@ -2347,8 +2352,14 @@
               "$ref": "#/components/schemas/LearningVisual"
             },
             "type": "array",
-            "maxItems": 3,
+            "maxItems": 20,
             "title": "Materials"
+          },
+          "media": {
+            "items": {"$ref": "#/components/schemas/PlannedMedia"},
+            "type": "array",
+            "maxItems": 200,
+            "title": "Media"
           },
           "labelVisibility": {
             "type": "string",
@@ -2369,6 +2380,35 @@
           "answerReveal"
         ],
         "title": "PageTeachingPlan"
+      },
+      "PlannedMedia": {
+        "properties": {
+          "kind": {"type": "string", "enum": ["image", "audio", "video"], "title": "Kind"},
+          "slotId": {"type": "string", "pattern": "^[a-zA-Z0-9_-]{1,80}$", "title": "Slotid"},
+          "objectId": {"type": "string", "pattern": "^[0-9]+$", "title": "Objectid"},
+          "sourceIndex": {"type": "integer", "minimum": 0, "maximum": 199, "title": "Sourceindex"},
+          "purpose": {"type": "string", "minLength": 1, "maxLength": 160, "title": "Purpose"},
+          "content": {"type": "string", "minLength": 1, "maxLength": 1200, "title": "Content"},
+          "style": {"type": "string", "minLength": 1, "maxLength": 500, "title": "Style"},
+          "composition": {"type": "string", "maxLength": 500, "default": "", "title": "Composition"},
+          "targetDurationSeconds": {
+            "anyOf": [{"type": "integer", "minimum": 1, "maximum": 360}, {"type": "null"}],
+            "default": null,
+            "title": "Targetdurationseconds"
+          },
+          "audioMode": {
+            "anyOf": [{"type": "string", "enum": ["music", "song"]}, {"type": "null"}],
+            "default": null,
+            "title": "Audiomode"
+          },
+          "lyrics": {"type": "string", "maxLength": 3000, "default": "", "title": "Lyrics"},
+          "soundscape": {"type": "string", "maxLength": 500, "default": "", "title": "Soundscape"},
+          "music": {"type": "string", "maxLength": 500, "default": "", "title": "Music"}
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": ["kind", "slotId", "objectId", "sourceIndex", "purpose", "content", "style"],
+        "title": "PlannedMedia"
       },
       "PlannedObjective": {
         "properties": {
@@ -2519,6 +2559,11 @@
             "maxItems": 8,
             "minItems": 2,
             "title": "Stages"
+          },
+          "mediaStyle": {
+            "anyOf": [{"type": "string", "minLength": 1, "maxLength": 500}, {"type": "null"}],
+            "default": null,
+            "title": "Mediastyle"
           },
           "pages": {
             "items": {

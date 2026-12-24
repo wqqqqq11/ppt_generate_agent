@@ -1,6 +1,7 @@
 """Compile model semantics inside author-declared native replacement boundaries."""
 
 from collections import defaultdict
+from copy import deepcopy
 
 from app.core.errors import AppError
 from app.schemas.native_template import NativeBindings, NativeExample, NativePrototype, NativeSlot, NativeSource, NativeTarget, ObjectDisposition
@@ -16,6 +17,15 @@ def native_target(obj, choice=None):
 
 def native_example(obj):
     return NativeExample(text=obj["text"], paragraphs=obj["paragraphs"], description=obj.get("description", ""), images=obj.get("exampleImages", []))
+
+
+def bindings_for_prototypes(template_id, name, source_sha, prototypes):
+    media = any(rule.media is not None for page in prototypes for rule in [*page.slots, *page.objects])
+    return NativeBindings(
+        schemaVersion="2.1.0" if media else "2.0.0",
+        namingConvention="semantic-object-names/2" if media else "semantic-object-names/1",
+        templateId=template_id, name=name, sourceSha256=source_sha, prototypes=prototypes,
+    )
 
 
 def compile_page(slide, recognition: RecognizedPage):
@@ -46,12 +56,14 @@ def compile_page(slide, recognition: RecognizedPage):
         if choice.usage != expected:
             raise AppError(422, "template_named_boundary", "识别结果不能改变对象名称声明的固定或替换规则", objectName=obj["name"], expectedUsage=expected, pageNumber=slide["pageNumber"])
         if choice.usage == "fixed":
-            prototype.objects.append(ObjectDisposition(target=native_target(obj), action="keep", name=obj["name"], semanticHint=declaration["hint"], example=native_example(obj), animations=obj["animations"]))
+            prototype.objects.append(ObjectDisposition(target=native_target(obj), action="keep", name=obj["name"], semanticHint=declaration["hint"], example=native_example(obj), animations=obj["animations"], media=deepcopy(obj.get("mediaInfo"))))
             continue
         if choice.paragraph is not None or choice.run is not None:
             raise AppError(422, "template_named_range", "命名替换区域须为完整对象，请将固定文字拆到独立文本框", objectName=obj["name"])
         is_image = declaration["kind"] == "image"
-        if (is_image and choice.sources != ["image"]) or (not is_image and "image" in choice.sources):
+        is_media = declaration["kind"] in {"audio", "video"}
+        binary = is_image or is_media
+        if (binary and choice.sources != [declaration["kind"]]) or (not binary and any(field in {"image", "audio", "video"} for field in choice.sources)):
             raise AppError(422, "template_recognition_type", "内容来源与命名对象类型不一致", objectName=obj["name"])
         animations = obj["animations"]
         reveal = "answer" in choice.sources or choice.revealLabel
@@ -59,17 +71,18 @@ def compile_page(slide, recognition: RecognizedPage):
         slot = NativeSlot(
             id=f"slot_{obj['id']}", name=obj["name"], semanticHint=declaration["hint"],
             example=native_example(obj), readingOrder=choice.readingOrder, animations=animations,
-            kind="image" if is_image else "text", purpose=" / ".join(SOURCE_LABELS[field] for field in choice.sources),
+            kind=declaration["kind"], purpose=" / ".join(SOURCE_LABELS[field] for field in choice.sources),
+            media=deepcopy(obj.get("mediaInfo")) if is_media else None,
             target=native_target(obj), sources=[NativeSource(field=field) for field in choice.sources],
             required=not any(field in {"answer", "imageLabel"} for field in choice.sources),
-            minItems=1 if is_image else 0, maxItems=1 if is_image else 20,
-            distribution="single" if is_image else "paragraphs",
-            operation="fill-image" if is_image and obj["kind"] == "text" else "replace-image" if is_image else "replace-text",
-            allowParagraphChange=not is_image and not obj.get("richText") and all(animation["scope"] == "object" for animation in animations) and all(style == obj["styles"][0] for style in obj["styles"]),
+            minItems=1 if binary else 0, maxItems=1 if binary else 20,
+            distribution="single" if binary else "paragraphs",
+            operation=f"replace-{declaration['kind']}" if is_media else "fill-image" if is_image and obj["kind"] == "text" else "replace-image" if is_image else "replace-text",
+            allowParagraphChange=not binary and not obj.get("richText") and all(animation["scope"] == "object" for animation in animations) and all(style == obj["styles"][0] for style in obj["styles"]),
             presentation="answer-reveal" if reveal else "native-entrance" if entrance else "initial",
             imageFit=choice.imageFit if is_image else "contain", imageTrim=False,
             imageAspectRatio=obj["frame"]["w"] / obj["frame"]["h"] if is_image else None,
-            freezeAutoFit=obj.get("freezeAutoFit", False) if not is_image else False,
+            freezeAutoFit=obj.get("freezeAutoFit", False) if not binary else False,
         )
         if slot.kind == "text":
             cap = capacity(obj, slot)
@@ -89,12 +102,12 @@ def compile_page(slide, recognition: RecognizedPage):
             raise AppError(422, "template_recognition_distribution", "标题、任务、支架各只有一个值；并列区域应分配 content", field=field)
         cursor = 0
         for index, (slot, source) in enumerate(references):
-            count = 1 if field in {"heading", "task", "support", "image", "imageLabel"} else min(slot.maxItems, max(1, sum(bool(text.strip()) for text in slot.example.paragraphs)))
+            count = 1 if field in {"heading", "task", "support", "image", "imageLabel", "audio", "video"} else min(slot.maxItems, max(1, sum(bool(text.strip()) for text in slot.example.paragraphs)))
             source.start = cursor
             cursor += count
             if cursor > 200:
                 raise AppError(422, "template_source_limit", "单页同类内容超过 200 条的处理上限", field=field)
-            source.stop = cursor if field in {"heading", "task", "support", "image", "imageLabel"} or index < len(references) - 1 else None
+            source.stop = cursor if field in {"heading", "task", "support", "image", "imageLabel", "audio", "video"} or index < len(references) - 1 else None
             if source.stop is None:
                 slot.maxItems = min(slot.maxItems, 200 - source.start)
     for slot in prototype.slots:
@@ -137,4 +150,4 @@ def compile_bindings(template_id, name, scanned, recognitions):
     for role in ("cover", "ending"):
         if not any(page.enabled and page.role == role for page in pages):
             raise AppError(422, "template_bookend_missing", "模板须能识别出封面和结束页，不能用正文页静默代替", role=role)
-    return NativeBindings(templateId=template_id, name=name, sourceSha256=scanned["sourceSha256"], prototypes=pages)
+    return bindings_for_prototypes(template_id, name, scanned["sourceSha256"], pages)

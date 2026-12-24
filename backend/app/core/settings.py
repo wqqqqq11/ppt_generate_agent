@@ -22,7 +22,14 @@ class Settings(BaseSettings):
     textbook_model_dir: Path = APP_ROOT / "models" / "Qwen3-VL-Embedding-2B"
     textbook_embedding_device: str = Field(default="auto", pattern=r"^(auto|cpu|cuda(?::[0-9]+)?)$")
     textbook_embedding_profile: str = Field(default="", pattern=r"^([a-f0-9]{64})?$")
-    textbook_image_min_score: float = Field(default=0.25, ge=-1, le=1)
+    textbook_image_min_score: float = Field(default=0.5, ge=-1, le=1)
+    asset_mcp_url: str = Field(default="", max_length=500)
+    asset_mcp_timeout_seconds: int = Field(default=60, ge=5, le=120)
+    asset_mcp_trust_env: bool = False
+    asset_poll_seconds: int = Field(default=10, ge=10, le=300)
+    asset_task_lease_seconds: int = Field(default=240, ge=180, le=600)
+    asset_read_retries: int = Field(default=12, ge=1, le=100)
+    asset_music_instrumental_lyrics: str = ""
     textbook_worker_health_file: Path = Path(gettempdir()) / "ppt-agent-textbook-worker-ready.json"
     llm_provider: str = "openai_compatible"
     llm_api_key: SecretStr = SecretStr("")
@@ -44,6 +51,9 @@ class Settings(BaseSettings):
     native_render_timeout_seconds: int = Field(default=120, ge=10, le=600)
     native_soffice: str = "soffice"
     native_pdftoppm: str = "pdftoppm"
+    native_ffmpeg: str = "ffmpeg"
+    native_ffprobe: str = "ffprobe"
+    native_media_timeout_seconds: int = Field(default=60, ge=5, le=300)
     allowed_origins: list[str] = [
         "http://localhost:5173",
         "http://127.0.0.1:5173",
@@ -60,6 +70,12 @@ class Settings(BaseSettings):
 
     @model_validator(mode="after")
     def validate_deployment(self):
+        if self.asset_mcp_url:
+            from urllib.parse import urlsplit
+            endpoint = urlsplit(self.asset_mcp_url)
+            if endpoint.scheme not in {"http", "https"} or not endpoint.hostname or endpoint.username or endpoint.password or endpoint.fragment or endpoint.query:
+                raise ValueError("ASSET_MCP_URL must be an HTTP(S) MCP endpoint without credentials, query or fragment")
+            self.asset_mcp_url = self.asset_mcp_url.rstrip("/")
         for name in ("library_root", "textbook_model_dir", "textbook_worker_health_file"):
             value = getattr(self, name)
             setattr(self, name, (value if value.is_absolute() else APP_ROOT / value).resolve())

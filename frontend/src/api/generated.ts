@@ -890,6 +890,11 @@ export interface components {
              */
             usablePageCount: number;
             /**
+             * Generationready
+             * @default true
+             */
+            generationReady: boolean;
+            /**
              * Completedpages
              * @default 0
              */
@@ -955,12 +960,29 @@ export interface components {
             contentKind: "text" | "table" | "formula";
             /** Materials */
             materials?: components["schemas"]["LearningVisual"][];
+            /** Media requirements bound to native template objects. */
+            media?: components["schemas"]["PlannedMedia"][];
             /**
              * Labelvisibility
              * @default initial
              * @enum {string}
              */
             labelVisibility: "initial" | "answer";
+        };
+        PlannedMedia: {
+            kind: "image" | "audio" | "video";
+            slotId: string;
+            objectId: string;
+            sourceIndex: number;
+            purpose: string;
+            content: string;
+            style: string;
+            composition?: string;
+            targetDurationSeconds?: number | null;
+            audioMode?: "music" | "song" | null;
+            lyrics?: string;
+            soundscape?: string;
+            music?: string;
         };
         /** PlannedObjective */
         PlannedObjective: {
@@ -1008,6 +1030,8 @@ export interface components {
             objectives: components["schemas"]["PlannedObjective"][];
             /** Stages */
             stages: components["schemas"]["PlannedStage"][];
+            /** Shared visual and musical direction for the lesson's media. */
+            mediaStyle?: string | null;
             /** Pages */
             pages: components["schemas"]["OutlinePage"][];
         };

@@ -14,9 +14,29 @@ class WebFrame(Model):
     h: float = Field(gt=0)
 
 
+class WebMediaCue(Model):
+    action: Literal["play", "pause", "stop"]
+    step: int | None = Field(default=None, ge=0)
+    triggerObjectId: str | None = None
+    afterObjectId: str | None = None
+    delayMs: int = Field(default=0, ge=0, le=2147483647)
+    fromSeconds: float | None = Field(default=None, ge=0)
+
+
+class WebMediaPlayback(Model):
+    cues: list[WebMediaCue] = Field(default_factory=list)
+    volume: float = Field(default=1, ge=0, le=1)
+    muted: bool = False
+    loop: bool = False
+    startSeconds: float = Field(default=0, ge=0)
+    endSeconds: float | None = Field(default=None, gt=0)
+    endTrimSeconds: float = Field(default=0, ge=0)
+    warnings: list[str] = Field(default_factory=list)
+
+
 class WebObject(Model):
     id: Id
-    kind: Literal["text", "image"]
+    kind: Literal["text", "image", "audio", "video"]
     name: str
     frame: WebFrame
     text: str = ""
@@ -30,6 +50,11 @@ class WebObject(Model):
     canDelete: bool = False
     entranceStep: int | None = None
     limitation: str = ""
+    mediaUrl: str = ""
+    mediaType: str = ""
+    posterUrl: str = ""
+    playback: WebMediaPlayback | None = None
+    inlineMedia: bool = True
 
 
 class WebTransition(Model):

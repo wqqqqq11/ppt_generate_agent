@@ -2,7 +2,7 @@
 
 from app.core.errors import AppError
 
-PREFIXES = {"替换文字_": "text", "替换图片_": "image", "固定_": "fixed"}
+PREFIXES = {"替换文字_": "text", "替换图片_": "image", "替换视频_": "video", "替换音频_": "audio", "固定_": "fixed"}
 
 
 def object_declaration(obj, by_id=None):
@@ -16,7 +16,7 @@ def object_declaration(obj, by_id=None):
         parent = (by_id or {}).get(group_id, {})
         if parent.get("name", "").startswith("固定_") and parent["name"][3:].strip():
             return {"kind": "fixed", "hint": parent["name"][3:].strip(), "inherited": True}
-    raise AppError(422, "template_object_name", "模板对象须命名为替换文字_<用途>、替换图片_<用途>或固定_<用途>", objectId=obj["id"], objectName=name)
+    raise AppError(422, "template_object_name", "模板对象须命名为替换文字_<用途>、替换图片_<用途>、替换视频_<用途>、替换音频_<用途>或固定_<用途>", objectId=obj["id"], objectName=name)
 
 
 def validate_named_slide(slide):
@@ -36,7 +36,8 @@ def validate_named_slide(slide):
                 if any(by_id[group]["name"].startswith("固定_") for group in obj.get("groupIds", [])):
                     raise AppError(422, "template_fixed_group", "固定组合内不能包含可替换对象", objectName=obj["name"])
                 image_region = declaration["kind"] == "image" and obj.get("imageRegionSupported", False)
-                if not obj["dynamicSupported"] or obj["hidden"] or (declaration["kind"] != obj["kind"] and not image_region):
+                supported = obj.get("mediaReplacementSupported", False) if declaration["kind"] in {"audio", "video"} else obj["dynamicSupported"]
+                if not supported or obj["hidden"] or (declaration["kind"] != obj["kind"] and not image_region):
                     raise AppError(422, "template_named_operation", "命名的可替换对象类型或原生结构不支持安全填写", objectName=obj["name"], limitations=obj["limitations"])
             declarations[obj["id"]] = declaration
         except AppError as error:

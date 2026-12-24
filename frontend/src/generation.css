@@ -184,7 +184,7 @@
 .textbook-workspace .teaching-stages li::before { content: ''; width: 7px; height: 7px; border-radius: 50%; background: #7f9e88; position: absolute; top: 6px; left: -22px; border: 2px solid #fff; }
 .teaching-stages p.stage-assessment { font-size: 11px; color: #738376; }
 .textbook-workspace .outline-pages { list-style: none; padding: 0; }
-.textbook-workspace .outline-pages li { display: flex; gap: 12px; padding: 12px 0; margin: 0; border-top: 1px solid #edf1ec; }
+.textbook-workspace .outline-pages > li { display: flex; gap: 12px; padding: 12px 0; margin: 0; border-top: 1px solid #edf1ec; }
 .outline-page-number { flex-shrink: 0; color: #718675; font-size: 11px; padding-top: 2px; font-variant-numeric: tabular-nums; }
 .textbook-workspace .outline-pages li p { font-size: 12px; margin-top: 4px; }
 .textbook-workspace .generation-actions { border-top: 1px solid var(--line); padding-top: 22px; }

@@ -7,6 +7,7 @@ import type { components } from '../api/generated'
 import type { TemplateSummary } from '../api/native'
 
 type Job = components['schemas']['GenerationView']
+type MaterialTask = {id:string;pageId:string;slotId:string;kind:'image'|'audio'|'video';purpose:string;status:string;stage:string;queuePosition:number|null;remoteJobId:string|null;attempt:number;error:string|null;timings:Record<string,unknown>;fileUrl:string|null}
 type Textbook = components['schemas']['TextbookView']
 type Config = { configured: boolean; model: string | null; maxUploadBytes: number }
 const route = useRoute()
@@ -29,6 +30,8 @@ const templatesError = ref('')
 const job = ref<Job | null>(null)
 const recent = ref<Job[]>([])
 const busy = ref(false)
+const materialTasks = ref<MaterialTask[]>([]), materialTaskError = ref(''), pendingTaskActions = ref<string[]>([])
+const remoteInputs = ref<Record<string,string>>({})
 const opening = ref(typeof route.query.job === 'string')
 const error = ref('')
 const pollingError = ref('')
@@ -37,8 +40,8 @@ const subjects = computed(() => Array.from(new Map(catalog.value.filter(book => 
 const books = computed(() => catalog.value.filter(book => book.grade === grade.value && book.subject === subject.value))
 const selectedBook = computed(() => books.value.find(book => book.id === bookId.value))
 const selectedUnit = computed(() => selectedBook.value?.units.find(unit => unit.code === unitCode.value))
-const active = computed(() => !!job.value && ['queued', 'running', 'awaiting_confirmation'].includes(job.value.status))
-const waiting = computed(() => !!job.value && ['queued', 'running'].includes(job.value.status))
+const active = computed(() => !!job.value && ['queued', 'running', 'awaiting_confirmation', 'awaiting_assets', 'awaiting_assembly'].includes(job.value.status))
+const waiting = computed(() => !!job.value && ['queued', 'running', 'awaiting_assets','awaiting_assembly'].includes(job.value.status))
 const locked = computed(() => active.value || busy.value || opening.value)
 const canSubmit = computed(() => !!config.value?.configured && !!selectedUnit.value?.available && !locked.value && !templatesLoading.value && !templatesError.value && !!templateCatalog.value?.templates.some(item => item.id === templateId.value) && !catalogLoading.value && !catalogError.value && Number.isInteger(pageCount.value) && pageCount.value >= 4 && pageCount.value <= 20)
 const failedPageNumber = computed(() => {
@@ -68,10 +71,34 @@ const repairProgress = computed(() => {
   return `正在重新设计第 ${value.pageNumber} 页「${typeof value.regionName === 'string' ? value.regionName : '教学安排'}」（第 ${value.round}/${value.maxRounds} 轮）`
 })
 const taskTypeNames: Record<string, string> = {introduce:'主题导入',observe:'观察发现',demonstrate:'示范', 'read-aloud':'跟读',explain:'讲解',practice:'练习',discuss:'开放交流',check:'掌握检查',summarize:'总结'}
+const mediaNames = {image:'图片', audio:'音频', video:'视频'}
+const materialStatus:Record<string,string> = {prepared:'待提交',submitting:'提交中',queued:'排队中',processing:'生成中',retrieving:'取回中',succeeded:'已保存',submission_unknown:'提交结果未知',blocked:'参数待确认',read_failed:'查询失败',fetch_blocked:'取回受阻',failed:'生成失败'}
+const blockedMaterialStates = new Set(['submission_unknown','blocked','read_failed','fetch_blocked','failed'])
+const materialBlocked = computed(() => materialTasks.value.some(item=>blockedMaterialStates.has(item.status)))
+const materialUnavailable = computed(() => job.value?.status==='awaiting_assets' && job.value.report?.materialServiceConfigured===false)
+const timingLabels = {submitMs:'提交',queueMs:'排队',generationMs:'生成',fetchMs:'取回'}
+function elapsed(value:unknown) {return typeof value==='number' && Number.isFinite(value) && value>=0 ? `${(value/1000).toFixed(1)} 秒` : '未提供'}
+function mediaState(pageIndex:number,slotId:string) {
+  const task=materialTasks.value.find(item=>item.pageId===`p${pageIndex+1}` && item.slotId===slotId)
+  return task ? materialStatus[task.status]??task.status : mediaPending(pageIndex,slotId)?'待生成':'已匹配本地图片'
+}
+const pendingMedia = computed(() => {
+  const value = job.value?.report?.pendingMedia
+  return Array.isArray(value) ? value.filter(item => item && typeof item.pageId === 'string' && typeof item.slotId === 'string') as {pageId:string;slotId:string}[] : []
+})
+const hasPendingMedia = computed(() => pendingMedia.value.length > 0)
+function mediaPending(pageIndex: number, slotId: string) {return pendingMedia.value.some(item => item.pageId === `p${pageIndex + 1}` && item.slotId === slotId)}
+function mediaObjectName(pageIndex: number, slotId: string, objectId: string) {
+  const bindings = job.value?.report?.mediaBindings
+  const match = Array.isArray(bindings) ? bindings.find(item => item && item.pageId === `p${pageIndex + 1}` && item.slotId === slotId) : undefined
+  return typeof match?.objectName === 'string' ? match.objectName : `模板对象 ${objectId}`
+}
 const step = computed(() => !job.value || planning.value ? 1 : job.value.status === 'awaiting_confirmation' ? 2 : 3)
 const stageLabel = computed(() => {
   if (!job.value) return ''
   if (job.value.status === 'awaiting_confirmation') return needsPagePlanning.value ? '大纲需重新匹配模板' : '大纲与模板已匹配，请确认教学安排'
+  if (job.value.status === 'awaiting_assets') return materialUnavailable.value ? '素材需求已保存，素材服务尚未配置' : materialBlocked.value ? '部分素材需要处理，任务和进度已保存' : '正在生成和取回素材'
+  if (job.value.status === 'awaiting_assembly') return '素材已保存，等待继续嵌入课件'
   if (job.value.status === 'succeeded') return '课件已生成'
   if (job.value.status === 'cancelled') return '任务已取消'
   if (job.value.status === 'failed') return '生成未完成'
@@ -81,9 +108,10 @@ const stageLabel = computed(() => {
     planning: '正在阅读教材，规划教学任务',
     'template-selection': '正在按原顺序确定模板页和复用次数',
     'teaching-planning': '正在按模板区域生成教学安排',
-    'outline-validation': '正在校验区域容量和教材配图',
-    'outline-rendering': '正在原生渲染，核对文字边界和图片显示',
+    'outline-validation': '正在校验区域容量、素材需求和对象绑定',
+    'outline-rendering': '正在原生渲染，核对文字与模板区域',
     'outline-repair': '正在修复未匹配的教学页面',
+    'material-finalization': '素材已就绪，正在嵌入音视频并核对原生排版',
   }
   return labels[job.value.stage] ?? '正在根据已确认的教学安排生成课件'
 })
@@ -91,8 +119,10 @@ let timer: ReturnType<typeof setTimeout> | undefined
 let disposed = false
 let requestKey = crypto.randomUUID()
 let regenerateKey = crypto.randomUUID(), regenerationSource = ''
+let resumeKey = crypto.randomUUID(), resumeSource = ''
 let previousInput = ''
 let openVersion = 0
+let materialSerial = 0
 
 watchEffect(() => {
   if (!grades.value.some(([id]) => id === grade.value)) grade.value = grades.value[0]?.[0] ?? ''
@@ -132,8 +162,41 @@ async function loadHistory() {
   catch (cause) { if (!disposed) historyError.value = message(cause) }
 }
 function remember(result: Job) {
+  if(job.value?.id!==result.id){materialTasks.value=[];materialTaskError.value='';remoteInputs.value={}}
   job.value = result
   recent.value = [result, ...recent.value.filter(item => item.id !== result.id)].slice(0, 20)
+  const stored=result.report?.materialTasks
+  if(Array.isArray(stored))materialTasks.value=stored as MaterialTask[]
+  if(result.status==='awaiting_assets' || result.status==='awaiting_assembly' || Array.isArray(stored)&&stored.length)void loadMaterialTasks(result.id)
+}
+async function loadMaterialTasks(id:string) {
+  const serial=++materialSerial, version=openVersion
+  try{
+    const tasks=await api<MaterialTask[]>(`/generations/${id}/materials`)
+    if(disposed || serial!==materialSerial || version!==openVersion || job.value?.id!==id)return
+    materialTasks.value=tasks;materialTaskError.value=''
+  }catch(cause){if(!disposed && serial===materialSerial && version===openVersion && job.value?.id===id)materialTaskError.value=message(cause)}
+}
+async function resumeMaterial(task:MaterialTask) {
+  const id=job.value?.id, version=openVersion
+  if(!id || pendingTaskActions.value.includes(task.id))return
+  pendingTaskActions.value.push(task.id);materialTaskError.value=''
+  try{
+    const tasks=await post<MaterialTask[]>(`/generations/${id}/materials/${task.id}/resume${task.status==='failed'?'?regenerate=true':''}`,{})
+    if(!disposed && version===openVersion && job.value?.id===id)materialTasks.value=tasks
+  }catch(cause){if(!disposed && version===openVersion && job.value?.id===id)materialTaskError.value=message(cause)}
+  finally{pendingTaskActions.value=pendingTaskActions.value.filter(item=>item!==task.id)}
+}
+async function attachMaterial(task:MaterialTask) {
+  const id=job.value?.id, version=openVersion, remoteId=(remoteInputs.value[task.id]??'').trim()
+  if(!id || pendingTaskActions.value.includes(task.id))return
+  if(!/^[A-Za-z0-9_-]{1,200}$/.test(remoteId)){materialTaskError.value='请填写在素材服务中确认属于本需求的任务 ID。';return}
+  pendingTaskActions.value.push(task.id);materialTaskError.value=''
+  try{
+    const tasks=await post<MaterialTask[]>(`/generations/${id}/materials/${task.id}/attach?remoteJobId=${encodeURIComponent(remoteId)}`,{})
+    if(!disposed && version===openVersion && job.value?.id===id)materialTasks.value=tasks
+  }catch(cause){if(!disposed && version===openVersion && job.value?.id===id)materialTaskError.value=message(cause)}
+  finally{pendingTaskActions.value=pendingTaskActions.value.filter(item=>item!==task.id)}
 }
 function schedule(id: string) {
   clearTimeout(timer)
@@ -216,11 +279,25 @@ async function newGeneration() {
   ++openVersion
   clearTimeout(timer)
   job.value = null
+  materialTasks.value=[];materialTaskError.value='';remoteInputs.value={};materialSerial++
   error.value = ''
   pollingError.value = ''
   requestKey = crypto.randomUUID()
   previousInput = ''
   await router.replace({ path: '/generate' })
+}
+async function resumeCancelled() {
+  if(!job.value || job.value.status!=='cancelled' || busy.value || opening.value)return
+  const source=job.value.id,signature=`${source}:${job.value.planHash??''}`,version=++openVersion
+  if(signature!==resumeSource){resumeSource=signature;resumeKey=crypto.randomUUID()}
+  busy.value=true;error.value='';pollingError.value='';clearTimeout(timer)
+  try{
+    const result=await post<Job>(`/generations/${source}/resume`,{idempotencyKey:resumeKey,planHash:job.value.planHash})
+    if(disposed || version!==openVersion || job.value?.id!==source)return
+    resumeKey=crypto.randomUUID();remember(result);restore(result)
+    await router.replace({path:'/generate',query:{job:result.id}})
+  }catch(cause){if(!disposed && version===openVersion)error.value=message(cause)}
+  finally{busy.value=false;if(job.value && version===openVersion)schedule(job.value.id)}
 }
 async function regenerateCurrentOutline() {
   if (!job.value?.planHash || job.value.status !== 'succeeded' || busy.value || opening.value) return
@@ -239,7 +316,7 @@ async function regenerateCurrentOutline() {
 }
 function historyTitle(item: Job) { return item.plan?.title || item.prompt.split('。')[0] || '教材课件' }
 function statusName(status: string) {
-  return ({ succeeded: '已生成', failed: '未完成', cancelled: '已取消', awaiting_confirmation: '待确认' } as Record<string, string>)[status] ?? '进行中'
+  return ({ succeeded: '已生成', failed: '未完成', cancelled: '已取消', awaiting_confirmation: '待确认', awaiting_assets: '生成素材中', awaiting_assembly:'素材就绪' } as Record<string, string>)[status] ?? '进行中'
 }
 onMounted(async () => {
   await Promise.all([loadCatalog(), loadTemplates(), loadConfig(), loadHistory()])
@@ -300,7 +377,11 @@ onUnmounted(() => { disposed = true; ++openVersion; clearTimeout(timer) })
         <div v-if="opening" class="generation-placeholder" role="status"><LoaderCircle :size="30" class="spin-icon" aria-hidden="true" /><h3>正在读取备课记录</h3></div>
         <div v-else-if="!job" class="generation-placeholder"><div class="outline-empty-art" aria-hidden="true"><span /><FileText :size="38" :stroke-width="1.25" /><i><Check :size="17" /></i></div><h3>先理清教学内容与安排</h3><p>选择教材单元后，系统会依据教材内容和课件页数规划学习目标与课堂活动。</p><div class="outline-empty-features"><span><BookOpen :size="15" aria-hidden="true" />教材内容有依据</span><span><Layers :size="15" aria-hidden="true" />配图限定本单元</span><span><CheckCheck :size="15" aria-hidden="true" />大纲确认后生成</span></div></div>
         <template v-else>
-          <p class="generation-status" :class="{ 'is-failed': job.status === 'failed' }" role="status"><LoaderCircle v-if="waiting" :size="18" class="spin-icon" aria-hidden="true" /><Check v-else-if="job.status === 'succeeded'" :size="18" aria-hidden="true" />{{ stageLabel }}</p>
+          <p class="generation-status" :class="{ 'is-failed': job.status === 'failed' || materialBlocked }" role="status"><LoaderCircle v-if="waiting && !materialBlocked && !materialUnavailable" :size="18" class="spin-icon" aria-hidden="true" /><Check v-else-if="job.status === 'succeeded'" :size="18" aria-hidden="true" />{{ stageLabel }}</p>
+          <p v-if="hasPendingMedia && job.status==='awaiting_confirmation'" class="field-help">确认大纲后，将自动生成 {{ pendingMedia.length }} 项所需素材；无需逐项确认。</p>
+          <p v-if="job.status==='awaiting_assets'" class="field-help">{{ job.report?.message || '素材任务在后台继续，离开页面后可从最近备课返回。' }} 取消课件任务会停止后续提交，已提交的素材仍可能完成并保留。</p>
+          <section v-if="materialTasks.length" class="material-task-section" aria-label="素材生成进度"><h3>素材生成进度</h3><article v-for="task in materialTasks" :key="`${task.pageId}:${task.slotId}`" class="material-task-card"><p><strong>{{ mediaNames[task.kind] }} · {{ task.purpose }}</strong><span class="outline-media-state" role="status">{{ materialStatus[task.status]??task.status }}<template v-if="task.status==='queued' && task.queuePosition!==null"> · 排队位置 {{ task.queuePosition }}</template></span></p><p v-if="task.stage" class="small muted">{{ task.stage }}</p><dl class="material-timings"><div v-for="(label,key) in timingLabels" :key="key"><dt>{{ label }}</dt><dd>{{ elapsed(task.timings[key]) }}</dd></div></dl><p v-if="task.error" class="error-message" role="alert">{{ task.error }}</p><details v-if="task.remoteJobId"><summary>任务记录</summary><p class="small material-job-id">{{ task.remoteJobId }}</p></details><div class="material-task-actions"><a v-if="task.fileUrl" :href="task.fileUrl" class="text-button">下载素材</a><button v-if="['blocked','read_failed','fetch_blocked','failed'].includes(task.status)" type="button" class="secondary" :disabled="pendingTaskActions.includes(task.id)" @click="resumeMaterial(task)">{{ pendingTaskActions.includes(task.id)?'正在提交…':task.status==='failed'?'重新生成此素材':task.status==='fetch_blocked'?'重试取回':'恢复此任务' }}</button></div><form v-if="task.status==='submission_unknown'" class="material-attach-form" @submit.prevent="attachMaterial(task)"><p class="field-help">请先在素材服务确认原任务，再填写对应任务 ID；不会自动重复生成。</p><label :for="`remote-${task.id}-${task.pageId}-${task.slotId}`">已确认的素材任务 ID</label><input :id="`remote-${task.id}-${task.pageId}-${task.slotId}`" v-model="remoteInputs[task.id]" maxlength="200" required :disabled="pendingTaskActions.includes(task.id)" autocomplete="off"><button class="secondary" :disabled="pendingTaskActions.includes(task.id)">{{ pendingTaskActions.includes(task.id)?'正在关联…':'关联并继续查询' }}</button></form></article></section>
+          <div v-if="materialTaskError" class="generation-warning" role="alert">{{ materialTaskError }}<button type="button" class="text-button" @click="loadMaterialTasks(job.id)">刷新素材任务</button></div>
           <p v-if="waiting" class="field-help">任务会在后台继续，可以稍后从「最近备课」返回。<template v-if="planningProgress">{{ planningProgress }}。</template></p>
           <div v-if="pollingError" class="generation-warning" role="alert">状态更新暂时中断，正在自动重连。<button type="button" class="text-button" @click="refresh(job.id)">立即刷新</button></div>
           <p v-if="!job.request.textbook" class="field-help">这是一条历史教学需求任务：{{ job.prompt }}</p>
@@ -312,16 +393,19 @@ onUnmounted(() => { disposed = true; ++openVersion; clearTimeout(timer) })
             <h4><span>01</span>教学目标与评价</h4><ul class="outline-objectives"><li v-for="(objective, index) in job.plan.objectives" :key="index"><strong>{{ objective.description }}</strong><p>{{ objective.assessment }}</p></li></ul>
             <h4><span>02</span>课堂过程</h4><ol class="teaching-stages"><li v-for="(stage, index) in job.plan.stages" :key="index"><div><strong>{{ stage.name }}</strong></div><p>{{ stage.activities.join('；') }}</p><p class="stage-assessment">评价：{{ stage.assessment }}</p></li></ol>
             <h4><span>03</span>页面安排</h4>
+            <p v-if="job.plan.mediaStyle" class="outline-media-style"><strong>全课素材风格：</strong>{{ job.plan.mediaStyle }}</p>
             <ol class="outline-pages"><li v-for="(page, index) in job.plan.pages" :key="index">
               <span class="outline-page-number">{{ String(index + 1).padStart(2, '0') }}</span>
               <div><strong>{{ page.title }}</strong><p v-if="templatePageLabel(index)" class="outline-template-order">{{ templatePageLabel(index) }}</p><p>{{ page.teaching?.mainTask || page.studentAction || page.summary }}</p>
                 <template v-if="page.teaching"><p class="outline-teaching-mode">{{ taskTypeNames[page.teaching.taskType] || page.teaching.taskType }} · {{ page.teaching.answerReveal ? '作答后揭示答案' : '直接展示，无答案揭示' }}</p>
                   <details class="outline-display-plan"><summary>首次显示与答案安排</summary><p>任务：{{ page.teaching.firstDisplay.prompt }}</p><p v-if="page.teaching.firstDisplay.content?.length">首次展示：{{ page.teaching.firstDisplay.content.join('；') }}</p><p v-if="page.teaching.firstDisplay.support">作答支架：{{ page.teaching.firstDisplay.support }}</p><p v-if="page.teaching.answerPlan?.length">揭示内容：{{ page.teaching.answerPlan.join('；') }}</p><p v-if="page.teaching.materials?.length">教材图片：{{ page.teaching.materials.map(item=>item.subject).join('；') }}</p></details>
+                  <ul v-if="page.teaching.media?.length" class="outline-media-list" aria-label="本页素材需求"><li v-for="item in page.teaching.media" :key="item.slotId"><p><strong>{{ mediaNames[item.kind] }} · {{ item.purpose }}</strong><span class="outline-media-state">{{ mediaState(index,item.slotId) }}</span></p><p>区域：{{ mediaObjectName(index,item.slotId,item.objectId) }}</p><p>内容：{{ item.content }}</p><p>风格：{{ item.style }}</p><p v-if="item.composition">构图：{{ item.composition }}</p><p v-if="item.targetDurationSeconds">目标时长：{{ item.targetDurationSeconds }} 秒</p><p v-if="item.audioMode">音频类型：{{ item.audioMode==='song'?'歌曲':'纯音乐' }}</p><details v-if="item.lyrics"><summary>查看歌词</summary><p class="outline-media-lyrics">{{ item.lyrics }}</p></details><p v-if="item.soundscape">环境音：{{ item.soundscape }}</p><p v-if="item.music">配乐：{{ item.music }}</p></li></ul>
                 </template>
               </div>
             </li></ol>
           </div>
-          <div class="generation-actions"><button v-if="job.status === 'awaiting_confirmation'" class="primary" :disabled="busy" @click="action('confirm')"><LoaderCircle v-if="busy" :size="16" class="spin-icon" aria-hidden="true" /><CheckCheck v-else :size="17" aria-hidden="true" />{{ needsPagePlanning ? '重新匹配教学安排' : '确认大纲，生成课件' }}</button><button v-if="active" type="button" class="secondary" :disabled="busy" @click="action('cancel')">取消任务</button><button v-if="job.status === 'failed' && job.attempt < 6" type="button" class="secondary" :disabled="busy" @click="action('retry')"><RefreshCw :size="16" aria-hidden="true" />重试当前任务</button><button v-if="job.status === 'succeeded'" type="button" class="secondary" :disabled="busy || !job.planHash" @click="regenerateCurrentOutline"><RefreshCw :size="16"/>按当前大纲重新生成</button><RouterLink v-if="job.status === 'succeeded' && job.deckId" class="primary" :to="'/decks/' + job.deckId">打开课件<ArrowRight :size="17" aria-hidden="true" /></RouterLink></div>
+          <p v-if="job.status==='cancelled'" class="field-help">{{ job.report?.resumedAs?'此记录已有后续任务，可打开继续处理。':job.plan?'已生成的大纲和已有素材已保留。继续时会复用这些内容；尚未确认的大纲会先返回确认步骤。':'取消记录已保存，可继续备课并复用已有规划检查点。' }}</p>
+          <div class="generation-actions"><button v-if="job.status === 'awaiting_confirmation'" class="primary" :disabled="busy" @click="action('confirm')"><LoaderCircle v-if="busy" :size="16" class="spin-icon" aria-hidden="true" /><CheckCheck v-else :size="17" aria-hidden="true" />{{ needsPagePlanning ? '重新匹配教学安排' : hasPendingMedia ? '确认大纲，生成素材' : '确认大纲，生成课件' }}</button><button v-if="active" type="button" class="secondary" :disabled="busy" @click="action('cancel')">取消任务</button><button v-if="job.status==='cancelled'" type="button" class="primary" :disabled="busy || opening" @click="resumeCancelled"><LoaderCircle v-if="busy" :size="16" class="spin-icon" aria-hidden="true"/><RefreshCw v-else :size="16" aria-hidden="true"/>{{ busy?'正在恢复…':job.report?.resumedAs?'打开继续任务':job.plan?'继续生成课件':'继续备课' }}</button><button v-if="job.status === 'failed' && job.attempt < 6" type="button" class="secondary" :disabled="busy" @click="action('retry')"><RefreshCw :size="16" aria-hidden="true" />重试当前任务</button><button v-if="job.status === 'succeeded'" type="button" class="secondary" :disabled="busy || !job.planHash" @click="regenerateCurrentOutline"><RefreshCw :size="16"/>按当前大纲重新生成</button><RouterLink v-if="job.status === 'succeeded' && job.deckId" class="primary" :to="'/decks/' + job.deckId">打开课件<ArrowRight :size="17" aria-hidden="true" /></RouterLink></div>
           <p v-if="job.status === 'succeeded'" class="field-help">原生 PPTX 已生成并完成渲染检查。请核对内容、配图、字体和动画，再下载指定修订。</p>
         </template>
       </section>
@@ -336,4 +420,6 @@ onUnmounted(() => { disposed = true; ++openVersion; clearTimeout(timer) })
 .outline-display-plan>summary{cursor:pointer;line-height:1.6}
 .outline-display-plan>summary:focus-visible{outline:2px solid currentColor;outline-offset:3px}
 .outline-display-plan p{overflow-wrap:anywhere;margin:.35rem 0}
+.outline-media-style{font-size:.9rem;overflow-wrap:anywhere}.outline-media-list{display:grid;gap:12px;list-style:none;margin:12px 0;padding:0;min-width:0}.outline-media-list>li{display:block;min-width:0;border:1px solid var(--line);border-radius:var(--radius);padding:12px;background:var(--paper)}.outline-media-list p{margin:.35rem 0;overflow-wrap:anywhere;font-size:.86rem}.outline-media-state{display:inline-block;margin-left:8px;color:var(--muted);font-size:.78rem}.outline-media-lyrics{white-space:pre-wrap}.outline-media-list summary{cursor:pointer}.outline-media-list summary:focus-visible{outline:2px solid currentColor;outline-offset:3px}
+.material-task-section{margin:18px 0;min-width:0}.material-task-card{border:1px solid var(--line);border-radius:var(--radius);padding:14px;margin-top:12px;background:var(--paper);min-width:0;overflow-wrap:anywhere}.material-task-card p{margin:4px 0}.material-timings{display:grid;grid-template-columns:repeat(auto-fit,minmax(80px,1fr));gap:8px;margin:12px 0}.material-timings dt{color:var(--muted);font-size:12px}.material-timings dd{margin:0;font-size:13px}.material-job-id{overflow-wrap:anywhere}.material-task-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}.material-attach-form{display:grid;gap:8px;margin-top:12px}.material-attach-form input{min-width:0}.material-attach-form button{justify-self:start;max-width:100%}
 </style>

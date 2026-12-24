@@ -5,7 +5,7 @@ import re
 from collections.abc import Sequence
 from typing import Annotated, Literal
 
-from pydantic import Field, StringConstraints, model_validator
+from pydantic import Field, StringConstraints, model_serializer, model_validator
 
 from app.schemas.common import Id, Model, Short
 
@@ -105,6 +105,63 @@ class InitialDisplayPlan(Model):
     support: Annotated[str, StringConstraints(max_length=100)] = ""
 
 
+class MediaIntent(Model):
+    kind: Literal["image", "audio", "video"]
+    slotId: Id
+    objectId: Annotated[str, StringConstraints(pattern=r"^[0-9]+$")]
+    sourceIndex: int = Field(ge=0, le=199)
+    purpose: Nonempty
+
+
+class PlannedMedia(MediaIntent):
+    content: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=1200)]
+    style: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=500)]
+    composition: Annotated[str, StringConstraints(max_length=500)] = ""
+    targetDurationSeconds: int | None = Field(default=None, ge=1, le=360)
+    audioMode: Literal["music", "song"] | None = None
+    lyrics: Annotated[str, StringConstraints(max_length=3000)] = ""
+    soundscape: Annotated[str, StringConstraints(max_length=500)] = ""
+    music: Annotated[str, StringConstraints(max_length=500)] = ""
+
+    @model_validator(mode="after")
+    def media_content(self):
+        if self.kind == "image":
+            if self.targetDurationSeconds is not None or self.audioMode or self.lyrics or self.soundscape or self.music:
+                raise ValueError("静态图片不设置音视频时长、歌词或声音参数")
+        elif self.targetDurationSeconds is None:
+            raise ValueError("音视频必须明确目标时长")
+        if self.kind == "video":
+            if not 4 <= self.targetDurationSeconds <= 15:
+                raise ValueError("当前视频素材规划时长为 4–15 秒")
+            if self.audioMode or self.lyrics:
+                raise ValueError("视频使用 soundscape 和 music，不填写音乐生成模式或歌词")
+        if self.kind == "audio":
+            if re.search(r"\btts\b|语音合成|文本转语音|朗读录音|对白录音|\btext[- ]to[- ]speech\b", f"{self.purpose} {self.content}", re.I):
+                raise ValueError("音乐生成不能承担 TTS、朗读或对白录音需求")
+            if self.audioMode is None:
+                raise ValueError("音频须明确为音乐或歌曲；当前没有 TTS 或对白生成能力")
+            if self.audioMode == "song" and not self.lyrics.strip():
+                raise ValueError("歌曲必须明确歌词")
+            if self.audioMode == "music" and self.lyrics.strip():
+                raise ValueError("纯音乐不安排人声歌词")
+            if self.composition or self.soundscape or self.music:
+                raise ValueError("音乐和歌曲使用 content/style/lyrics，不填写画面或视频声音参数")
+        return self
+
+
+class GeneratedMediaPlan(PlannedMedia):
+    """Current model output contract; PlannedMedia also reads historical plans."""
+
+    audioMode: Literal["song"] | None = Field(default=None, description="动态音频仅支持带人声和完整歌词的教学歌曲，使用 song；不规划纯音乐、无歌词伴奏、TTS、朗读或对白。图片和视频为 null。")
+    lyrics: Annotated[str, StringConstraints(max_length=3000)] = Field(default="", description="音频必须提供实际演唱的完整教学歌词，不用占位歌词或纯音乐标记；图片和视频为空。")
+
+    @model_validator(mode="after")
+    def sung_content(self):
+        if self.kind == "audio" and re.fullmatch(r"\[?(?:instrumental|no vocals|纯音乐|无歌词|纯伴奏)\]?", self.lyrics.strip(), re.I):
+            raise ValueError("教学歌曲须提供实际演唱的歌词，不能使用纯音乐标记代替")
+        return self
+
+
 class PageTeachingPlan(Model):
     mainTask: Nonempty
     taskType: Literal["introduce", "observe", "demonstrate", "read-aloud", "explain", "practice", "discuss", "check", "summarize"]
@@ -113,10 +170,14 @@ class PageTeachingPlan(Model):
     answerPlan: list[Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)]] = Field(default_factory=list, max_length=200)
     contentKind: Literal["text", "table", "formula"] = "text"
     materials: list[LearningVisual] = Field(default_factory=list, max_length=20)
+    media: list[PlannedMedia] = Field(default_factory=list, max_length=200)
     labelVisibility: Literal["initial", "answer"] = "initial"
 
     @model_validator(mode="after")
     def teaching_sequence(self):
+        for keys in ([item.slotId for item in self.media], [item.objectId for item in self.media], [(item.kind, item.sourceIndex) for item in self.media]):
+            if len(keys) != len(set(keys)):
+                raise ValueError("每项媒体需求必须唯一对应模板区域、对象和来源索引")
         if any(visual.assetKey for visual in self.materials):
             raise ValueError("大纲不填写 assetKey，教学图片由服务端在固定来源中绑定")
         labels = [visual.label for visual in self.materials if visual.label]
@@ -135,6 +196,13 @@ class PageTeachingPlan(Model):
         if self.answerReveal and answer_is_visible(revealed, visible):
             raise ValueError("首次显示内容不能包含待揭示的完整答案，请明确示范或作答任务")
         return self
+
+    @model_serializer(mode="wrap")
+    def legacy_serialization(self, handler):
+        result = handler(self)
+        if not self.media:
+            result.pop("media", None)
+        return result
 
 
 class OutlinePage(Model):
@@ -165,6 +233,7 @@ class TeachingOutline(Model):
     grade: Nonempty
     objectives: list[PlannedObjective] = Field(min_length=1, max_length=5)
     stages: list[PlannedStage] = Field(min_length=2, max_length=8)
+    mediaStyle: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=500)] | None = None
     pages: Sequence[OutlinePage] = Field(min_length=4, max_length=20)
 
     @model_validator(mode="after")
@@ -174,6 +243,13 @@ class TeachingOutline(Model):
         if self.pages[0].kind != "cover" or self.pages[-1].kind != "summary":
             raise ValueError("首尾页面应为封面与总结")
         return self
+
+    @model_serializer(mode="wrap")
+    def legacy_serialization(self, handler):
+        result = handler(self)
+        if self.mediaStyle is None:
+            result.pop("mediaStyle", None)
+        return result
 
 
 class SourceQuote(Model):
@@ -359,3 +435,8 @@ class ConfirmOutline(Model):
 
 class RegenerateOutline(ConfirmOutline):
     idempotencyKey: Id
+
+
+class ResumeGeneration(Model):
+    idempotencyKey: Id
+    planHash: Annotated[str, StringConstraints(pattern=r"^[a-f0-9]{64}$")] | None = None

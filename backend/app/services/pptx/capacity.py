@@ -7,7 +7,7 @@ from app.services.pptx.package import EMU
 
 
 def capacity(obj, slot):
-    if slot.kind == "image":
+    if slot.kind in {"image", "audio", "video"}:
         return {"unitsPerLine": 0, "lines": 0, "maxItems": 1}
     index = slot.target.paragraph if slot.target.paragraph is not None else slot.inheritParagraph
     if index >= len(obj["styles"]):

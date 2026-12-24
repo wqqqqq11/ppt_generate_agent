@@ -10,8 +10,9 @@ from app.services.pptx.animations import animations
 from app.services.pptx.package import EMU, NS, Package, first, objects, placeholder, rels_name, resolve, xml, xpath
 from app.services.pptx.styles import effective_style, geometry, inherited_shapes, uniform_runs
 from app.services.pptx.rich_text import paragraph_text, rich_text_description
+from app.services.pptx.media import is_media_action, scan_media, unsupported_links
 
-SCAN_VERSION = "native-object-scan/2"
+SCAN_VERSION = "native-object-scan/3"
 
 
 def _scan(payload, settings):
@@ -61,9 +62,10 @@ def _scan(payload, settings):
         for rel in package.relationships(part):
             if rel.get("Type", "").endswith(("/slide", "/oleObject", "/control")):
                 slide["limitations"].append("页面跳转、OLE 或控件关系不能作为可复用动态原型")
-        if xpath(root, ".//a:hlinkClick[@action] | .//p:oleObj | .//p:controls"):
-            slide["limitations"].append("页面包含需人工处理的动作或嵌入控件")
         slide_objects = objects(root)
+        allowed_actions = {node for shape in slide_objects.values() for node in xpath(shape, "./*/p:cNvPr/a:hlinkClick") if is_media_action(node, shape)}
+        if xpath(root, ".//p:oleObj | .//p:controls") or any(node not in allowed_actions for node in xpath(root, ".//a:hlinkClick[@action]")):
+            slide["limitations"].append("页面包含需人工处理的动作或嵌入控件")
         total_objects += len(slide_objects)
         if len(slide_objects) > 1000 or total_objects > 20000:
             raise AppError(422, "pptx_object_limit", "模板对象数量超过处理上限（每页 1000 个，总计 20000 个）")
@@ -74,8 +76,14 @@ def _scan(payload, settings):
             props = first(obj, "./*/p:cNvPr")
             body = first(obj, "./p:txBody")
             table = first(obj, "./a:graphic/a:graphicData/a:tbl")
-            media = bool(xpath(obj, "./*/p:nvPr/*[local-name()='videoFile' or local-name()='audioFile' or local-name()='wavAudioFile' or local-name()='media']"))
-            kind = "text" if body is not None else "image" if ET.QName(obj).localname == "pic" and not media else "table" if table is not None else "fixed"
+            frame = geometry(package, part, obj)
+            try:
+                media_info = scan_media(package, part, root, obj, object_id, frame)
+            except AppError as error:
+                error.details.update(pageNumber=index, objectName=props.get("name", "对象"))
+                raise
+            media = media_info is not None
+            kind = media_info["kind"] if media else "text" if body is not None else "image" if ET.QName(obj).localname == "pic" else "table" if table is not None else "fixed"
             grouped = any(ET.QName(p).localname == "grpSp" for p in obj.iterancestors())
             paragraphs = xpath(body, "./a:p") if body is not None else []
             styles = [effective_style(package, part, obj, p, first(p, "./a:r")) for p in paragraphs]
@@ -83,7 +91,8 @@ def _scan(payload, settings):
             flags = []
             if grouped:
                 flags.append("组合内对象暂不支持动态修改")
-            if xpath(obj, ".//a:fld | .//a:buBlip | .//a:hlinkClick | .//a:hlinkMouseOver"):
+            unsafe_links = unsupported_links(obj)
+            if xpath(obj, ".//a:fld | .//a:buBlip") or unsafe_links:
                 flags.append("字段、图片项目符号或超链接文字暂不支持动态修改")
             if any(not uniform_runs(p) for p in paragraphs):
                 flags.append("混合格式文字保留原生片段样式，生成时须明确分配片段内容")
@@ -115,11 +124,15 @@ def _scan(payload, settings):
                         inherited_animations.append({**animation, "inheritedObjectId": inherited_props.get("id"), "inheritedFrom": ET.QName(inherited.getroottree().getroot()).localname})
             if inherited_animations:
                 flags.append("此对象继承母版或版式动画，暂不支持动态修改；请在源页面显式配置动画后导入")
-            frame = geometry(package, part, obj)
             if frame is None or frame["rotation"]:
                 flags.append("缺少几何或带旋转的对象暂不支持动态修改")
             hidden = props.get("hidden") in {"1", "true"}
             slide["objects"].append({"id": object_id, "name": props.get("name", "对象"), "kind": kind, "nativeType": ET.QName(obj).localname, "media": media, "placeholder": placeholder(obj), "description": props.get("descr", ""), "freezeAutoFit": freeze_autofit if kind == "text" else False, "sha256": digest(ET.tostring(obj, method="c14n")), "text": "\n".join("".join(xpath(p, ".//a:t/text()")) for p in paragraphs), "paragraphs": ["".join(xpath(p, ".//a:t/text()")) for p in paragraphs], "runCounts": [len(xpath(p, "./a:r")) for p in paragraphs], "uniformRuns": [uniform_runs(p) for p in paragraphs], "styles": styles, "runStyles": run_styles, "runTexts": [["".join(xpath(r, "./a:t/text()")) for r in xpath(p, "./a:r")] for p in paragraphs], "frame": frame, "grouped": grouped, "hidden": hidden, "animations": animations(root, object_id) + inherited_animations, "dynamicSupported": kind in {"text", "image"} and not grouped and not inherited_animations and not unsupported_text and not unsupported_image and frame is not None and not frame["rotation"] and frame["w"] > 0 and frame["h"] > 0 and not xpath(obj, ".//a:fld | .//a:buBlip | .//a:hlinkClick | .//a:hlinkMouseOver"), "limitations": flags, "cells": [["\n".join(xpath(cell, ".//a:t/text()")) for cell in xpath(row, "./a:tc")] for row in xpath(table, "./a:tr")] if table is not None else None})
+            if media:
+                slide["objects"][-1].update(
+                    mediaInfo=media_info,
+                    mediaReplacementSupported=ET.QName(obj).localname == "pic" and body is None and not grouped and not inherited_animations and not unsafe_links and frame is not None and not frame["rotation"] and frame["w"] > 0 and frame["h"] > 0,
+                )
         shape_by_id = objects(root)
         for observed in slide["objects"]:
             shape = shape_by_id[observed["id"]]

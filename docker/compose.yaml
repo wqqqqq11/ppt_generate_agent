@@ -8,6 +8,10 @@ x-application: &application
     context: ..
     dockerfile: docker/Dockerfile
     target: application
+    args: &application-build-args
+      NPM_REGISTRY: ${NPM_REGISTRY:-https://registry.npmmirror.com}
+      DEBIAN_MIRROR: ${DEBIAN_MIRROR:-https://mirrors.tuna.tsinghua.edu.cn/debian}
+      DEBIAN_SECURITY_MIRROR: ${DEBIAN_SECURITY_MIRROR:-https://security.debian.org/debian-security}
   profiles: [app]
   environment: &application-environment
     APP_PROFILE: ${APP_PROFILE:-local}
@@ -28,9 +32,19 @@ x-application: &application
     LLM_DIAGNOSTIC_MAX_OUTPUT_BYTES: ${LLM_DIAGNOSTIC_MAX_OUTPUT_BYTES:-262144}
     LLM_DIAGNOSTIC_MAX_ISSUES: ${LLM_DIAGNOSTIC_MAX_ISSUES:-200}
     NATIVE_RENDER_TIMEOUT_SECONDS: ${NATIVE_RENDER_TIMEOUT_SECONDS:-120}
+    NATIVE_FFMPEG: ${NATIVE_FFMPEG:-ffmpeg}
+    NATIVE_FFPROBE: ${NATIVE_FFPROBE:-ffprobe}
+    NATIVE_MEDIA_TIMEOUT_SECONDS: ${NATIVE_MEDIA_TIMEOUT_SECONDS:-60}
     LIBRARY_ROOT: /app/library
     TEXTBOOK_EMBEDDING_PROFILE: ${TEXTBOOK_EMBEDDING_PROFILE:-}
-    TEXTBOOK_IMAGE_MIN_SCORE: ${TEXTBOOK_IMAGE_MIN_SCORE:-0.25}
+    TEXTBOOK_IMAGE_MIN_SCORE: ${TEXTBOOK_IMAGE_MIN_SCORE:-0.5}
+    ASSET_MCP_URL: ${ASSET_MCP_URL:-}
+    ASSET_MCP_TIMEOUT_SECONDS: ${ASSET_MCP_TIMEOUT_SECONDS:-60}
+    ASSET_MCP_TRUST_ENV: ${ASSET_MCP_TRUST_ENV:-false}
+    ASSET_POLL_SECONDS: ${ASSET_POLL_SECONDS:-10}
+    ASSET_TASK_LEASE_SECONDS: ${ASSET_TASK_LEASE_SECONDS:-240}
+    ASSET_READ_RETRIES: ${ASSET_READ_RETRIES:-12}
+    ASSET_MUSIC_INSTRUMENTAL_LYRICS: ${ASSET_MUSIC_INSTRUMENTAL_LYRICS:-}
     ALLOWED_ORIGINS: '${ALLOWED_ORIGINS:-["http://localhost:8000","http://127.0.0.1:8000"]}'
     ALLOWED_HOSTS: '${ALLOWED_HOSTS:-["localhost","127.0.0.1","testserver","api"]}'
   networks: [backend]
@@ -93,6 +107,7 @@ services:
       context: ..
       dockerfile: docker/Dockerfile
       target: textbook-worker
+      args: *application-build-args
     command: ["python", "-m", "app.cli", "textbook-worker"]
     environment:
       <<: *application-environment

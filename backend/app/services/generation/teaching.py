@@ -47,7 +47,7 @@ def visual_subjects(visual):
     return subjects(visual.subject)
 
 
-def validate_task(page, index, visuals, *, blueprint=None):
+def validate_task(page, index, visuals, *, blueprint=None, media_prototype=None):
     activity = page.activity
     displayed = [
         page.heading,
@@ -66,20 +66,20 @@ def validate_task(page, index, visuals, *, blueprint=None):
         raise AppError(
             422, "draft_invalid", "每条对话只保留一位角色的一句发言，请分开呈现", pageIndex=index
         )
-    if any(
-        re.search(
-            r"watch (?:the |this )?video|播放(?:视频|音频|录音)|点击播放|listen to (?:the |this )?recording",
-            text,
-            re.I,
-        )
-        for text in displayed
-    ):
-        raise AppError(
-            422,
-            "draft_invalid",
-            "本轮没有可播放的音视频资源，请改为可直接实施的图文活动",
-            pageIndex=index,
-        )
+    available_media = set()
+    media_prototype = media_prototype or getattr(blueprint, "prototype", None)
+    if media_prototype is not None:
+        available_media.update(item.kind for item in blueprint.teaching.media if item.kind in {"audio", "video"})
+        available_media.update(rule.media.kind for rule in media_prototype.objects if rule.media is not None)
+    media_instructions = {
+        "video": r"watch (?:the |this )?video|观看视频|播放视频|看视频",
+        "audio": r"播放(?:音频|录音)|听(?:音频|录音|歌曲|音乐)|listen to (?:the |this )?(?:recording|audio|song|music)",
+    }
+    for kind, pattern in media_instructions.items():
+        if kind not in available_media and any(re.search(pattern, text, re.I) for text in displayed):
+            raise AppError(422, "draft_invalid", "教学指令引用了本页尚未规划或模板不具备的音视频", pageIndex=index, mediaKind=kind)
+    if not available_media and any(re.search(r"点击播放", text) for text in displayed):
+        raise AppError(422, "draft_invalid", "本页没有可对应的音视频播放对象", pageIndex=index)
     if any(
         label in page.heading for label in ("师生问答示范", "教学过程", "教学重难点", "教学目标")
     ):

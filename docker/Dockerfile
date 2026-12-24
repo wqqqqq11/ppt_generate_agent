@@ -1,9 +1,12 @@
 # Build from repository root. Keep GPU dependencies out of the application image.
 FROM node:24.11.1-bookworm-slim@sha256:48abc13a19400ca3985071e287bd405a1d99306770eb81d61202fb6b65cf0b57 AS frontend
+ARG NPM_REGISTRY=https://registry.npmmirror.com
 WORKDIR /build/frontend
-RUN npm install --global pnpm@10.33.2
+RUN --mount=type=cache,target=/root/.npm,sharing=locked \
+    npm install --global pnpm@10.33.2 --registry="$NPM_REGISTRY"
 COPY frontend/package.json frontend/pnpm-lock.yaml ./
-RUN pnpm install --frozen-lockfile
+RUN --mount=type=cache,target=/pnpm/store,sharing=locked \
+    pnpm install --frozen-lockfile --registry="$NPM_REGISTRY" --store-dir=/pnpm/store
 COPY frontend/ ./
 RUN pnpm run build -- --logLevel warn
 
@@ -20,9 +23,14 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 COPY --from=uv /uv /uvx /usr/local/bin/
 WORKDIR /app/backend
 COPY backend/pyproject.toml backend/uv.lock backend/.python-version ./
-RUN uv sync --locked --no-dev
-RUN apt-get update \
-    && apt-get install -y --no-install-recommends libreoffice-impress poppler-utils fonts-noto-cjk \
+RUN --mount=type=cache,target=/root/.cache/uv,sharing=locked \
+    uv sync --locked --no-dev
+ARG DEBIAN_MIRROR=https://mirrors.tuna.tsinghua.edu.cn/debian
+ARG DEBIAN_SECURITY_MIRROR=https://security.debian.org/debian-security
+COPY docker/configure_apt.py /usr/local/lib/ppt-agent/configure_apt.py
+RUN python /usr/local/lib/ppt-agent/configure_apt.py "$DEBIAN_MIRROR" "$DEBIAN_SECURITY_MIRROR" \
+    && apt-get -o Acquire::Retries=3 -o Acquire::http::Pipeline-Depth=0 update \
+    && apt-get -o Acquire::Retries=3 -o Acquire::http::Pipeline-Depth=0 install -y --no-install-recommends libreoffice-impress poppler-utils fonts-noto-cjk ffmpeg \
     && rm -rf /var/lib/apt/lists/*
 RUN groupadd --gid 10001 app \
     && useradd --uid 10001 --gid app --create-home --shell /usr/sbin/nologin app \
@@ -31,7 +39,7 @@ RUN groupadd --gid 10001 app \
 
 # Cache the CUDA/PyTorch layer independently of application code and model weights.
 FROM runtime-base AS embedding-dependencies
-RUN --mount=type=cache,target=/root/.cache/uv \
+RUN --mount=type=cache,target=/root/.cache/uv,sharing=locked \
     uv sync --locked --no-dev --group image-embedding
 
 FROM runtime-base AS runtime

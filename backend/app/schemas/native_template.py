@@ -2,13 +2,14 @@
 
 from typing import Annotated, Literal
 
-from pydantic import Field, StringConstraints, model_validator
+from pydantic import Field, StringConstraints, model_serializer, model_validator
 
 from app.schemas.common import Id, Model
 
 Sha256 = Annotated[str, StringConstraints(pattern=r"^[a-f0-9]{64}$")]
 Label = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=160)]
-SourceField = Literal["heading", "task", "content", "support", "answer", "image", "imageLabel"]
+SourceField = Literal["heading", "task", "content", "support", "answer", "image", "imageLabel", "audio", "video"]
+SUPPORTED_BINDING_VERSIONS = ("2.0.0", "2.1.0")
 
 
 class NativeImageExample(Model):
@@ -22,6 +23,52 @@ class NativeExample(Model):
     paragraphs: list[str] = Field(default_factory=list)
     description: str = ""
     images: list[NativeImageExample] = Field(default_factory=list)
+
+
+class NativeMediaReference(Model):
+    element: str
+    attribute: str
+
+
+class NativeMediaResource(Model):
+    relationshipId: str = Field(min_length=1)
+    relationshipType: str = Field(min_length=1)
+    part: str = Field(min_length=1)
+    sha256: Sha256
+    contentType: str = Field(min_length=1)
+    sizeBytes: int = Field(gt=0)
+    references: list[NativeMediaReference] = Field(min_length=1)
+
+
+class NativeMediaObject(Model):
+    objectId: str = Field(pattern=r"^[0-9]+$")
+    kind: Literal["audio", "video"]
+    resources: list[NativeMediaResource] = Field(min_length=1)
+    poster: list[NativeImageExample] = Field(default_factory=list)
+    frame: dict | None = None
+    playback: list[dict] = Field(default_factory=list)
+    actions: list[dict] = Field(default_factory=list)
+    extensions: list[dict] = Field(default_factory=list)
+
+    @model_validator(mode="after")
+    def unique_resources(self):
+        ids = [resource.relationshipId for resource in self.resources]
+        if len(ids) != len(set(ids)):
+            raise ValueError("媒体资源的关系标识必须唯一")
+        return self
+
+
+class NativeMediaMetadata(Model):
+    media: NativeMediaObject | None = None
+
+    @model_serializer(mode="wrap")
+    def serialize_media(self, handler):
+        result = handler(self)
+        # Historical blueprint hashes include the complete serialized prototype.
+        # Do not add a null field to old objects or silently invalidate those hashes.
+        if self.media is None:
+            result.pop("media", None)
+        return result
 
 
 class NativeSource(Model):
@@ -57,10 +104,10 @@ class NativeTarget(Model):
         return self
 
 
-class NativeSlot(Model):
+class NativeSlot(NativeMediaMetadata):
     id: Id
     name: Label
-    kind: Literal["text", "image"]
+    kind: Literal["text", "image", "audio", "video"]
     purpose: Label
     semanticHint: str = ""
     example: NativeExample = Field(default_factory=NativeExample)
@@ -75,7 +122,7 @@ class NativeSlot(Model):
     distribution: Literal["paragraphs", "join", "single", "cells"] = "paragraphs"
     separator: str = Field(default="\n", max_length=8)
     empty: Literal["clear", "reject"] = "clear"
-    operation: Literal["replace-text", "replace-image", "fill-image"] = "replace-text"
+    operation: Literal["replace-text", "replace-image", "fill-image", "replace-audio", "replace-video"] = "replace-text"
     inheritParagraph: int = Field(default=0, ge=0, le=1000)
     allowParagraphChange: bool = False
     allowFontResize: Literal[False] = False
@@ -90,15 +137,26 @@ class NativeSlot(Model):
     def consistent(self):
         if self.minItems > self.maxItems:
             raise ValueError("最少条数不能超过最多条数")
-        if self.kind == "image":
+        if self.kind in {"audio", "video"}:
+            if self.operation != f"replace-{self.kind}" or any(s.field != self.kind for s in self.sources):
+                raise ValueError("音视频槽位只接受相同类型的来源及替换操作")
+            if self.distribution != "single" or self.maxItems != 1 or self.target.paragraph is not None or self.target.run is not None or self.target.cells is not None:
+                raise ValueError("每个原生音视频对象只能绑定一个完整媒体资源")
+            if self.media is None or self.media.kind != self.kind or self.media.objectId != self.target.objectId:
+                raise ValueError("音视频槽位须记录对应原生对象及嵌入式媒体")
+            if self.allowParagraphChange or self.inheritParagraph or self.freezeAutoFit or self.labelSlotId or self.imageTrim:
+                raise ValueError("音视频槽位不接受文字段落或图片编辑操作")
+        elif self.kind == "image":
             if self.operation not in {"replace-image", "fill-image"} or any(s.field != "image" for s in self.sources):
                 raise ValueError("图片槽位只支持图片来源及替换图片")
             if self.distribution != "single" or self.maxItems != 1 or self.target.paragraph is not None or self.target.cells is not None:
                 raise ValueError("每个原生图片对象绑定一张图片")
             if self.allowParagraphChange or self.inheritParagraph != 0 or self.freezeAutoFit:
                 raise ValueError("图片槽位不接受文字段落操作")
-        elif self.operation != "replace-text" or any(s.field == "image" for s in self.sources):
+        elif self.operation != "replace-text" or any(s.field in {"image", "audio", "video"} for s in self.sources):
             raise ValueError("文字槽位只支持文字来源及替换文字")
+        if self.kind not in {"audio", "video"} and self.media is not None:
+            raise ValueError("图文槽位不能声明音视频资源")
         if (self.target.cells is not None) != (self.distribution == "cells"):
             raise ValueError("单元格填充必须指定范围和 cells 分配方式")
         if self.target.paragraph is not None and self.allowParagraphChange:
@@ -110,13 +168,19 @@ class NativeSlot(Model):
         return self
 
 
-class ObjectDisposition(Model):
+class ObjectDisposition(NativeMediaMetadata):
     target: NativeTarget
     action: Literal["keep", "clear"]
     name: str = ""
     semanticHint: str = ""
     example: NativeExample = Field(default_factory=NativeExample)
     animations: list[dict] = Field(default_factory=list)
+
+    @model_validator(mode="after")
+    def media_identity(self):
+        if self.media is not None and (self.media.objectId != self.target.objectId or self.action != "keep"):
+            raise ValueError("固定媒体须保留对应的完整原生对象")
+        return self
 
 
 class NativePrototype(Model):
@@ -136,8 +200,8 @@ class NativePrototype(Model):
 
 
 class NativeBindings(Model):
-    schemaVersion: Literal["2.0.0"] = "2.0.0"
-    namingConvention: Literal["semantic-object-names/1"] = "semantic-object-names/1"
+    schemaVersion: Literal["2.0.0", "2.1.0"] = "2.0.0"
+    namingConvention: Literal["semantic-object-names/1", "semantic-object-names/2"] = "semantic-object-names/1"
     templateId: Id
     name: Label
     description: str = Field(default="", max_length=2000)
@@ -147,6 +211,11 @@ class NativeBindings(Model):
 
     @model_validator(mode="after")
     def unique_ids(self):
+        expected_convention = "semantic-object-names/2" if self.schemaVersion == "2.1.0" else "semantic-object-names/1"
+        if self.namingConvention != expected_convention:
+            raise ValueError("对象命名规范与绑定协议版本不一致")
+        if self.schemaVersion == "2.0.0" and any(rule.media is not None for page in self.prototypes for rule in [*page.slots, *page.objects]):
+            raise ValueError("包含音视频资源的绑定须使用 2.1.0 协议")
         for items in ([p.id for p in self.prototypes], [p.slideId for p in self.prototypes]):
             if len(items) != len(set(items)):
                 raise ValueError("原型 ID 和原生幻灯片标识必须唯一")
@@ -165,6 +234,7 @@ class NativeTemplateSummary(Model):
     stage: Literal["queued", "scanning", "binding", "rendering", "complete", "failed", "cancelled"]
     pageCount: int
     usablePageCount: int = 0
+    generationReady: bool = True
     completedPages: int = 0
     previewReady: bool = False
     previewPage: int = Field(default=1, ge=1)
