@@ -42,7 +42,7 @@ def load_snapshot(snapshot, settings):
         if digest(pptx) != snapshot["sourceSha256"] or digest(binding_bytes) != snapshot["bindingsSha256"] or fingerprint(raw) != snapshot["bindingsSha256"]:
             raise AppError(409, "template_input_changed", "任务固定的模板输入指纹不一致")
         if raw.get("schemaVersion") not in SUPPORTED_BINDING_VERSIONS:
-            raise AppError(409, "template_protocol_changed", "仅支持按对象命名规范解析的 2.0.0 或 2.1.0 模板；原课件和源文件仍保留")
+            raise AppError(409, "template_protocol_changed", "模板绑定格式已更新，请重新上传原 PPTX 解析后新建生成任务；原课件和源文件仍保留")
         bindings = NativeBindings.model_validate(raw)
         scanned = scan(pptx, settings)
         if bindings.templateId != snapshot["templateId"]:

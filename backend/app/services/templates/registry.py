@@ -7,7 +7,7 @@ from app.core.identifiers import digest
 from app.core.storage import LocalStorage
 from app.core.time import now
 from app.repositories.models import NativeTemplate
-from app.schemas.native_template import NativeTemplateSummary
+from app.schemas.native_template import NativeTemplateSummary, SUPPORTED_BINDING_VERSIONS
 from app.services.workspace import lock_workspace
 
 logger = logging.getLogger("ppt_agent.native_templates")
@@ -23,20 +23,20 @@ def require_template(db, template_id):
 def template_view(row):
     report = row.report or {}
     preview = report.get("preview") or {}
-    active = [page for page in (row.bindings or {}).get("prototypes", []) if page.get("enabled")]
+    active = (row.bindings or {}).get("prototypes", [])
+    generation_ready = row.status == "enabled" and (row.bindings or {}).get("schemaVersion") in SUPPORTED_BINDING_VERSIONS
     has_dynamic_media = any(slot.get("kind") in {"audio", "video"} for page in active for slot in page.get("slots", []))
     cover = next((page for page in active if page.get("activities") == ["cover"]), None)
-    excluded = sorted({page["pageNumber"] for page in report.get("excludedPages", [])})
     description = f"已识别 {len(active)} 种可复用页面，可生成课件。"
     if has_dynamic_media:
         description = f"已识别 {len(active)} 种可复用页面，可按实际区域规划图、音、视频，确认大纲后自动生成素材并嵌入课件。"
-    if excluded:
-        description += "未纳入生成的原页：" + "、".join(f"第 {number} 页" for number in excluded) + "。"
+    if row.status == "enabled" and not generation_ready:
+        description = "模板绑定格式已更新，请重新上传原 PPTX 进行解析。原文件和已有课件保留。"
     error = report.get("error") or {}
     details = error.get("details") or {}
     location = (f"第 {details['pageNumber']} 页" if details.get("pageNumber") else "") + (f"「{details['objectName']}」" if details.get("objectName") else "")
     error_message = f"{location}：{error['message']}" if location and error.get("message") else error.get("message")
-    return NativeTemplateSummary(id=row.id, name=row.name, description=description if row.status == "enabled" else "正在自动处理上传的 PPTX", status=row.status, stage="complete" if row.status == "enabled" else row.status if row.status in {"failed", "cancelled"} else report.get("stage", "queued"), pageCount=len(row.scan.get("slides", [])), usablePageCount=len(active) if row.status == "enabled" else 0, generationReady=row.status == "enabled", completedPages=report.get("completedPages", 0), previewReady=preview.get("status") == "ready", previewPage=cover["pageNumber"] if cover else active[0]["pageNumber"] if active else 1, error=error_message)
+    return NativeTemplateSummary(id=row.id, name=row.name, description=description if row.status == "enabled" else "正在自动处理上传的 PPTX", status=row.status, stage="complete" if row.status == "enabled" else row.status if row.status in {"failed", "cancelled"} else report.get("stage", "queued"), pageCount=len(row.scan.get("slides", [])), usablePageCount=len(active) if generation_ready else 0, generationReady=generation_ready, completedPages=report.get("completedPages", 0), previewReady=preview.get("status") == "ready", previewPage=cover["pageNumber"] if cover else active[0]["pageNumber"] if active else 1, error=error_message)
 
 
 def read_source(row, settings):
@@ -88,7 +88,6 @@ def retry_template(db, template_id):
     if report.get("resumeStage") == "binding" and report.get("completedPages", 0) >= len(row.scan.get("slides", [])):
         report.update(recognitions=[], completedPages=0)
         report.pop("pendingRepair", None)
-        report.pop("excludedPages", None)
     report["stage"] = report.get("resumeStage", "scanning")
     row.report, row.status, row.dispatched_at, row.lease_until = report, "queued", None, None
     row.updated_at = now()

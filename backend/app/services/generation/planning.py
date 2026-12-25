@@ -57,7 +57,7 @@ SELECT_PAGES = """为教师规划一份课堂课件的教学目标、环节和�
 必须严格按 orderedPages 的数量和顺序输出，pageId 逐页原样复制。模型不输出 templatePageId，不自由选择、交换或增加模板页。templateRequirements 只说明这份固定序列用到的页面能力，不是可供另选的菜单。activityType 必须为当前页允许的活动，中间页只能是正文活动。
 先通读教材正文和全份 orderedPages，再统筹分配知识点。knowledgePoints 逐条写本页必须保留的具体知识或目标语言，不能只有“学习词汇”等泛泛描述。所有页面合起来覆盖教材主要知识点；小容量页承担短任务，大容量页承担更多材料；不要先按任意教案生成内容再强塞进模板。
 mainTask 明确本页主要学习目标，summary 说明教学用途，studentAction 为学生实际动作；可围绕同一目标组织观察、语言材料、练习与反馈，不能将多区域课堂页简化为孤立一问一答。不要将教师脚本当作投屏内容。
-先阅读每页 role、对象语义名、example 示例、readingOrder、容量和动画。示例用于理解区域结构，不是本次教材事实，不沿用示例课题或把模板限制为示例学科。固定背景只保留视觉，不作为待生成的教学图片。contents 页承载本课路线或目录，不安排成普通练习；ending 页可仅有结束语，不强塞学习总结。
+先阅读每页 role、对象语义名、example 示例、readingOrder、容量和动画。role 仅表示原文件中的结构位置：首尾分别为 cover、ending，中间全部为 body。是否安排本课目录或学习路线、放在哪个中间页，由本次全课规划按教学需要及真实区域能力决定，不要求必须有目录；同一正文原型复用时可以承担不同用途，不因示例为目录就将每次复用都安排为目录。目录内容计入用户指定页数，不新增页面，不代替教材主要知识点的覆盖。示例用于理解区域结构，不是本次教材事实，不沿用示例课题或把模板限制为示例学科。固定背景只保留视觉，不作为待生成的教学图片。ending 页可仅有结束语，不强塞学习总结。
 小学英语按情境观察、目标语言示范、有支架练习、同伴表达和检查总结推进，目标语言保持一致；不同对象的问答分别安排，比较活动为各对象分别配图。
 严格按当前页的来源、共享区域、条数及容量设计任务：没有 image 区域的页不写看图、观察插图、图片比较等指令。图片优先检索本地库，未匹配时仅规划待生成需求，不编造资产。只有真实 audio/video 区域或固定媒体才能安排对应播放任务；当前动态音频仅支持带人声、明确歌词的教学歌曲，不规划纯音乐、无歌词伴奏、拍手节奏或背景配乐，不支持 TTS、发音示范录音、朗读录音、对白或音效生成。歌曲必须承担具体的教学内容，不能为填充音频对象把朗读、对话或练习强行改成歌曲；可选音频区域没有合适歌曲用途时不使用，必填音频区域须安排与目标知识相符的教学歌曲。固定音频保留原有事实，不为其生成替换需求。背景和装饰不等于教学配图区域。没有真实 answerReveal 区域的页不要求点击揭示。
 严格遵守 request.pageCount、学科、年级和主题；首尾 kind 和 activityType 分别 cover、summary；stageIndex 对应真实环节。整体覆盖教材主要知识点，不能为适配模板丢弃知识点或增加页数。
@@ -69,7 +69,7 @@ teaching.firstDisplay 只有 prompt、content、support 三个字段。任务指
 teaching.mainTask 必须逐字沿用 brief.mainTask。title 面向学生，可按标题区域容量简化表达。activityType 已固定；taskType 只允许 introduce、observe、demonstrate、read-aloud、explain、practice、discuss、check、summarize，观察任务可用 observe，不把 model 等值复制进 taskType。跟读与示范直接显示完整语言材料，不设置答案揭示。
 lessonPages 是全课的知识分配与学习任务，保持本页分工，不重复其他页或遗漏 brief.knowledgePoints。content 每个条目只放一位角色的一句发言，不在同一条中拼接“A: ... B: ...”；不使用 Teacher/Student/T/S 等教师脚本前缀。音视频教学必须对应本页真实对象与素材需求，不能声称已经生成或能保证精确朗读。
 teaching.firstDisplay.prompt 为学生首次看到的短任务指令，content 逐条写可直接显示的完整知识或语言材料，support 是确有需要的短支架。answerReveal 明确 true/false；answerPlan 仅放等待作答后揭示的完整答案，无揭示则为空。首次内容和标题不得提前泄露答案。
-本轮仅支持 contentKind=text。先阅读 contract.role、semanticHint、example 和 readingOrder，再为实际区域组织完整课堂内容。每个多区域页面围绕主要目标组合语言材料、操作或交流任务及必要反馈，不机械生成孤立一问一答。示例不是教材事实来源。
+本轮仅支持 contentKind=text。先阅读 contract.role、semanticHint、example 和 readingOrder，再为实际区域组织完整课堂内容。中间页的目录、学习路线或知识讲解用途以 brief 和 lessonPages 的全课安排为准，不按模板示例自行改换用途。每个多区域页面围绕主要目标组合语言材料、操作或交流任务及必要反馈，不机械生成孤立一问一答。示例不是教材事实来源。
 严格遵守 contract.regions 的来源切片、sourceLimits、条数、必填、段落结构、换行与空内容规则。reservedItems 非空时，该来源必须恰好填写此条数，不能留空字符串、移动后续区域的索引或重复占用同一位置。title 始终是面向学生的大纲元数据，只有绑定 heading 时才写入 PPT。没有 task 绑定时 firstDisplay.prompt 必须为字符串空值，必要的学生指令写入合适的 content 区域；不要求模板提供独立任务框。其他没有绑定的字段必须为空，固定结束页可以没有动态正文。
 容量属于整个区域：多个来源共享一个框时，prompt、content、support 等合并后共同占用 unitsPerLine/lines/heightPt，不是每个字段各自有这些容量。distribution=join 按 separator 合并再计算，paragraphs 每条占至少一行；不允许改变段落时须恰好符合原生段落数量。中日韩字符约占1单位，西文数字字母约0.56，其余字符约0.35；换行和段距也占高度。不得缩小字号、截断文字或删除学习目标与知识点。
 若 region.richText 非空，本页额外返回顶层 textFormatting 数组，为每个实际填写的混合格式区域给出 {slotId, paragraphs}。paragraphs 按该区域最终分配后的段落顺序排列，每段为 [{run:原生片段索引,text:新文字}, ...]；同段片段 text 拼接必须逐字等于 teaching 字段经 sources 分配后的文字，包括空格和换行。run 只能引用该段 richText.runs 中的索引，不输出字号、颜色或新样式。按片段语义保留彩色粗体提示与常规正文等层次，例如完整正文是“Look: Find your friend.”时，可分为 run=0 的“Look: ”和 run=1 的“Find your friend.”。需要时可重复引用原生样式，不按旧文字长度机械切割。不能把所有文字统一分配给首片段来丢弃混合格式。普通区域可不返回格式分配，textFormatting 默认为空数组。保持混合区域的原生段落数量。
@@ -563,7 +563,7 @@ def load_native_preflight(job, bindings, scanned, settings, db, *, require_asset
     expected_sequence, _ = ordered_native_sequence(bindings, scanned, len(outline.pages), job.native_planning["hasImageSources"], media_planning=media_planning)
     if preflight.sequence != expected_sequence or [page.model_dump(mode="json") for page in preflight.sequence] != job.native_planning["sequence"]:
         raise AppError(409, "native_outline_changed", "已确认编排与固定的模板原顺序序列不一致")
-    prototypes = execution_prototypes(bindings) if job.native_planning.get("allocationPolicy") == ALLOCATION_POLICY else {page.id: page for page in bindings.prototypes if page.enabled}
+    prototypes = execution_prototypes(bindings) if job.native_planning.get("allocationPolicy") == ALLOCATION_POLICY else {page.id: page for page in bindings.prototypes}
     checked_assets = set()
     for index, (planned, blueprint) in enumerate(zip(outline.pages, preflight.pages, strict=True)):
         validation = preflight.layoutValidation[index]

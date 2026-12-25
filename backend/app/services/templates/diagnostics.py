@@ -4,10 +4,10 @@ import json
 import logging
 
 logger = logging.getLogger("ppt_agent.native_templates")
-LOCATION_FIELDS = ("pageNumber", "slideId", "prototypeId", "slotId", "objectId", "objectName", "outputPageNumber", "paragraphIndex", "runIndex", "availableRuns", "expected", "actual", "loc", "field", "part", "uncompressedBytes", "compressedBytes", "actualBytes", "actualEntries", "limitEntries")
+LOCATION_FIELDS = ("pageNumber", "slideId", "prototypeId", "slotId", "objectId", "objectName", "outputPageNumber", "paragraphIndex", "runIndex", "availableRuns", "expected", "actual", "loc", "field", "part", "uncompressedBytes", "compressedBytes", "actualBytes", "actualEntries", "limitEntries", "objectIndices", "invalidObjectIndices", "requiredItems", "maxItems", "sources", "answerSteps", "blockingObjects", "validationErrors")
 
 
-def _leaves(node, inherited=None, depth=0):
+def validation_issues(node, inherited=None, depth=0):
     context = dict(inherited or {})
     context.update({key: node[key] for key in LOCATION_FIELDS if node.get(key) is not None})
     context["code"] = node.get("code") or node.get("type") or context.get("code", "template_invalid")
@@ -16,7 +16,7 @@ def _leaves(node, inherited=None, depth=0):
     children.extend(item for item in (node.get("issues") or []) if isinstance(item, dict))
     if children and depth < 8:
         for child in children:
-            yield from _leaves(child, context, depth + 1)
+            yield from validation_issues(child, context, depth + 1)
     else:
         yield context
 
@@ -25,7 +25,7 @@ def log_template_failure(template_id, stage, attempt, failure, scanned=None, pag
     """Report each nested reason with source-page and real-object identity."""
     slides = (scanned or {}).get("slides") or []
     count = 0
-    for issue in _leaves(failure, {"pageNumber": page_number} if page_number is not None else {}):
+    for issue in validation_issues(failure, {"pageNumber": page_number} if page_number is not None else {}):
         count += 1
         if count > 200:
             continue

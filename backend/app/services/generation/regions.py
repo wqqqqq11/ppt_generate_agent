@@ -165,7 +165,7 @@ def blueprint_text_formatting(blueprint):
 
 def validate_native_teaching(planned, prototype, scanned, index, text_formatting=None, *, media_planning=False):
     """Run the real allocator before retrieving assets or exposing an outline."""
-    if not prototype.enabled or planned.activityType not in prototype.activities:
+    if planned.activityType not in prototype.activities:
         raise AppError(422, "native_template_activity", "选定的模板页不支持本页教学任务", pageIndex=index, templatePageId=prototype.id)
     teaching = planned.teaching
     if media_planning:

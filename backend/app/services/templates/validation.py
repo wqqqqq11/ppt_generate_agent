@@ -21,15 +21,12 @@ def source_limit(prototype, field):
 
 def validate_bindings(bindings, scanned):
     issues, capacities = [], {}
-    def issue(code, message, prototype=None, slot=None, object_fact=None):
-        issues.append({"code": code, "message": message, "prototypeId": prototype.id if prototype else None, "pageNumber": prototype.pageNumber if prototype else None, "slideId": prototype.slideId if prototype else None, "slotId": slot.id if slot else None, "objectId": slot.target.objectId if slot else (object_fact or {}).get("id"), "objectName": slot.name if slot else (object_fact or {}).get("name")})
+    def issue(code, message, prototype=None, slot=None, object_fact=None, **details):
+        issues.append({"code": code, "message": message, "prototypeId": prototype.id if prototype else None, "pageNumber": prototype.pageNumber if prototype else None, "slideId": prototype.slideId if prototype else None, "slotId": slot.id if slot else None, "objectId": slot.target.objectId if slot else (object_fact or {}).get("id"), "objectName": slot.name if slot else (object_fact or {}).get("name"), **details})
     if bindings.sourceSha256 != scanned["sourceSha256"]:
         issue("source_hash", "配置与 PPTX 指纹不一致")
     slides = {s["slideId"]: s for s in scanned["slides"]}
-    enabled = [p for p in bindings.prototypes if p.enabled]
-    if not enabled:
-        issue("no_prototype", "自动识别未发现可用的教学原型")
-    for prototype in enabled:
+    for prototype in bindings.prototypes:
         slide = slides.get(prototype.slideId)
         if slide is None:
             issue("slide_missing", "原生幻灯片不存在", prototype)
@@ -64,12 +61,9 @@ def validate_bindings(bindings, scanned):
                 issue("named_boundary", "绑定不能改变对象名称声明的固定或替换边界", prototype, rule if dynamic else None, object_fact=obj)
             if rule.name != obj["name"] or rule.semanticHint != declaration["hint"] or rule.example != native_example(obj) or rule.animations != obj["animations"]:
                 issue("object_metadata", "对象名称、示例内容或动画记录与 PPTX 不一致", prototype, rule if dynamic else None, object_fact=obj)
-            # Legacy fixed-media objects had no media metadata. Reading those
-            # immutable packages must not require rewriting their bindings.
-            if bindings.schemaVersion == "2.1.0" or rule.media is not None:
-                expected_media = NativeMediaObject.model_validate(obj["mediaInfo"]) if obj.get("mediaInfo") else None
-                if rule.media != expected_media:
-                    issue("media_metadata", "媒体资源、对象区域、封面或播放关联与 PPTX 不一致", prototype, rule if dynamic else None, object_fact=obj)
+            expected_media = NativeMediaObject.model_validate(obj["mediaInfo"]) if obj.get("mediaInfo") else None
+            if rule.media != expected_media:
+                issue("media_metadata", "媒体资源、对象区域、封面或播放关联与 PPTX 不一致", prototype, rule if dynamic else None, object_fact=obj)
             if not hasattr(rule, "sources"):
                 if rule.action != "keep":
                     issue("fixed_action", "命名固定对象必须原样保留", prototype, object_fact=obj)
@@ -113,9 +107,9 @@ def validate_bindings(bindings, scanned):
                         issue("capacity", "原生区域没有可用文字容量", prototype, slot)
                     required_items = sum(source.field in {"heading", "task"} for source in slot.sources)
                     if slot.maxItems < required_items or slot.distribution == "paragraphs" and cap["lines"] < required_items:
-                        issue("required_capacity", "原生区域无法同时容纳必须展示的标题或任务", prototype, slot)
+                        issue("required_capacity", "原生区域无法同时容纳必须展示的标题或任务", prototype, slot, requiredItems=required_items, maxItems=slot.maxItems)
                     if not slot.allowParagraphChange and slot.target.paragraph is None and slot.maxItems < len(obj["paragraphs"]):
-                        issue("paragraph_capacity", "绑定条数不足以保持原生段落结构，请拆分文本框或重新分配来源", prototype, slot)
+                        issue("paragraph_capacity", "绑定条数不足以保持原生段落结构，请拆分文本框或重新分配来源", prototype, slot, requiredItems=len(obj["paragraphs"]), maxItems=slot.maxItems, sources=[source.field for source in slot.sources])
                 except AppError as error:
                     issue(error.code, error.message, prototype, slot)
                 if slot.target.paragraph is not None and slot.target.paragraph >= len(obj["paragraphs"]):
@@ -144,15 +138,18 @@ def validate_bindings(bindings, scanned):
                 issue("unreviewed_object", "绑定未完整处理对象", prototype, object_fact=obj)
             if obj["hidden"] and prototype.hiddenContent == "clear" and (obj["kind"] != "text" or not obj["dynamicSupported"] or obj["animations"]):
                 issue("hidden_cleanup", "隐藏对象无法安全清空，请在源文件处理或明确保留", prototype, object_fact=obj)
-        first_steps = [animation.get("clickStep") for slot in prototype.slots if slot.presentation != "answer-reveal" and slot.target.objectId in by_id for animation in by_id[slot.target.objectId]["animations"] if animation["presetClass"] == "entr"]
+        first_entrances = [{"objectId": slot.target.objectId, "objectName": slot.name, "entranceSteps": [animation.get("clickStep") for animation in by_id[slot.target.objectId]["animations"] if animation["presetClass"] == "entr"]} for slot in prototype.slots if slot.presentation != "answer-reveal" and slot.target.objectId in by_id]
+        first_steps = [step for record in first_entrances for step in record["entranceSteps"]]
         if any(step is None for step in first_steps) and any(slot.presentation == "answer-reveal" for slot in prototype.slots):
-            issue("animation_order_unknown", "首次展示入场的主序列顺序无法确认，不能保证答案随后揭示", prototype)
+            issue("animation_order_unknown", "首次展示入场的主序列顺序无法确认，不能保证答案随后揭示", prototype, blockingObjects=[record for record in first_entrances if None in record["entranceSteps"]])
         for slot in prototype.slots:
             if slot.presentation != "answer-reveal" or slot.target.objectId not in by_id:
                 continue
             steps = [a.get("clickStep") for a in by_id[slot.target.objectId]["animations"] if a["presetClass"] == "entr"]
             if not steps or any(step is None for step in steps) or min(step for step in steps if step is not None) <= max((step for step in first_steps if step is not None), default=0):
-                issue("answer_animation_order", "答案入场必须位于首次展示内容之后；同一步骤可揭示多个答案", prototype, slot)
+                earliest = min((step for step in steps if step is not None), default=0)
+                blockers = [record for record in first_entrances if any(step is None or step >= earliest for step in record["entranceSteps"])]
+                issue("answer_animation_order", "答案入场必须位于首次展示内容之后；同一步骤可揭示多个答案", prototype, slot, answerSteps=steps, blockingObjects=blockers)
         labels = [slot.labelSlotId for slot in prototype.slots if slot.labelSlotId]
         if len(labels) != len(set(labels)):
             issue("label_duplicate", "同一图片说明不能关联多张图片", prototype)

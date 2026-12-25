@@ -3,11 +3,14 @@
 from collections import defaultdict
 from copy import deepcopy
 
+from pydantic import ValidationError
+
 from app.core.errors import AppError
 from app.schemas.native_template import NativeBindings, NativeExample, NativePrototype, NativeSlot, NativeSource, NativeTarget, ObjectDisposition
 from app.schemas.template_recognition import RecognizedPage
 from app.services.pptx.capacity import capacity
-from app.services.templates.constants import BODY_ACTIVITIES, SOURCE_LABELS
+from app.services.templates.constants import BODY_ACTIVITIES, SOURCE_LABELS, page_role
+from app.services.templates.constraints import text_policy
 from app.services.templates.naming import validate_named_slide
 
 
@@ -20,15 +23,19 @@ def native_example(obj):
 
 
 def bindings_for_prototypes(template_id, name, source_sha, prototypes):
-    media = any(rule.media is not None for page in prototypes for rule in [*page.slots, *page.objects])
     return NativeBindings(
-        schemaVersion="2.1.0" if media else "2.0.0",
-        namingConvention="semantic-object-names/2" if media else "semantic-object-names/1",
         templateId=template_id, name=name, sourceSha256=source_sha, prototypes=prototypes,
     )
 
 
-def compile_page(slide, recognition: RecognizedPage):
+def _native_slot(obj, **values):
+    try:
+        return NativeSlot(**values)
+    except ValidationError as error:
+        raise AppError(422, "template_recognition_slot", "对象的语义来源组合不符合绑定约束", objectId=obj["id"], objectName=obj["name"], validationErrors=error.errors(include_input=False, include_context=False, include_url=False)) from error
+
+
+def compile_page(slide, recognition: RecognizedPage, *, role):
     observed = slide["objects"]
     declarations = validate_named_slide(slide)
     if not recognition.inheritedContentSafe:
@@ -39,10 +46,9 @@ def compile_page(slide, recognition: RecognizedPage):
         raise AppError(422, "template_recognition_objects", "识别结果须完整对应所有真实对象", pageNumber=slide["pageNumber"])
     prototype = NativePrototype(
         id=f"prototype_{slide['slideId']}", name=recognition.name,
-        slideId=slide["slideId"], pageNumber=slide["pageNumber"], role=recognition.role,
-        roleReason=recognition.reason, transition=slide.get("transition", {}),
-        enabled=recognition.role != "reference",
-        activities=["cover"] if recognition.role == "cover" else ["summary"] if recognition.role == "ending" else list(BODY_ACTIVITIES) if recognition.role in {"body", "contents"} else [],
+        slideId=slide["slideId"], pageNumber=slide["pageNumber"], role=role,
+        roleReason=f"按原文件顺序确定（第 {slide['pageNumber']} 页）", transition=slide.get("transition", {}),
+        activities=["cover"] if role == "cover" else ["summary"] if role == "ending" else list(BODY_ACTIVITIES),
         notes="clear", hiddenContent="keep",
     )
     choices = sorted(recognition.objects, key=lambda choice: (choice.readingOrder, choice.objectIndex))
@@ -63,12 +69,13 @@ def compile_page(slide, recognition: RecognizedPage):
         is_image = declaration["kind"] == "image"
         is_media = declaration["kind"] in {"audio", "video"}
         binary = is_image or is_media
+        policy = text_policy(obj) if not binary else None
         if (binary and choice.sources != [declaration["kind"]]) or (not binary and any(field in {"image", "audio", "video"} for field in choice.sources)):
             raise AppError(422, "template_recognition_type", "内容来源与命名对象类型不一致", objectName=obj["name"])
         animations = obj["animations"]
         reveal = "answer" in choice.sources or choice.revealLabel
         entrance = any(animation["presetClass"] == "entr" for animation in animations)
-        slot = NativeSlot(
+        slot = _native_slot(obj,
             id=f"slot_{obj['id']}", name=obj["name"], semanticHint=declaration["hint"],
             example=native_example(obj), readingOrder=choice.readingOrder, animations=animations,
             kind=declaration["kind"], purpose=" / ".join(SOURCE_LABELS[field] for field in choice.sources),
@@ -78,19 +85,14 @@ def compile_page(slide, recognition: RecognizedPage):
             minItems=1 if binary else 0, maxItems=1 if binary else 20,
             distribution="single" if binary else "paragraphs",
             operation=f"replace-{declaration['kind']}" if is_media else "fill-image" if is_image and obj["kind"] == "text" else "replace-image" if is_image else "replace-text",
-            allowParagraphChange=not binary and not obj.get("richText") and all(animation["scope"] == "object" for animation in animations) and all(style == obj["styles"][0] for style in obj["styles"]),
+            allowParagraphChange=policy["allowParagraphChange"] if policy else False,
             presentation="answer-reveal" if reveal else "native-entrance" if entrance else "initial",
             imageFit=choice.imageFit if is_image else "contain", imageTrim=False,
             imageAspectRatio=obj["frame"]["w"] / obj["frame"]["h"] if is_image else None,
             freezeAutoFit=obj.get("freezeAutoFit", False) if not binary else False,
         )
         if slot.kind == "text":
-            cap = capacity(obj, slot)
-            slot.maxItems = min(20, cap["lines"])
-            if not slot.allowParagraphChange:
-                slot.maxItems = min(slot.maxItems, len(obj["paragraphs"]))
-            if slot.maxItems < 1:
-                raise AppError(422, "template_recognition_capacity", "命名文字区域没有可用容量", objectName=obj["name"])
+            slot.maxItems = policy["maxItems"]
         prototype.slots.append(slot)
 
     by_field = defaultdict(list)
@@ -118,23 +120,21 @@ def compile_page(slide, recognition: RecognizedPage):
         if choice.labelObjectIndex is None:
             continue
         if choice.labelObjectIndex >= len(observed):
-            raise AppError(422, "template_recognition_label", "图片说明未对应真实对象")
+            raise AppError(422, "template_recognition_label", "图片说明未对应真实对象", objectIndices=[choice.objectIndex])
         image = next((slot for slot in prototype.slots if slot.kind == "image" and slot.target.objectId == observed[choice.objectIndex]["id"]), None)
         label = next((slot for slot in prototype.slots if slot.target.objectId == observed[choice.labelObjectIndex]["id"] and [source.field for source in slot.sources] == ["imageLabel"]), None)
         if image is None or label is None or any(slot.labelSlotId == label.id for slot in prototype.slots):
-            raise AppError(422, "template_recognition_label", "图片与说明须在本页一一关联")
+            raise AppError(422, "template_recognition_label", "图片与说明须在本页一一关联", objectIndices=[choice.objectIndex, choice.labelObjectIndex])
         image.labelSlotId = label.id
         label.sources[0].start = image.sources[0].start
         label.sources[0].stop = image.sources[0].stop
     label_modes = {slot.presentation == "answer-reveal" for slot in prototype.slots if any(source.field == "imageLabel" for source in slot.sources)}
     if len(label_modes) > 1:
-        raise AppError(422, "template_label_visibility", "仅部分说明用于答案揭示时，将其余直接展示的说明分配为 content，保持图片 label 显隐一致")
+        raise AppError(422, "template_label_visibility", "仅部分说明用于答案揭示时，将其余直接展示的说明分配为 content，保持图片 label 显隐一致", objectIndices=[choice.objectIndex for choice in choices if "imageLabel" in choice.sources])
     if len([slot for slot in prototype.slots if slot.kind == "image"]) > 20:
         raise AppError(422, "template_image_limit", "单页可替换图片最多 20 张")
-    if recognition.role == "reference" and prototype.slots:
-        raise AppError(422, "template_role_conflict", "存在命名替换区域的页面不能降级为参考页来绕过校验", pageNumber=slide["pageNumber"])
-    if recognition.role in {"body", "contents"} and not prototype.slots:
-        raise AppError(422, "template_empty_body", "正文或目录页须提供可替换区域", pageNumber=slide["pageNumber"])
+    if role == "body" and not prototype.slots:
+        raise AppError(422, "template_empty_body", "中间正文页须提供可替换区域", pageNumber=slide["pageNumber"])
     for slot in prototype.slots:
         if slot.kind == "text":
             slot.textCapacity = capacity(by_id[slot.target.objectId], slot)
@@ -142,12 +142,8 @@ def compile_page(slide, recognition: RecognizedPage):
 
 
 def compile_bindings(template_id, name, scanned, recognitions):
+    page_role(1, len(scanned["slides"]))
     if len(recognitions) != len(scanned["slides"]):
         raise AppError(422, "template_recognition_pages", "自动识别尚未完成全部源页面")
-    pages = [compile_page(slide, RecognizedPage.model_validate(raw)) for slide, raw in zip(scanned["slides"], recognitions, strict=True)]
-    if not any(page.enabled and page.role == "body" for page in pages):
-        raise AppError(422, "template_no_teaching_page", "模板至少需要一页可复用的命名正文页面")
-    for role in ("cover", "ending"):
-        if not any(page.enabled and page.role == role for page in pages):
-            raise AppError(422, "template_bookend_missing", "模板须能识别出封面和结束页，不能用正文页静默代替", role=role)
+    pages = [compile_page(slide, RecognizedPage.model_validate(raw), role=page_role(slide["pageNumber"], len(scanned["slides"]))) for slide, raw in zip(scanned["slides"], recognitions, strict=True)]
     return bindings_for_prototypes(template_id, name, scanned["sourceSha256"], pages)

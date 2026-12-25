@@ -33,11 +33,11 @@ def _ordered_subset(pages, count, media_planning=False):
 def ordered_native_sequence(bindings, scanned, page_count, has_images, *, media_planning=False):
     if not 4 <= page_count <= 20:
         raise AppError(422, "page_count", "课件页数须为 4–20 页")
-    enabled = {page.slideId: page for page in bindings.prototypes if page.enabled}
+    by_slide = {page.slideId: page for page in bindings.prototypes}
     pages, omitted = [], []
     # p:sldIdLst order is authoritative; neither object IDs nor names imply order.
     for slide in scanned["slides"]:
-        page = enabled.get(slide["slideId"])
+        page = by_slide.get(slide["slideId"])
         if page is None:
             continue
         if not media_planning and not has_images and any(slot.kind == "image" and (slot.required or slot.minItems or slot.empty == "reject") for slot in page.slots):
@@ -47,22 +47,20 @@ def ordered_native_sequence(bindings, scanned, page_count, has_images, *, media_
     covers = [page for page in pages if page.role == "cover"]
     summaries = [page for page in pages if page.role == "ending"]
     bodies = [page for page in pages if page.role == "body"]
-    contents = [page for page in pages if page.role == "contents"]
     cover = next(iter(covers), None)
     summary = next(iter(reversed(summaries)), None)
     if cover is None or summary is None or not bodies:
         raise AppError(422, "native_template_sequence", "模板无法按当前素材范围组成封面、正文和总结，请核对模板解析结果或素材来源", omittedPages=omitted)
-    # Reserve at most one contents page; only body prototypes may cycle.
-    contents_page = contents[:1]
-    count = page_count - 2 - len(contents_page)
+    # All middle prototypes share the same selection and reuse rules.
+    count = page_count - 2
     selected = _ordered_subset(bodies, count, media_planning) if count < len(bodies) else [bodies[index % len(bodies)] for index in range(count)]
-    prototypes = [cover, *contents_page, *selected, summary]
+    prototypes = [cover, *selected, summary]
     source_numbers = {slide["slideId"]: slide["pageNumber"] for slide in scanned["slides"]}
     sequence = [
         NativeSequencePage(
             pageId=f"p{index + 1}", pageIndex=index, templatePageId=page.id,
             sourceSlideId=page.slideId, sourcePageNumber=source_numbers[page.slideId],
-            cycle=0 if page.role != "body" else (index - 1 - len(contents_page)) // len(bodies) + 1,
+            cycle=0 if page.role != "body" else (index - 1) // len(bodies) + 1,
         )
         for index, page in enumerate(prototypes)
     ]

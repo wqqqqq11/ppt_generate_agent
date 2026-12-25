@@ -17,7 +17,7 @@ from app.services.model.diagnostics import ModelDiagnostics
 def bindings():
     def slot(number, sources, maximum):
         return NativeSlot(id=f"slot_{number}", name=f"替换文字_区域{number}", purpose="教学正文", kind="text", target=NativeTarget(objectId=str(number), objectSha256="a" * 64), sources=[NativeSource(**source) for source in sources], maxItems=maximum)
-    page = NativePrototype(id="prototype_256", name="练习", slideId="256", pageNumber=1, enabled=True, activities=["guided-practice"], slots=[
+    page = NativePrototype(id="prototype_256", name="练习", slideId="256", pageNumber=1, activities=["guided-practice"], slots=[
         slot(1, [{"field": "content", "start": 0, "stop": 1}], 1),
         slot(2, [{"field": "task", "start": 0, "stop": 1}, {"field": "content", "start": 1, "stop": 3}], 2),
         slot(3, [{"field": "content", "start": 3}], 2),

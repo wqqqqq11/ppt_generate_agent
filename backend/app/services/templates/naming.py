@@ -1,6 +1,7 @@
 """Author-owned replacement boundaries; model output cannot override names."""
 
 from app.core.errors import AppError
+from app.services.templates.constants import page_role
 
 PREFIXES = {"替换文字_": "text", "替换图片_": "image", "替换视频_": "video", "替换音频_": "audio", "固定_": "fixed"}
 
@@ -47,5 +48,6 @@ def validate_named_slide(slide):
 
 
 def validate_named_template(scanned):
+    page_role(1, len(scanned["slides"]))
     for slide in scanned["slides"]:
         validate_named_slide(slide)

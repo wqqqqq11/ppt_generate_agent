@@ -84,7 +84,7 @@ def test_deleted_catalog_does_not_block_loading_valid_pinned_package(environment
     payload = b"pinned package read without invoking a renderer or model"
     obj = {"id": "1", "name": "固定_页背景", "kind": "image", "sha256": "a" * 64, "groupIds": [], "hidden": False, "dynamicSupported": False, "limitations": [], "text": "", "paragraphs": [], "description": "", "exampleImages": [], "animations": []}
     scanned = {"sourceSha256": digest(payload), "slides": [{"slideId": "256", "pageNumber": 1, "objects": [obj], "limitations": [], "transition": {}}]}
-    binding = NativeBindings(templateId="named", name="保留的模板包", sourceSha256=digest(payload), prototypes=[NativePrototype(id="ending", name="结束", slideId="256", pageNumber=1, role="ending", enabled=True, activities=["summary"], hiddenContent="keep", objects=[ObjectDisposition(target=NativeTarget(objectId="1", objectSha256="a" * 64), action="keep", name="固定_页背景", semanticHint="页背景", example=NativeExample())])])
+    binding = NativeBindings(templateId="named", name="保留的模板包", sourceSha256=digest(payload), prototypes=[NativePrototype(id="ending", name="结束", slideId="256", pageNumber=1, role="ending", activities=["summary"], hiddenContent="keep", objects=[ObjectDisposition(target=NativeTarget(objectId="1", objectSha256="a" * 64), action="keep", name="固定_页背景", semanticHint="页背景", example=NativeExample())])])
     packed = binding.model_dump(mode="json")
     binding_sha = fingerprint(packed)
     pair = fingerprint({"sourceSha256": digest(payload), "bindingsSha256": binding_sha})

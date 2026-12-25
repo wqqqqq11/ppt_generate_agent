@@ -14,13 +14,14 @@ from app.core.storage import LocalStorage
 from app.core.time import now
 from app.repositories.models import NativeTemplate
 from app.schemas.native_template import NativeBindings
-from app.schemas.template_recognition import RecognizedPage
+from app.schemas.template_recognition import ObjectRecognitionRepair, PageRecognitionChoices
 from app.services.model.client import generate_json
 from app.services.model.diagnostics import ModelDiagnostics
 from app.services.pptx.render import render_native
 from app.services.pptx.scan import SCAN_VERSION, scan
 from app.services.templates.bindings import bindings_for_prototypes, compile_bindings, compile_page
-from app.services.templates.recognition import RECOGNIZER, recognition_context
+from app.services.templates.recognition import RECOGNIZER, REPAIR_RECOGNITION, complete_recognition, recognition_context
+from app.services.templates.repairs import apply_repair, repair_context, repair_scope
 from app.services.templates.registry import read_source, require_template
 from app.services.templates.naming import validate_named_template
 from app.services.templates.diagnostics import log_template_failure
@@ -73,7 +74,6 @@ def run_template_import(template_id, settings, sessions):
             validate_named_template(scanned)
             report.update(stage="binding", completedPages=0, recognitions=[])
             report.pop("pendingRepair", None)
-            report.pop("excludedPages", None)
             return _checkpoint(sessions, template_id, attempt, status="queued", scan=scanned, bindings=None, active_input=None, report=report)
         if stage == "binding":
             recognitions = list(report.get("recognitions", []))
@@ -81,32 +81,34 @@ def run_template_import(template_id, settings, sessions):
             if index < len(scanned["slides"]):
                 context = recognition_context(name, scanned, index)
                 pending_repair = report.get("pendingRepair") or {}
+                deadline = perf_counter() + max(0, (lease_until - now()).total_seconds() - 30)
                 if pending_repair:
-                    context["repair"] = pending_repair
-                required_role = pending_repair.get("requiredRole")
-                previous_role = pending_repair.get("previousRecognition", {}).get("role")
-                if required_role is None and previous_role in {"cover", "ending", "contents"}:
-                    required_role = previous_role
-                recognition = generate_json(settings, RecognizedPage, RECOGNIZER, context, model=settings.llm_model, endpoint=settings.llm_base_url, deadline=perf_counter() + max(0, (lease_until - now()).total_seconds() - 30), diagnostics=diagnostics)
-                raw = recognition.model_dump(mode="json")
-                LocalStorage(settings.data_root).publish(f"data/native-templates/{template_id}/processing/attempt-{attempt}/page-{index + 1}.json", json.dumps(raw, ensure_ascii=False).encode())
-                if required_role is None and recognition.role in {"cover", "ending", "contents"}:
-                    required_role = recognition.role
+                    previous = PageRecognitionChoices.model_validate(pending_repair["previousChoices"])
+                    targets = pending_repair["objectIndices"]
+                    logger.info("template_object_repair_started template_id=%s page_number=%s object_indices=%s", template_id, index + 1, targets)
+                    patch = generate_json(settings, ObjectRecognitionRepair, REPAIR_RECOGNITION, repair_context(context, previous, targets, pending_repair["validation"]), model=settings.llm_model, endpoint=settings.llm_base_url, deadline=deadline, diagnostics=diagnostics)
+                    choices = apply_repair(scanned["slides"][index], previous, patch, targets)
+                else:
+                    logger.info("template_page_recognition_started template_id=%s page_number=%s dynamic_objects=%s fixed_objects=%s", template_id, index + 1, len(context["objects"]), len(context["fixedObjects"]))
+                    choices = generate_json(settings, PageRecognitionChoices, RECOGNIZER, context, model=settings.llm_model, endpoint=settings.llm_base_url, deadline=deadline, diagnostics=diagnostics)
+                role = context["pageRole"]
+                proposed = choices.model_dump(mode="json")
+                LocalStorage(settings.data_root).publish(f"data/native-templates/{template_id}/processing/attempt-{attempt}/page-{index + 1}.json", json.dumps(proposed, ensure_ascii=False).encode())
                 try:
-                    if required_role is not None and recognition.role != required_role:
-                        raise AppError(422, "template_bookend_role_changed", "修复不能通过改变已识别的特殊页面用途回避错误", expectedRole=required_role, actualRole=recognition.role)
-                    prototype = compile_page(scanned["slides"][index], recognition)
-                    check = validate_bindings(bindings_for_prototypes(template_id, name, source_sha, [prototype]), scanned) if prototype.enabled else {"valid": True}
+                    recognition = complete_recognition(scanned["slides"][index], choices)
+                    prototype = compile_page(scanned["slides"][index], recognition, role=role)
+                    check = validate_bindings(bindings_for_prototypes(template_id, name, source_sha, [prototype]), scanned)
                     if not check["valid"]:
                         raise AppError(422, "template_automatic_binding_invalid", "自动绑定未通过原生对象校验", issues=check["issues"])
                 except (AppError, ValidationError) as error:
                     issues = {"code": error.code, "message": error.message, **error.details} if isinstance(error, AppError) else {"code": "template_recognition_schema", "message": "自动绑定配置不符合严格协议", "issues": error.errors(include_input=False, include_context=False, include_url=False)}
                     log_template_failure(template_id, stage, attempt, issues, scanned, page_number=index + 1)
-                    if phase_attempts[phase] < 3:
-                        report["pendingRepair"] = {"previousRecognition": raw, "validation": issues, "requiredRole": required_role}
+                    targets = repair_scope(scanned["slides"][index], choices, issues)
+                    if phase_attempts[phase] < 3 and targets:
+                        report["pendingRepair"] = {"previousChoices": proposed, "validation": issues, "objectIndices": targets}
                         return _checkpoint(sessions, template_id, attempt, status="queued", report=report)
-                    raise AppError(422, "template_named_binding_failed", f"原第 {index + 1} 页绑定仍未通过校验，模板未启用；命名声明和解析结果已保留", pageNumber=index + 1, role=required_role or recognition.role, validation=issues) from error
-                recognitions.append(raw)
+                    raise AppError(422, "template_named_binding_failed", f"原第 {index + 1} 页绑定仍未通过校验，模板未启用；命名声明和解析结果已保留", pageNumber=index + 1, role=role, validation=issues) from error
+                recognitions.append(recognition.model_dump(mode="json"))
                 report.update(recognitions=recognitions, completedPages=len(recognitions))
                 report.pop("pendingRepair", None)
             if len(recognitions) == len(scanned["slides"]):

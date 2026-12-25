@@ -126,8 +126,8 @@ def test_uniform_empty_paragraph_inside_rich_shape_can_inherit_paragraph_default
 def test_rich_template_is_bindable_and_capacity_carries_native_style_palette():
     obj = object_fact()
     slide = {"slideId": "257", "pageNumber": 2, "objects": [obj], "transition": {}, "limitations": []}
-    recognition = RecognizedPage(name="观察活动", role="body", reason="正文", objects=[RecognizedObject(objectIndex=0, usage="dynamic", sources=["content"])])
-    prototype = compile_page(slide, recognition)
+    recognition = RecognizedPage(name="观察活动", reason="正文", objects=[RecognizedObject(objectIndex=0, usage="dynamic", sources=["content"])])
+    prototype = compile_page(slide, recognition, role="body")
     assert not prototype.slots[0].allowParagraphChange
     assert prototype.slots[0].textCapacity["richText"][0]["runs"][0]["style"]["b"] == "1"
     bindings = NativeBindings(templateId="rich", name="混合格式模板", sourceSha256="b" * 64, prototypes=[prototype])
@@ -146,7 +146,7 @@ def test_capacity_uses_largest_run_size_instead_of_only_prefix_size():
 
 def test_formatter_preflight_identifies_page_object_and_invalid_run():
     obj = object_fact()
-    prototype = NativePrototype(id="prototype_257", name="活动", slideId="257", pageNumber=2, enabled=True, activities=["observe"], slots=[text_slot()])
+    prototype = NativePrototype(id="prototype_257", name="活动", slideId="257", pageNumber=2, activities=["observe"], slots=[text_slot()])
     slide = {"objects": [obj]}
     allocations = {"slot_9": ["Read: Work with a friend."]}
     with pytest.raises(AppError) as missing:

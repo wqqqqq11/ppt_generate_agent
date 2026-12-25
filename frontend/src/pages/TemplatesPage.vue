@@ -13,7 +13,7 @@ const pending = ref<string[]>([]), previewErrors = ref<string[]>([])
 const deleteDialog = ref<HTMLDialogElement>(), deleteTarget = ref<TemplateSummary>()
 const deleting = ref(false), deleteError = ref('')
 const deletedIds = new Set<string>()
-const available = computed(() => templates.value.filter(item => item.status === 'enabled').length)
+const available = computed(() => templates.value.filter(item => item.status === 'enabled' && item.generationReady).length)
 const active = (item:TemplateSummary) => item.status === 'queued' || item.status === 'processing'
 const labels = {queued:'等待处理',processing:'自动处理中',enabled:'可直接使用',failed:'处理失败',cancelled:'已取消'}
 const stages = {queued:'等待后台处理',scanning:'解析页面和对象',binding:'自动识别用途并绑定',rendering:'生成模板预览',complete:'已自动完成',failed:'未完成',cancelled:'已取消'}
@@ -112,7 +112,7 @@ onUnmounted(()=>{disposed=true;if(timer)clearTimeout(timer);controller?.abort()}
       <p v-if="uploading" class="native-notice" role="status">正在上传文件…<button class="text-button" @click="controller?.abort()">停止等待</button></p>
       <div class="native-section-heading"><h2>工作空间模板</h2><span>{{ available }} 套可用</span><button class="text-button" :disabled="loading" @click="refresh">刷新</button></div>
       <div v-if="loading" class="loading-state" role="status"><span class="spinner"/>正在读取模板…</div>
-      <section v-else-if="!templates.length && !error" class="empty-state"><h2>上传已完成对象命名的模板</h2><p>模板应包含正式示例文字和图片；在选择窗格标记固定与替换对象，页面用途由系统判断。</p><button class="primary" :disabled="uploading" @click="uploadInput?.click()">选择 PPTX 文件</button></section>
+      <section v-else-if="!templates.length && !error" class="empty-state"><h2>上传已完成对象命名的模板</h2><p>模板至少三页，首尾分别为封面和结束页，中间页统一复用；在选择窗格标记固定与替换对象，并保留正式示例内容。目录和教学内容由大纲规划安排。</p><button class="primary" :disabled="uploading" @click="uploadInput?.click()">选择 PPTX 文件</button></section>
       <section v-else class="native-import-grid" aria-label="模板处理结果">
         <article v-for="item in templates" :key="item.id" class="native-import-card" :aria-busy="active(item)">
           <div class="native-import-preview">
@@ -121,13 +121,13 @@ onUnmounted(()=>{disposed=true;if(timer)clearTimeout(timer);controller?.abort()}
             <div v-else class="native-import-placeholder"><span>{{ item.status==='failed'?'自动解析未完成':item.status==='cancelled'?'处理已取消':'预览暂时无法读取' }}</span></div>
           </div>
           <div class="native-import-content">
-            <div class="native-import-status"><span class="native-badge" :class="item.status">{{ item.status==='enabled' && item.generationReady===false?'解析完成':labels[item.status] }}</span><span v-if="item.pageCount">原文件 {{ item.pageCount }} 页</span></div>
+            <div class="native-import-status"><span class="native-badge" :class="item.status">{{ item.status==='enabled' && !item.generationReady?'需重新解析':labels[item.status] }}</span><span v-if="item.pageCount">原文件 {{ item.pageCount }} 页</span></div>
             <h3>{{ item.name }}</h3>
             <template v-if="active(item)"><p role="status">{{ stages[item.stage] }}<span v-if="item.pageCount && item.stage==='binding'"> · {{ item.completedPages }} / {{ item.pageCount }} 页</span></p><progress :value="item.stage==='binding' && item.pageCount?item.completedPages:undefined" :max="item.pageCount || 1" :aria-label="`${item.name}自动处理进度`"/><p class="muted small">处理在后台继续，刷新或离开页面不会中断。</p></template>
             <p v-else-if="item.status==='enabled'">{{ item.description }}</p>
             <p v-else-if="item.error" class="native-import-error" role="alert">{{ item.error }}</p>
             <p v-else>上传原件已保留，可重试自动处理。</p>
-            <div class="native-import-actions"><RouterLink v-if="item.status==='enabled'" class="primary" :to="{path:'/generate',query:{template:item.id}}">{{ item.generationReady===false?'规划教学大纲':'选用此模板' }}</RouterLink><button v-else-if="active(item)" class="secondary" :disabled="pending.includes(item.id) || deleting" @click="action(item,'cancel')">{{ pending.includes(item.id)?'正在取消…':'取消处理' }}</button><button v-else class="secondary" :disabled="pending.includes(item.id) || deleting" @click="action(item,'retry')">{{ pending.includes(item.id)?'正在提交…':'重新自动解析' }}</button><button class="native-delete-button" :disabled="pending.includes(item.id) || deleting" :aria-label="`删除模板${item.name}`" @click="openDelete(item)">删除</button></div>
+            <div class="native-import-actions"><RouterLink v-if="item.status==='enabled' && item.generationReady" class="primary" :to="{path:'/generate',query:{template:item.id}}">选用此模板</RouterLink><button v-else-if="item.status==='enabled'" class="secondary" :disabled="uploading || deleting" @click="uploadInput?.click()">重新上传解析</button><button v-else-if="active(item)" class="secondary" :disabled="pending.includes(item.id) || deleting" @click="action(item,'cancel')">{{ pending.includes(item.id)?'正在取消…':'取消处理' }}</button><button v-else class="secondary" :disabled="pending.includes(item.id) || deleting" @click="action(item,'retry')">{{ pending.includes(item.id)?'正在提交…':'重新自动解析' }}</button><button class="native-delete-button" :disabled="pending.includes(item.id) || deleting" :aria-label="`删除模板${item.name}`" @click="openDelete(item)">删除</button></div>
           </div>
         </article>
       </section>

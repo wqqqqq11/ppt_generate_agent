@@ -2,14 +2,14 @@
 
 from typing import Annotated, Literal
 
-from pydantic import Field, StringConstraints, model_serializer, model_validator
+from pydantic import Field, StringConstraints, model_validator
 
 from app.schemas.common import Id, Model
 
 Sha256 = Annotated[str, StringConstraints(pattern=r"^[a-f0-9]{64}$")]
 Label = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=160)]
 SourceField = Literal["heading", "task", "content", "support", "answer", "image", "imageLabel", "audio", "video"]
-SUPPORTED_BINDING_VERSIONS = ("2.0.0", "2.1.0")
+SUPPORTED_BINDING_VERSIONS = ("3.0.0",)
 
 
 class NativeImageExample(Model):
@@ -60,15 +60,6 @@ class NativeMediaObject(Model):
 
 class NativeMediaMetadata(Model):
     media: NativeMediaObject | None = None
-
-    @model_serializer(mode="wrap")
-    def serialize_media(self, handler):
-        result = handler(self)
-        # Historical blueprint hashes include the complete serialized prototype.
-        # Do not add a null field to old objects or silently invalidate those hashes.
-        if self.media is None:
-            result.pop("media", None)
-        return result
 
 
 class NativeSource(Model):
@@ -188,10 +179,9 @@ class NativePrototype(Model):
     name: Label
     slideId: str = Field(pattern=r"^[0-9]+$")
     pageNumber: int = Field(ge=1)
-    role: Literal["cover", "body", "contents", "ending", "reference"] = "body"
+    role: Literal["cover", "body", "ending"] = "body"
     roleReason: str = ""
     transition: dict = Field(default_factory=dict)
-    enabled: bool = False
     activities: list[Literal["cover", "observe", "model", "guided-practice", "pair-practice", "check", "explain", "summary"]] = Field(default_factory=list, max_length=8)
     slots: list[NativeSlot] = Field(default_factory=list, max_length=200)
     objects: list[ObjectDisposition] = Field(default_factory=list, max_length=1000)
@@ -200,8 +190,8 @@ class NativePrototype(Model):
 
 
 class NativeBindings(Model):
-    schemaVersion: Literal["2.0.0", "2.1.0"] = "2.0.0"
-    namingConvention: Literal["semantic-object-names/1", "semantic-object-names/2"] = "semantic-object-names/1"
+    schemaVersion: Literal["3.0.0"] = "3.0.0"
+    namingConvention: Literal["semantic-object-names/2"] = "semantic-object-names/2"
     templateId: Id
     name: Label
     description: str = Field(default="", max_length=2000)
@@ -211,11 +201,6 @@ class NativeBindings(Model):
 
     @model_validator(mode="after")
     def unique_ids(self):
-        expected_convention = "semantic-object-names/2" if self.schemaVersion == "2.1.0" else "semantic-object-names/1"
-        if self.namingConvention != expected_convention:
-            raise ValueError("对象命名规范与绑定协议版本不一致")
-        if self.schemaVersion == "2.0.0" and any(rule.media is not None for page in self.prototypes for rule in [*page.slots, *page.objects]):
-            raise ValueError("包含音视频资源的绑定须使用 2.1.0 协议")
         for items in ([p.id for p in self.prototypes], [p.slideId for p in self.prototypes]):
             if len(items) != len(set(items)):
                 raise ValueError("原型 ID 和原生幻灯片标识必须唯一")

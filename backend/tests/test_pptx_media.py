@@ -142,7 +142,7 @@ def media_binding(payload, template_id="media"):
     slide = scanned["slides"][0]
     choices = [RecognizedObject(objectIndex=index, usage="fixed" if obj["name"].startswith("固定_") else "dynamic", sources=[] if obj["name"].startswith("固定_") else [obj["kind"]], readingOrder=index) for index, obj in enumerate(slide["objects"])]
     role = "ending" if all(choice.usage == "fixed" for choice in choices) else "body"
-    prototype = compile_page(slide, RecognizedPage(name="课堂页面", role=role, reason="原生对象用途", objects=choices))
+    prototype = compile_page(slide, RecognizedPage(name="课堂页面", reason="原生对象用途", objects=choices), role=role)
     return bindings_for_prototypes(template_id, "课堂模板", scanned["sourceSha256"], [prototype]), scanned
 
 
@@ -156,7 +156,7 @@ def test_embedded_media_scan_binds_resources_poster_and_playback(kind, modern, w
     assert scanned["slides"][0]["limitations"] == []
     assert validate_named_slide(scanned["slides"][0])["2"]["kind"] == kind
     slot = bindings.prototypes[0].slots[0]
-    assert bindings.schemaVersion == "2.1.0" and bindings.namingConvention == "semantic-object-names/2"
+    assert bindings.schemaVersion == "3.0.0" and bindings.namingConvention == "semantic-object-names/2"
     assert slot.kind == kind and slot.operation == f"replace-{kind}"
     assert [(source.field, source.start, source.stop) for source in slot.sources] == [(kind, 0, 1)]
     assert len(slot.media.resources) == (2 if modern else 1)
@@ -257,18 +257,16 @@ def test_multiple_media_objects_have_independent_sources_and_shared_resource_ide
     assert validate_bindings(bindings, scanned)["valid"]
 
 
-def test_fixed_media_is_recorded_and_can_read_legacy_binding_without_rewriting():
+def test_fixed_media_metadata_is_required_for_every_bound_object():
     bindings, scanned = media_binding(embedded_media_package(fixed=True))
     page = bindings.prototypes[0]
     assert not page.slots and page.objects[0].media.kind == "video"
     assert validate_bindings(bindings, scanned)["valid"]
-    legacy = bindings.model_dump(mode="json")
-    legacy.update(schemaVersion="2.0.0", namingConvention="semantic-object-names/1")
-    legacy["prototypes"][0]["objects"][0].pop("media")
-    restored = NativeBindings.model_validate(legacy)
-    assert restored.model_dump(mode="json") == legacy
-    assert fingerprint(restored.model_dump(mode="json")) == fingerprint(legacy)
-    assert validate_bindings(restored, scanned)["valid"]
+    incomplete = bindings.model_dump(mode="json")
+    incomplete["prototypes"][0]["objects"][0].pop("media")
+    report = validate_bindings(NativeBindings.model_validate(incomplete), scanned)
+    assert not report["valid"]
+    assert any(issue["code"] == "media_metadata" for issue in report["issues"])
 
 
 @pytest.mark.parametrize("change", ["resource", "poster", "frame", "playback"])
@@ -382,8 +380,8 @@ def test_versioned_snapshots_keep_original_bytes_and_allow_media_outline_plannin
     media_input = register_native_template(app, settings, "media", media_payload)
     image_input = register_native_template(app, settings, "images", native_package())
     payload, bindings, _ = load_snapshot(media_input, settings)
-    assert payload == media_payload and bindings.schemaVersion == "2.1.0"
-    assert load_snapshot(image_input, settings)[1].schemaVersion == "2.0.0"
+    assert payload == media_payload and bindings.schemaVersion == "3.0.0"
+    assert load_snapshot(image_input, settings)[1].schemaVersion == "3.0.0"
     with TestClient(app) as client:
         catalog = {item["id"]: item for item in client.get("/api/templates?enabled=true").json()}
         assert catalog["images"]["generationReady"] is True

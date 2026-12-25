@@ -17,7 +17,8 @@ from app.services.generation.filling import fill_native
 from app.services.pptx.package import Package, first
 from app.services.pptx.scan import scan
 from app.services.templates.bindings import compile_bindings, compile_page
-from app.services.templates.naming import validate_named_slide
+from app.services.templates.naming import validate_named_slide, validate_named_template
+from app.services.templates.recognition import recognition_context
 from app.services.templates.validation import validate_bindings
 
 
@@ -43,11 +44,11 @@ def object_fact(object_id, name, *, kind="text", paragraphs=None, animations=Non
 
 
 def slide_fact(objects, number=1):
-    return {"slideId": str(255 + number), "pageNumber": number, "objects": objects, "limitations": [], "transition": {"attributes": {}, "effects": ["fade"]}}
+    return {"slideId": str(255 + number), "pageNumber": number, "objects": objects, "notes": "", "limitations": [], "transition": {"attributes": {}, "effects": ["fade"]}}
 
 
-def recognized(objects, role="body", fields=None):
-    return RecognizedPage(name="通用页面", role=role, reason="由示例内容判断页面用途", objects=[
+def recognized(objects, fields=None):
+    return RecognizedPage(name="通用页面", reason="按对象示例识别内容来源", objects=[
         RecognizedObject(objectIndex=index, usage="fixed" if obj["name"].startswith("固定_") else "dynamic", sources=[] if obj["name"].startswith("固定_") else (fields[index] if fields else ["image"] if obj["kind"] == "image" else ["content"]), readingOrder=index)
         for index, obj in enumerate(objects)
     ])
@@ -72,10 +73,10 @@ def test_media_capabilities_preserve_page_order_and_plan_missing_images():
     from app.schemas.generation import MediaIntent
 
     slides, recognitions = [], []
-    for number, (role, kind) in enumerate([("cover", "text"), ("body", "image"), ("body", "audio"), ("body", "video"), ("body", "text"), ("ending", "text")], 1):
+    for number, kind in enumerate(["text", "image", "audio", "video", "text", "text"], 1):
         objs = [planning_media_fact(1, kind)] if kind in {"audio", "video"} else [object_fact(1, "替换图片_主体" if kind == "image" else "替换文字_正文", kind=kind)]
         slides.append(slide_fact(objs, number))
-        recognitions.append(recognized(objs, role, [[kind if kind != "text" else "content"]]).model_dump())
+        recognitions.append(recognized(objs, fields=[[kind if kind != "text" else "content"]]).model_dump())
     scanned = scan_fact(slides)
     bindings = compile_bindings("mixed", "多媒体教学", scanned, recognitions)
     sequence, omitted = ordered_native_sequence(bindings, scanned, 5, False, media_planning=True)
@@ -97,7 +98,7 @@ def test_media_duration_uses_explicit_native_window_and_preserves_unknown_durati
 
     obj = planning_media_fact(1, "video")
     obj["mediaInfo"]["playback"] = [{"kind": "video", "timing": {"dur": "6000"}}]
-    prototype = compile_page(slide_fact([obj]), recognized([obj], fields=[["video"]]))
+    prototype = compile_page(slide_fact([obj]), recognized([obj], fields=[["video"]]), role="body")
     teaching = PageTeachingPlan(mainTask="观察花园场景", taskType="observe", firstDisplay={"prompt": ""}, answerReveal=False, media=[{"kind": "video", "slotId": "slot_1", "objectId": "1", "sourceIndex": 0, "purpose": "观察场景", "content": "小猫在花园里行走", "style": "儿童绘本风格", "targetDurationSeconds": 8}])
     assert duration_window(prototype.slots[0])["max"] == 6
     with pytest.raises(AppError) as duration:
@@ -144,9 +145,8 @@ def test_media_outline_keeps_parallel_drafts_repairs_only_one_object_and_confirm
 
     app, settings = environment
     objects_by_page = [[object_fact(1, "替换文字_主题")], [object_fact(1, "替换图片_小猫", kind="image")], [planning_media_fact(1, "audio"), planning_media_fact(2, "video")], [object_fact(1, "固定_结束背景", kind="image")]]
-    roles = ["cover", "body", "body", "ending"]
     slides = [slide_fact(objs, index + 1) for index, objs in enumerate(objects_by_page)]
-    recognitions = [recognized(objs, role, [["audio"], ["video"]] if index == 2 else None).model_dump() for index, (objs, role) in enumerate(zip(objects_by_page, roles, strict=True))]
+    recognitions = [recognized(objs, fields=[["audio"], ["video"]] if index == 2 else None).model_dump() for index, objs in enumerate(objects_by_page)]
     scanned = scan_fact(slides)
     bindings = compile_bindings("mixed", "多媒体课堂", scanned, recognitions)
     pair = fingerprint({"sourceSha256": bindings.sourceSha256, "bindingsSha256": fingerprint(bindings.model_dump(mode="json"))})
@@ -297,7 +297,7 @@ def test_image_media_style_repair_keeps_visuals_and_other_objects():
     from app.services.generation.planning import _apply_region_repair
 
     objs = [object_fact(1, "替换图片_主体一", kind="image"), object_fact(2, "替换图片_主体二", kind="image")]
-    prototype = compile_page(slide_fact(objs), recognized(objs))
+    prototype = compile_page(slide_fact(objs), recognized(objs), role="body")
     media = [{"kind": "image", "slotId": f"slot_{index + 1}", "objectId": str(index + 1), "sourceIndex": index, "purpose": "观察对应主体", "content": subject, "style": "儿童绘本插画"} for index, subject in enumerate(["cat", "dog"])]
     previous = NativePageTeaching(pageId="p1", title="Look", teaching={"mainTask": "比较两个主体", "taskType": "observe", "firstDisplay": {"prompt": ""}, "answerReveal": False, "materials": [{"subject": "cat"}, {"subject": "dog"}], "media": media})
     repair = NativeRegionRepair(pageId="p1", regionId="slot_1", changes=[{"field": "image", "media": [{**media[0], "style": "柔和水彩，纯色背景"}]}])
@@ -348,9 +348,9 @@ def test_partial_local_image_matches_keep_indices_and_missing_images_become_requ
 
 def test_names_are_authority_and_ambiguous_names_fail_with_location():
     obj = object_fact(1, "固定_品牌")
-    choice = RecognizedPage(name="页面", role="ending", reason="结束", objects=[RecognizedObject(objectIndex=0, usage="dynamic", sources=["content"])])
+    choice = RecognizedPage(name="页面", reason="对象用途", objects=[RecognizedObject(objectIndex=0, usage="dynamic", sources=["content"])])
     with pytest.raises(AppError) as conflict:
-        compile_page(slide_fact([obj]), choice)
+        compile_page(slide_fact([obj]), choice, role="ending")
     assert conflict.value.code == "template_named_boundary"
     obj["name"] = "TextBox 1"
     with pytest.raises(AppError) as unmarked:
@@ -389,11 +389,11 @@ def test_fixed_group_children_inherit_fixed_boundary():
 def test_bindings_keep_examples_background_transition_and_capacity_without_task_box():
     objects = [object_fact(1, "替换文字_正文", paragraphs=["Hello!", "My name is Amy."]), object_fact(2, "固定_页背景", kind="image")]
     slide = slide_fact(objects)
-    page = compile_page(slide, recognized(objects))
+    page = compile_page(slide, recognized(objects), role="body")
     binding = NativeBindings(templateId="named", name="命名模板", sourceSha256="c" * 64, prototypes=[page])
     report = validate_bindings(binding, scan_fact([slide]))
     assert report["valid"], report
-    assert binding.schemaVersion == "2.0.0"
+    assert binding.schemaVersion == "3.0.0"
     assert [source.field for slot in page.slots for source in slot.sources] == ["content"]
     assert page.slots[0].example.paragraphs == ["Hello!", "My name is Amy."]
     assert page.slots[0].semanticHint == "正文"
@@ -413,26 +413,26 @@ def test_bindings_keep_examples_background_transition_and_capacity_without_task_
 
 def test_multiple_regions_reserve_sample_paragraph_ranges():
     objects = [object_fact(1, "替换文字_左栏", paragraphs=["First", "Second"]), object_fact(2, "替换文字_右栏", paragraphs=["Third", "Fourth"])]
-    page = compile_page(slide_fact(objects), recognized(objects))
+    page = compile_page(slide_fact(objects), recognized(objects), role="body")
     assert (page.slots[0].sources[0].start, page.slots[0].sources[0].stop) == (0, 2)
     assert (page.slots[1].sources[0].start, page.slots[1].sources[0].stop) == (2, None)
 
 
-def test_fixed_ending_is_valid_and_dynamic_page_cannot_be_downgraded():
+def test_fixed_ending_is_valid_but_middle_page_needs_replaceable_regions():
     fixed = [object_fact(1, "固定_结束背景", kind="image")]
-    ending = compile_page(slide_fact(fixed), recognized(fixed, "ending"))
-    assert ending.enabled and not ending.slots and len(ending.objects) == 1
+    ending = compile_page(slide_fact(fixed), recognized(fixed), role="ending")
+    assert not ending.slots and len(ending.objects) == 1
     assert ending.activities == ["summary"]
-    dynamic = [object_fact(1, "替换文字_正文")]
     with pytest.raises(AppError) as invalid:
-        compile_page(slide_fact(dynamic), recognized(dynamic, "reference"))
-    assert invalid.value.code == "template_role_conflict"
+        compile_page(slide_fact(fixed, 2), recognized(fixed), role="body")
+    assert invalid.value.code == "template_empty_body"
+    assert invalid.value.details["pageNumber"] == 2
 
 
 def test_fixed_picture_prompt_is_never_promoted_to_image_slot():
     obj = object_fact(1, "固定_提示", paragraphs=["请插入图片"])
     obj["imagePrompt"] = True
-    page = compile_page(slide_fact([obj]), recognized([obj], "ending"))
+    page = compile_page(slide_fact([obj]), recognized([obj]), role="ending")
     assert not page.slots and page.objects[0].action == "keep"
 
 
@@ -442,10 +442,10 @@ def test_later_caption_entrance_is_not_automatically_an_answer():
     objects = [object_fact(1, "替换图片_图片1", kind="image", animations=[entrance(1)]), object_fact(2, "替换文字_图片说明1", paragraphs=["ear"], animations=[entrance(2)])]
     choices = recognized(objects, fields=[["image"], ["imageLabel"]])
     choices.objects[0].labelObjectIndex = 1
-    direct = compile_page(slide_fact(objects), choices)
+    direct = compile_page(slide_fact(objects), choices, role="body")
     assert direct.slots[1].presentation == "native-entrance"
     choices.objects[1].revealLabel = True
-    revealed = compile_page(slide_fact(objects), choices)
+    revealed = compile_page(slide_fact(objects), choices, role="body")
     assert revealed.slots[1].presentation == "answer-reveal"
 
 
@@ -460,7 +460,7 @@ def test_answers_can_share_one_click_step_without_individual_clicks(answer_step,
         object_fact(20, "替换文字_答案二", paragraphs=["We can listen."], animations=[entrance(answer_step, False)]),
     ]
     slide = slide_fact(objects, 6)
-    prototype = compile_page(slide, recognized(objects, fields=[["content"], ["answer"], ["answer"]]))
+    prototype = compile_page(slide, recognized(objects, fields=[["content"], ["answer"], ["answer"]]), role="body")
     bindings = NativeBindings(templateId="shared-answer-step", name="同一步揭示答案", sourceSha256="c" * 64, prototypes=[prototype])
     report = validate_bindings(bindings, scan_fact([slide]))
     assert report["valid"] is valid, report
@@ -475,20 +475,19 @@ def test_more_than_three_images_and_two_answers_use_native_capacity():
     activity = LearningActivity(kind="check", prompt="", content=["Choose."], answer=plan.answerPlan, materials=visuals)
     assert len(activity.materials) == 4 and len(activity.answer) == 3
     objects = [object_fact(index + 1, f"替换图片_图片{index + 1}", kind="image") for index in range(4)]
-    page = compile_page(slide_fact(objects), recognized(objects))
+    page = compile_page(slide_fact(objects), recognized(objects), role="body")
     assert len(page.slots) == 4
     assert all(slot.maxItems == 1 for slot in page.slots)
     assert all(slot.imageAspectRatio == 2 for slot in page.slots)
 
 
 @pytest.mark.parametrize("page_count", [4, 8, 20])
-def test_directory_occurs_once_and_only_body_pages_cycle(page_count):
-    roles = ["cover", "contents", "body", "body", "ending"]
+def test_all_middle_pages_share_selection_and_reuse_rules(page_count):
     slides, recognitions = [], []
-    for number, role in enumerate(roles, 1):
-        objs = [object_fact(1, "替换文字_正文")]
+    for number in range(1, 6):
+        objs = [object_fact(1, "替换文字_目录" if number == 2 else "替换文字_正文")]
         slides.append(slide_fact(objs, number))
-        recognitions.append(recognized(objs, role).model_dump())
+        recognitions.append(recognized(objs).model_dump())
     scanned = scan_fact(slides)
     binding = compile_bindings("named", "命名模板", scanned, recognitions)
     sequence, _ = ordered_native_sequence(binding, scanned, page_count, False)
@@ -496,15 +495,53 @@ def test_directory_occurs_once_and_only_body_pages_cycle(page_count):
     selected_roles = [by_id[page.templatePageId].role for page in sequence]
     assert len(sequence) == page_count
     assert selected_roles[0] == "cover" and selected_roles[-1] == "ending"
-    assert selected_roles.count("contents") == 1
-    assert all(role == "body" for role in selected_roles[2:-1])
-    assert sequence[1].cycle == 0
+    assert all(role == "body" for role in selected_roles[1:-1])
+    assert sequence[0].cycle == sequence[-1].cycle == 0
+    assert sequence[1].cycle == 1
+    if page_count >= 8:
+        assert [page.sourcePageNumber for page in sequence[1:-1]] == [2 + index % 3 for index in range(page_count - 2)]
+        assert [page.cycle for page in sequence[1:-1]] == [index // 3 + 1 for index in range(page_count - 2)]
+    else:
+        assert [page.sourcePageNumber for page in sequence[1:-1]] == [2, 4]
+
+
+def test_page_positions_control_roles_despite_misleading_or_missing_text():
+    objects_by_page = [
+        [object_fact(1, "替换文字_结束语", paragraphs=["谢谢观看"])],
+        [object_fact(1, "替换文字_目录", paragraphs=["一、认识朋友", "二、课堂练习"])],
+        [object_fact(1, "替换文字_内容", paragraphs=[""])],
+        [object_fact(1, "固定_封面背景", kind="image")],
+    ]
+    scanned = scan_fact([slide_fact(objs, index + 1) for index, objs in enumerate(objects_by_page)])
+    recognitions = [recognized(objs).model_dump() for objs in objects_by_page]
+    binding = compile_bindings("positions", "按页序解析", scanned, recognitions)
+    assert [page.role for page in binding.prototypes] == ["cover", "body", "body", "ending"]
+    assert [page.activities for page in (binding.prototypes[0], binding.prototypes[-1])] == [["cover"], ["summary"]]
+    assert not binding.prototypes[-1].slots
+    assert len(binding.prototypes[-1].objects) == 1
+    assert all("role" not in raw for raw in recognitions)
+    for index, prototype in enumerate(binding.prototypes):
+        assert recognition_context("按页序解析", scanned, index)["pageRole"] == prototype.role
+    report = validate_bindings(binding, scanned)
+    assert report["valid"], report["issues"]
+
+
+@pytest.mark.parametrize("page_count", [0, 1, 2])
+def test_incomplete_templates_fail_before_semantic_recognition(page_count):
+    objs = [object_fact(1, "替换文字_内容")]
+    scanned = scan_fact([slide_fact(objs, index + 1) for index in range(page_count)])
+    with pytest.raises(AppError) as naming:
+        validate_named_template(scanned)
+    assert naming.value.code == "template_page_count"
+    with pytest.raises(AppError) as binding:
+        compile_bindings("incomplete", "不完整模板", scanned, [recognized(objs).model_dump() for _ in range(page_count)])
+    assert binding.value.code == "template_page_count"
 
 
 def test_binding_tampering_with_example_or_fixed_boundary_is_detected():
     objs = [object_fact(1, "替换文字_正文"), object_fact(2, "固定_背景", kind="image")]
     slide = slide_fact(objs)
-    page = compile_page(slide, recognized(objs))
+    page = compile_page(slide, recognized(objs), role="body")
     binding = NativeBindings(templateId="named", name="模板", sourceSha256="c" * 64, prototypes=[page])
     page.slots[0].example.text = "被修改的示例"
     assert any(issue["code"] == "object_metadata" for issue in validate_bindings(binding, scan_fact([slide]))["issues"])
@@ -543,7 +580,7 @@ def test_native_scan_and_fill_preserve_named_background_and_transition(environme
     background = scanned["slides"][0]["objects"][0]
     assert background["name"] == "固定_页背景"
     assert background["exampleImages"][0]["part"] == "ppt/media/background.png"
-    prototype = compile_page(scanned["slides"][0], recognized([background], "ending"))
+    prototype = compile_page(scanned["slides"][0], recognized([background]), role="ending")
     if notes_policy is not None:
         prototype.notes = notes_policy
     bindings = NativeBindings(templateId="native", name="原生背景", sourceSha256=scanned["sourceSha256"], prototypes=[prototype])
@@ -620,8 +657,8 @@ def test_real_media_embedding_preserves_fixed_shared_resource_and_timing(environ
     original, poster_bytes = embedded_media_template(kind)
     scanned = scan(original, settings)
     facts = scanned["slides"][0]["objects"]
-    prototype = compile_page(scanned["slides"][0], recognized(facts, "body", [[kind], []]))
-    bindings = NativeBindings(schemaVersion="2.1.0", namingConvention="semantic-object-names/2", templateId="embedded", name="嵌入式媒体", sourceSha256=scanned["sourceSha256"], prototypes=[prototype])
+    prototype = compile_page(scanned["slides"][0], recognized(facts, fields=[[kind], []]), role="body")
+    bindings = NativeBindings(templateId="embedded", name="嵌入式媒体", sourceSha256=scanned["sourceSha256"], prototypes=[prototype])
     slot = prototype.slots[0]
     media_payload = b"actual retrieved material fixture"
     sha = digest(media_payload)

@@ -24,8 +24,6 @@ def execution_prototypes(bindings):
     """Keep immutable bindings intact; derive reproducible per-job source slices."""
     result = {}
     for original in bindings.prototypes:
-        if not original.enabled:
-            continue
         page = original.model_copy(deep=True)
         shared_overflow = any(
             slot.kind == "text" and len(slot.sources) > 1
