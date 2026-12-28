@@ -22,7 +22,7 @@ const grade = ref('')
 const subject = ref('')
 const bookId = ref('')
 const unitCode = ref('')
-const pageCount = ref(8)
+const customPageCount = ref<number | '' | null>(null)
 const templateId = ref('')
 const templateCatalog = ref<{templates:TemplateSummary[];defaultTemplateId:string}>()
 const templatesLoading = ref(true)
@@ -43,7 +43,20 @@ const selectedUnit = computed(() => selectedBook.value?.units.find(unit => unit.
 const active = computed(() => !!job.value && ['queued', 'running', 'awaiting_confirmation', 'awaiting_assets', 'awaiting_assembly'].includes(job.value.status))
 const waiting = computed(() => !!job.value && ['queued', 'running', 'awaiting_assets','awaiting_assembly'].includes(job.value.status))
 const locked = computed(() => active.value || busy.value || opening.value)
-const canSubmit = computed(() => !!config.value?.configured && !!selectedUnit.value?.available && !locked.value && !templatesLoading.value && !templatesError.value && !!templateCatalog.value?.templates.some(item => item.id === templateId.value) && !catalogLoading.value && !catalogError.value && Number.isInteger(pageCount.value) && pageCount.value >= 4 && pageCount.value <= 20)
+const selectedTemplate = computed(() => templateCatalog.value?.templates.find(item => item.id === templateId.value))
+const minPages = computed(() => Math.min(4, selectedTemplate.value?.pageCount ?? 4))
+const maxPages = computed(() => Math.max(20, selectedTemplate.value?.pageCount ?? 20))
+const pageCount = computed<number | ''>({
+  get: () => customPageCount.value ?? selectedTemplate.value?.pageCount ?? '',
+  set: value => { customPageCount.value = value },
+})
+const canSubmit = computed(() => {
+  const count = pageCount.value
+  return !!config.value?.configured && !!selectedUnit.value?.available && !locked.value
+    && !templatesLoading.value && !templatesError.value && !!selectedTemplate.value
+    && !catalogLoading.value && !catalogError.value && typeof count === 'number'
+    && Number.isInteger(count) && count >= minPages.value && count <= maxPages.value
+})
 const failedPageNumber = computed(() => {
   const index = (job.value?.report?.details as {pageIndex?: number} | undefined)?.pageIndex
   return typeof index === 'number' && Number.isInteger(index) && index >= 0 ? index + 1 : undefined
@@ -215,7 +228,7 @@ async function refresh(id: string) {
   }
 }
 function restore(result: Job) {
-  pageCount.value = result.request.pageCount
+  customPageCount.value = result.request.pageCount ?? null
   templateId.value = result.request.templateId
   const selection = result.request.textbook
   const book = catalog.value.find(item => item.id === selection?.libraryId)
@@ -279,6 +292,8 @@ async function newGeneration() {
   ++openVersion
   clearTimeout(timer)
   job.value = null
+  customPageCount.value = null
+  if (!selectedTemplate.value) templateId.value = templateCatalog.value?.defaultTemplateId ?? ''
   materialTasks.value=[];materialTaskError.value='';remoteInputs.value={};materialSerial++
   error.value = ''
   pollingError.value = ''
@@ -349,7 +364,7 @@ onUnmounted(() => { disposed = true; ++openVersion; clearTimeout(timer) })
             <div class="generation-panel-heading"><span class="panel-icon"><BookOpen :size="20" aria-hidden="true" /></span><div><h2 id="request-title">选择教材单元</h2><p>按当前资料库中的教材开始备课</p></div></div>
             <div v-if="catalogLoading" class="catalog-state" role="status"><LoaderCircle :size="24" class="spin-icon" aria-hidden="true" /><strong>正在读取教材目录</strong><p>即将显示可用教材与单元</p></div>
             <div v-else-if="catalogError" class="catalog-state" role="alert"><BookOpen :size="28" aria-hidden="true" /><strong>教材目录暂时无法读取</strong><p>{{ catalogError }}</p><button type="button" class="secondary" @click="loadCatalog"><RefreshCw :size="15" aria-hidden="true" />重新加载</button></div>
-            <div v-else-if="!catalog.length" class="catalog-state" role="status"><BookOpen :size="28" aria-hidden="true" /><strong>还没有可用教材</strong><p>请管理员登记教材并完成图片素材入库，随后在这里选择单元。</p><button type="button" class="secondary" @click="loadCatalog"><RefreshCw :size="15" aria-hidden="true" />刷新教材目录</button></div>
+            <div v-else-if="!catalog.length" class="catalog-state" role="status"><BookOpen :size="28" aria-hidden="true" /><strong>还没有可用教材</strong><p>请管理员登记教材和单元信息，随后在这里选择单元。</p><button type="button" class="secondary" @click="loadCatalog"><RefreshCw :size="15" aria-hidden="true" />刷新教材目录</button></div>
             <template v-else>
               <fieldset class="textbook-fields" :disabled="locked">
                 <legend class="sr-only">教材定位</legend>
@@ -359,10 +374,27 @@ onUnmounted(() => { disposed = true; ++openVersion; clearTimeout(timer) })
               </fieldset>
               <fieldset class="textbook-unit-fieldset" :disabled="locked">
                 <legend>选择单元 <span>按单元组织教学内容</span></legend>
-                <div class="textbook-unit-grid"><label v-for="unit in selectedBook?.units" :key="bookId + '-' + unit.code" class="textbook-unit-card" :class="{ selected: unitCode === unit.code, unavailable: !unit.available }"><input v-model="unitCode" type="radio" name="textbook-unit" :value="unit.code" :disabled="!unit.available" :aria-describedby="!unit.available ? 'reason-' + unit.code : undefined"><span class="unit-card-top"><span>UNIT {{ Number(unit.code.slice(5)) }}</span><span class="unit-radio" aria-hidden="true"><Check v-if="unitCode === unit.code" :size="12" /></span></span><strong>{{ unit.title }}</strong><small v-if="unit.available">{{ unit.imageCount }} 张教材配图</small><small v-else :id="'reason-' + unit.code">{{ unit.unavailableReason }}</small></label></div>
-                <p v-if="!selectedBook?.units.some(unit => unit.available)" class="field-help unit-unavailable-note" role="status">本册暂时没有可生成的单元，请按上方提示补齐资料或完成入库。</p>
+                <div class="textbook-unit-grid"><label v-for="unit in selectedBook?.units" :key="bookId + '-' + unit.code" class="textbook-unit-card" :class="{ selected: unitCode === unit.code, unavailable: !unit.available }"><input v-model="unitCode" type="radio" name="textbook-unit" :value="unit.code" :disabled="!unit.available" :aria-describedby="!unit.available ? 'reason-' + unit.code : undefined"><span class="unit-card-top"><span>UNIT {{ Number(unit.code.slice(5)) }}</span><span class="unit-radio" aria-hidden="true"><Check v-if="unitCode === unit.code" :size="12" /></span></span><strong>{{ unit.title }}</strong><small v-if="unit.available">{{ unit.imageCount ? unit.imageCount + ' 张教材配图' : '无本地配图，可生成大纲' }}</small><small v-else :id="'reason-' + unit.code">{{ unit.unavailableReason }}</small></label></div>
+                <p v-if="!selectedBook?.units.some(unit => unit.available)" class="field-help unit-unavailable-note" role="status">本册暂时没有可生成的单元，请按上方提示处理。</p>
               </fieldset>
-              <details class="generation-settings"><summary><Settings2 :size="16" aria-hidden="true" /><span>课件设置</span><small>{{ pageCount }} 页</small></summary><div class="generation-options"><div><label for="page-count">课件页数</label><input id="page-count" v-model.number="pageCount" type="number" min="4" max="20" :disabled="locked" required><small>4–20 个逻辑页面</small></div><div><label for="generation-template">课件模板</label><select id="generation-template" v-model="templateId" :disabled="locked || templatesLoading || !!templatesError"><option v-if="templatesLoading" value="">正在读取模板…</option><option v-for="item in templateCatalog?.templates ?? []" :key="item.id" :value="item.id">{{ item.name }}</option></select><small>{{ templateCatalog?.templates.find(item => item.id === templateId)?.description || '请选择自动处理已完成的 PPTX 模板' }}</small></div></div></details>
+              <details class="generation-settings">
+                <summary><Settings2 :size="16" aria-hidden="true" /><span>课件设置</span><small>{{ pageCount === '' ? '待设置' : pageCount + ' 页' }}</small></summary>
+                <div class="generation-options">
+                  <div>
+                    <label for="page-count">课件页数</label>
+                    <input id="page-count" v-model.number="pageCount" type="number" :min="minPages" :max="maxPages" :disabled="locked || !selectedTemplate" aria-describedby="page-count-help" required>
+                    <small id="page-count-help">{{ selectedTemplate ? `默认与模板一致，可调为 ${minPages}–${maxPages} 页` : '选择模板后自动填写' }}</small>
+                  </div>
+                  <div>
+                    <label for="generation-template">课件模板</label>
+                    <select id="generation-template" v-model="templateId" :disabled="locked || templatesLoading || !!templatesError" @change="customPageCount = null">
+                      <option v-if="templatesLoading" value="">正在读取模板…</option>
+                      <option v-for="item in templateCatalog?.templates ?? []" :key="item.id" :value="item.id">{{ item.name }}（{{ item.pageCount }} 页）</option>
+                    </select>
+                    <small>{{ selectedTemplate?.description || '请选择自动处理已完成的 PPTX 模板' }}</small>
+                  </div>
+                </div>
+              </details>
               <div v-if="selectedUnit?.available" class="lesson-selection-summary"><CheckCheck :size="16" aria-hidden="true" /><span>{{ selectedBook?.gradeLabel }}{{ selectedBook?.subjectLabel }} · {{ selectedBook?.volumeLabel }} · Unit {{ Number(unitCode.slice(5)) }}</span></div>
               <button class="primary full generation-submit" type="submit" :disabled="!canSubmit"><LoaderCircle v-if="busy" :size="17" class="spin-icon" aria-hidden="true" /><template v-else>生成教学大纲<ArrowRight :size="17" aria-hidden="true" /></template><template v-if="busy">正在提交…</template></button>
               <p class="generation-submit-help">先确认教学内容与安排，再生成 PPT。</p>
@@ -375,7 +407,7 @@ onUnmounted(() => { disposed = true; ++openVersion; clearTimeout(timer) })
       <section class="generation-result" aria-labelledby="outline-title" :aria-busy="waiting || opening">
         <div class="generation-result-heading"><div><p class="generation-eyebrow">单元教学设计</p><h2 id="outline-title">教学大纲</h2></div></div>
         <div v-if="opening" class="generation-placeholder" role="status"><LoaderCircle :size="30" class="spin-icon" aria-hidden="true" /><h3>正在读取备课记录</h3></div>
-        <div v-else-if="!job" class="generation-placeholder"><div class="outline-empty-art" aria-hidden="true"><span /><FileText :size="38" :stroke-width="1.25" /><i><Check :size="17" /></i></div><h3>先理清教学内容与安排</h3><p>选择教材单元后，系统会依据教材内容和课件页数规划学习目标与课堂活动。</p><div class="outline-empty-features"><span><BookOpen :size="15" aria-hidden="true" />教材内容有依据</span><span><Layers :size="15" aria-hidden="true" />配图限定本单元</span><span><CheckCheck :size="15" aria-hidden="true" />大纲确认后生成</span></div></div>
+        <div v-else-if="!job" class="generation-placeholder"><div class="outline-empty-art" aria-hidden="true"><span /><FileText :size="38" :stroke-width="1.25" /><i><Check :size="17" /></i></div><h3>先理清教学内容与安排</h3><p>选择教材单元后，系统会依据教材内容和课件页数规划学习目标与课堂活动。</p><div class="outline-empty-features"><span><BookOpen :size="15" aria-hidden="true" />教材内容有依据</span><span><Layers :size="15" aria-hidden="true" />优先使用本单元配图</span><span><CheckCheck :size="15" aria-hidden="true" />大纲确认后生成</span></div></div>
         <template v-else>
           <p class="generation-status" :class="{ 'is-failed': job.status === 'failed' || materialBlocked }" role="status"><LoaderCircle v-if="waiting && !materialBlocked && !materialUnavailable" :size="18" class="spin-icon" aria-hidden="true" /><Check v-else-if="job.status === 'succeeded'" :size="18" aria-hidden="true" />{{ stageLabel }}</p>
           <p v-if="hasPendingMedia && job.status==='awaiting_confirmation'" class="field-help">确认大纲后，将自动生成 {{ pendingMedia.length }} 项所需素材；无需逐项确认。</p>

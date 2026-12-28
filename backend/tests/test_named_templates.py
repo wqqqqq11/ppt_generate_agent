@@ -329,6 +329,10 @@ def test_partial_local_image_matches_keep_indices_and_missing_images_become_requ
 
     monkeypatch.setattr(planning, "retrieve_planned_visuals", retrieve)
     monkeypatch.setattr(planning, "_read_asset", lambda *args: (200, 100))
+    empty, pending = planning._prepare_visuals(SimpleNamespace(teaching=teaching), 0, [], {"images": [], "profile": None}, settings, app.state.sessions, allow_pending=True)
+    assert not calls and not empty
+    assert [item["status"] for item in pending] == ["pending-generation", "pending-generation"]
+    assert [item.sourceIndex for item in pending_requirements(teaching, empty, 0)] == [0, 1]
     prepared, report = planning._prepare_visuals(SimpleNamespace(teaching=teaching), 0, [], {"images": [{"assetId": "local-cat"}]}, settings, app.state.sessions, allow_pending=True)
     assert len(calls) == 1 and len(prepared) == 1 and prepared[0].sourceIndex == 0
     assert [item["status"] for item in report] == ["available", "pending-generation"]

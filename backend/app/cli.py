@@ -9,6 +9,7 @@ from pathlib import Path
 
 from sqlalchemy.exc import SQLAlchemyError
 
+from app.core.errors import AppError
 from app.core.logging import configure_logging
 from app.core.settings import APP_ROOT, Settings, get_settings
 from app.repositories.database import make_engine, make_sessions
@@ -22,6 +23,15 @@ def _textbook_images(args: argparse.Namespace, settings: Settings) -> dict:
 
     manifest_path = args.manifest.resolve(strict=True)
     manifest = read_manifest(manifest_path)
+    if args.action == "register":
+        from app.services.textbooks.catalog import register_textbook_source
+
+        engine = make_engine(settings)
+        try:
+            with make_sessions(engine).begin() as db:
+                return register_textbook_source(db, manifest, settings)
+        finally:
+            engine.dispose()
     rows, skipped = selected_images(manifest, args.unit)
     if args.action == "import" and args.dry_run:
         return {
@@ -80,6 +90,8 @@ def main():
     )
     textbooks = sub.add_parser("textbook-images", help="离线导入教材图片和按单元检索")
     actions = textbooks.add_subparsers(dest="action", required=True)
+    register = actions.add_parser("register", help="只登记教材原件和单元，不导入或删除图片")
+    register.add_argument("--manifest", required=True, type=Path, help="教材清单 manifest.json")
     importer = actions.add_parser("import", help="读取清单并增量入库")
     importer.add_argument("--unit", help="仅同步指定单元，例如 unit-01")
     importer.add_argument("--dry-run", action="store_true", help="离线核对清单、文件和哈希")
@@ -130,6 +142,8 @@ def main():
     if args.command == "textbook-images":
         try:
             result = _textbook_images(args, settings)
+        except AppError as error:
+            parser.exit(1, f"教材登记失败：{error.message}\n")
         except (OSError, ValueError, RuntimeError) as error:
             parser.exit(1, f"教材图片处理失败：{error}\n")
         except SQLAlchemyError as error:

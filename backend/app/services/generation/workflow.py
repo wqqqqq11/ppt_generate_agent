@@ -23,6 +23,7 @@ from app.core.identifiers import fingerprint, new_id
 from app.services.model.client import MODEL_CONTEXT_MAX_BYTES, generate_json, model_context_bytes, require_model
 from app.services.model.diagnostics import ModelDiagnostics
 from app.services.generation.teaching import assemble_page
+from app.services.generation.sequence import resolve_page_count
 from app.services.generation.planning import load_native_preflight, needs_native_plan, plan_native_outline
 from app.services.generation.asset_inputs import finalize_asset_inputs
 from app.services.textbooks.catalog import GRADES, SUBJECTS, prepare_textbook, unit_request_prompt
@@ -72,8 +73,11 @@ def create_generation(db, request, settings):
         if existing.request_hash != digest:
             raise AppError(409, "idempotency_conflict", "同一个请求标识不能用于不同生成需求")
         return existing
-    template_input = snapshot_template(db, settings, request.templateId)
-    request = request.model_copy(update={"templateId": template_input["templateId"]})
+    template_input, template_pages = snapshot_template(db, settings, request.templateId)
+    request = request.model_copy(update={
+        "templateId": template_input["templateId"],
+        "pageCount": resolve_page_count(request.pageCount, template_pages),
+    })
     payload = request.model_dump(mode="json")
     active = (
         db.scalar(
@@ -461,7 +465,7 @@ def run_generation(job_id, settings, sessions):
         batches, batch = [], []
         for blueprint in blueprints:
             proposed = [*batch, native_evidence_plan(blueprint)]
-            if model_context_bytes(NativeEvidenceBatch, {**base_writer_context, "pageBlueprints": proposed}) > MODEL_CONTEXT_MAX_BYTES:
+            if len(proposed) > 20 or model_context_bytes(NativeEvidenceBatch, {**base_writer_context, "pageBlueprints": proposed}) > MODEL_CONTEXT_MAX_BYTES:
                 if not batch:
                     raise AppError(422, "context_limit", "单页规划与资料超过模型上下文预算", pageId=blueprint.pageId)
                 batches.append(batch)

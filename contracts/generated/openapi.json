@@ -1537,11 +1537,17 @@
             ]
           },
           "pageCount": {
-            "type": "integer",
-            "maximum": 20.0,
-            "minimum": 4.0,
-            "title": "Pagecount",
-            "default": 8
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 200.0,
+                "minimum": 3.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pagecount"
           },
           "templateId": {
             "type": "string",
@@ -2570,8 +2576,8 @@
               "$ref": "#/components/schemas/OutlinePage"
             },
             "type": "array",
-            "maxItems": 20,
-            "minItems": 4,
+            "maxItems": 200,
+            "minItems": 3,
             "title": "Pages"
           }
         },

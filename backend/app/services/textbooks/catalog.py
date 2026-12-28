@@ -20,7 +20,7 @@ from app.repositories.models import (
     TextbookLibrary,
 )
 from app.schemas.generation import TextbookUnitView, TextbookView
-from app.services.textbooks.images import read_manifest
+from app.services.textbooks.images import read_manifest, register_textbook
 
 logger = logging.getLogger("ppt_agent.textbooks")
 MODEL_ID = "Qwen/Qwen3-VL-Embedding-2B"
@@ -94,11 +94,16 @@ def _images(db, book_id, profile=""):
     )
     if profile:
         query = query.where(TextbookImageEmbedding.profile == profile)
-    rows = db.execute(query).all()
-    profiles = {value for _, value in rows}
-    if len(profiles) > 1:
-        return [], "素材含有多个向量版本，请管理员配置 TEXTBOOK_EMBEDDING_PROFILE"
-    return rows, None
+    by_unit: dict[str, list] = {}
+    for image, version in db.execute(query):
+        by_unit.setdefault(image.unit, []).append((image, version))
+    return by_unit
+
+
+def _profile_error(rows):
+    if len({version for _, version in rows}) > 1:
+        return "本单元素材含有多个向量版本，请管理员配置 TEXTBOOK_EMBEDDING_PROFILE"
+    return None
 
 
 def textbook_catalog(db, settings):
@@ -117,12 +122,12 @@ def textbook_catalog(db, settings):
         except AppError as error:
             reason = error.message
             logger.warning("textbook_unavailable library_id=%s code=%s", book.id, error.code)
-        images, profile_error = _images(db, book.id, settings.textbook_embedding_profile)
-        reason = reason or profile_error
+        images = _images(db, book.id, settings.textbook_embedding_profile)
         units = []
         for code, info in sorted(book.units.items()):
-            count = len({row.asset_id for row, _ in images if row.unit == code})
-            unavailable = reason or ("本单元配图尚未入库" if not count else None)
+            rows = images.get(code, [])
+            count = len({row.asset_id for row, _ in rows})
+            unavailable = reason or _profile_error(rows)
             units.append(
                 TextbookUnitView(
                     code=code,
@@ -169,6 +174,20 @@ def _source_bytes(path, expected):
     return payload
 
 
+def _read_source(root, source):
+    pdf = _source_bytes(_safe_file(root, source.pdfFile), source.pdfSha256)
+    if source.markdownFile and source.markdownSha256:
+        _source_bytes(_safe_file(root, source.markdownFile), source.markdownSha256)
+    return pdf
+
+
+def register_textbook_source(db, manifest, settings):
+    book = register_textbook(db, manifest)
+    root, source_manifest = _manifest(book, settings)
+    _read_source(root, source_manifest.source)
+    return {"library_id": book.id, "units": len(book.units)}
+
+
 def unit_request_prompt(label):
     return f"{label}。依据所选单元原文和指定逻辑页数规划教学目标、内容及活动，教材知识陈述应有对应页码和原文依据。"
 
@@ -188,12 +207,11 @@ def prepare_textbook(db, request, settings):
     if unit is None:
         raise AppError(422, "textbook_unit", "所选单元不属于该教材")
     root, manifest = _manifest(book, settings)
-    rows, reason = _images(db, book.id, settings.textbook_embedding_profile)
+    rows = _images(db, book.id, settings.textbook_embedding_profile).get(selection.unit, [])
+    reason = _profile_error(rows)
     if reason:
         raise AppError(409, "textbook_profile", reason)
-    rows = [(row, profile) for row, profile in rows if row.unit == selection.unit]
-    if not rows:
-        raise AppError(422, "textbook_images_missing", "本单元配图尚未入库，请先完成素材导入")
+    profile = rows[0][1] if rows else None
     image_snapshot: dict[str, dict] = {}
     for row, _profile in rows:
         image_snapshot.setdefault(
@@ -215,7 +233,7 @@ def prepare_textbook(db, request, settings):
         "edition": book.edition,
         "unit": selection.unit,
         "unitTitle": unit["title"],
-        "profile": rows[0][1],
+        "profile": profile,
         "source": book.source,
         "location": unit,
         "images": list(image_snapshot.values()),
@@ -227,11 +245,7 @@ def prepare_textbook(db, request, settings):
     material_id = "tu_" + identity[:36]
     material = db.get(Material, material_id)
     if material is None:
-        pdf = _source_bytes(_safe_file(root, manifest.source.pdfFile), manifest.source.pdfSha256)
-        if manifest.source.markdownFile and manifest.source.markdownSha256:
-            _source_bytes(
-                _safe_file(root, manifest.source.markdownFile), manifest.source.markdownSha256
-            )
+        pdf = _read_source(root, manifest.source)
         blocks = []
         try:
             with pdfplumber.open(io.BytesIO(pdf)) as document:
@@ -302,7 +316,7 @@ def prepare_textbook(db, request, settings):
         selection.unit,
         material.id,
         len(image_snapshot),
-        rows[0][1],
+        profile,
     )
     return request.model_copy(
         update={

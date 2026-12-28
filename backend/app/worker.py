@@ -9,7 +9,7 @@ from app.core.logging import configure_logging
 from app.core.settings import get_settings
 from app.core.time import now
 from app.repositories.database import make_engine, make_sessions
-from app.repositories.models import AssetGenerationTask, GenerationJob, GenerationMaterial, NativeTemplate
+from app.repositories.models import AssetGenerationTask, GenerationJob, GenerationMaterial, Material, NativeTemplate
 from app.services.generation.workflow import run_generation
 from app.services.templates.imports import run_template_import
 from app.services.materials.generation import POLLABLE, coordinate_materials, run_asset_task
@@ -134,8 +134,16 @@ def dispatch_outbox(sessions):
             .limit(10)
             .with_for_update(skip_locked=True)
         ).all()
+        # Only frozen units with local candidates need the embedding worker.
+        unit_ids = {mid for job in jobs if job.request.get("textbook") for mid in job.request["materialIds"]}
+        indexed = set(db.scalars(
+            select(Material.id).where(
+                Material.id.in_(unit_ids),
+                Material.parsed["textbook"]["images"][0]["assetId"].as_string().is_not(None),
+            )
+        )) if unit_ids else set()
         for job in jobs:
-            queue = "textbook" if job.request.get("textbook") else "generation"
+            queue = "textbook" if job.request.get("textbook") and indexed.intersection(job.request["materialIds"]) else "generation"
             generation_task.apply_async(args=[job.id], queue=queue, retry=False)
             logger.info(
                 "task_dispatched queue=%s", queue, extra={"job_id": job.id, "stage": job.stage}

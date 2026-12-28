@@ -174,24 +174,13 @@ class ImportResult:
     skipped_tables: int = 0
 
 
-def import_images(
-    db: Session,
-    storage: LocalStorage,
-    root: Path,
-    manifest: TextbookManifest,
-    embedder: ImageEmbedder,
-    *,
-    unit: str | None,
-    max_bytes: int,
-) -> ImportResult:
-    _require_textbook_db(db)
-    rows, skipped = selected_images(manifest, unit)
-    library_id = manifest.version_id
-    # Serialize catalogue updates, including assets shared by different textbooks.
-    db.execute(text("SELECT pg_advisory_xact_lock(384576944718)"))
-    db.merge(
+def register_textbook(db: Session, manifest: TextbookManifest) -> TextbookLibrary:
+    """Register the source and all units without synchronizing image locations."""
+    if db.get_bind().dialect.name == "postgresql":
+        db.execute(text("SELECT pg_advisory_xact_lock(384576944718)"))
+    book = db.merge(
         TextbookLibrary(
-            id=library_id,
+            id=manifest.version_id,
             library_key=manifest.libraryId,
             title=manifest.title,
             subject=manifest.textbook.subject,
@@ -204,6 +193,22 @@ def import_images(
         )
     )
     db.flush()
+    return book
+
+
+def import_images(
+    db: Session,
+    storage: LocalStorage,
+    root: Path,
+    manifest: TextbookManifest,
+    embedder: ImageEmbedder,
+    *,
+    unit: str | None,
+    max_bytes: int,
+) -> ImportResult:
+    _require_textbook_db(db)
+    rows, skipped = selected_images(manifest, unit)
+    library_id = register_textbook(db, manifest).id
     profile = embedder.profile
     result = ImportResult(library_id, profile, images=len(rows), skipped_tables=skipped)
     for row in rows:

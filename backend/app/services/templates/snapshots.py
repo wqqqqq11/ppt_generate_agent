@@ -25,8 +25,8 @@ def snapshot_template(db, settings, template_id):
         row = require_template(db, template_id)
     if row.status != "enabled" or not row.active_input:
         raise AppError(422, "template_not_enabled", "请选择自动处理已完成的原生模板")
-    load_snapshot(row.active_input, settings)
-    return dict(row.active_input)
+    _, _, scanned = load_snapshot(row.active_input, settings)
+    return dict(row.active_input), len(scanned["slides"])
 
 
 def load_snapshot(snapshot, settings):

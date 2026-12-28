@@ -10,6 +10,8 @@ from pydantic import Field, StringConstraints, model_serializer, model_validator
 from app.schemas.common import Id, Model, Short
 
 Nonempty = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=160)]
+MIN_PAGES = 3
+MAX_PAGES = 200
 
 
 class TextbookSelection(Model):
@@ -46,7 +48,7 @@ class GenerationRequest(Model):
     idempotencyKey: Id
     prompt: Annotated[str, StringConstraints(strip_whitespace=True, max_length=12000)] = ""
     textbook: TextbookSelection | None = None
-    pageCount: int = Field(default=8, ge=4, le=20)
+    pageCount: Annotated[int, Field(ge=MIN_PAGES, le=MAX_PAGES)] | None = None
     templateId: Id = "auto"
     materialIds: list[Id] = Field(default_factory=list, max_length=3)
     sourceMode: Literal["strict", "supplemented"] = "supplemented"
@@ -234,7 +236,7 @@ class TeachingOutline(Model):
     objectives: list[PlannedObjective] = Field(min_length=1, max_length=5)
     stages: list[PlannedStage] = Field(min_length=2, max_length=8)
     mediaStyle: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=500)] | None = None
-    pages: Sequence[OutlinePage] = Field(min_length=4, max_length=20)
+    pages: Sequence[OutlinePage] = Field(min_length=MIN_PAGES, max_length=MAX_PAGES)
 
     @model_validator(mode="after")
     def page_stages(self):
@@ -291,7 +293,7 @@ class ClassroomPlannedPage(OutlinePage):
 
 
 class ClassroomOutline(TeachingOutline):
-    pages: list[ClassroomPlannedPage] = Field(min_length=4, max_length=20)
+    pages: list[ClassroomPlannedPage] = Field(min_length=MIN_PAGES, max_length=MAX_PAGES)
 
     @model_validator(mode="after")
     def classroom_bookends(self):
@@ -351,7 +353,7 @@ class ClassroomDraftPage(Model):
 
 
 class ClassroomDraft(Model):
-    pages: list[ClassroomDraftPage] = Field(min_length=4, max_length=20)
+    pages: list[ClassroomDraftPage] = Field(min_length=MIN_PAGES, max_length=MAX_PAGES)
 
 
 class PlannedPageContent(Model):
@@ -373,7 +375,7 @@ class PlannedPageContent(Model):
 
 
 class PlannedClassroomContent(Model):
-    pages: list[PlannedPageContent] = Field(min_length=4, max_length=20)
+    pages: list[PlannedPageContent] = Field(min_length=MIN_PAGES, max_length=MAX_PAGES)
 
     @model_validator(mode="after")
     def unique_pages(self):

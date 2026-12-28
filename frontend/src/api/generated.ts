@@ -638,11 +638,8 @@ export interface components {
              */
             prompt: string;
             textbook?: components["schemas"]["TextbookSelection"] | null;
-            /**
-             * Pagecount
-             * @default 8
-             */
-            pageCount: number;
+            /** Pagecount */
+            pageCount?: number | null;
             /**
              * Templateid
              * @default auto

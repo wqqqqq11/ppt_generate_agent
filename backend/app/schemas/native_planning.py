@@ -5,7 +5,7 @@ from typing import Annotated, Literal
 from pydantic import Field, StringConstraints, model_serializer, model_validator
 
 from app.schemas.common import Id, Model
-from app.schemas.generation import GeneratedMediaPlan, LearningVisual, MediaIntent, Nonempty, PageTeachingPlan, PlannedMedia, SourceQuote, TeachingOutline
+from app.schemas.generation import MAX_PAGES, MIN_PAGES, GeneratedMediaPlan, LearningVisual, MediaIntent, Nonempty, PageTeachingPlan, PlannedMedia, SourceQuote, TeachingOutline
 from app.schemas.native_template import NativePrototype, Sha256, SourceField
 from app.schemas.assets import PreparedMedia, PreparedVisual
 from app.schemas.rich_text import NativeTextFormatting
@@ -32,7 +32,7 @@ class NativePageChoice(NativePageIntent):
 
 class NativeLessonPlan(TeachingOutline):
     # The server has already fixed the ordered page sequence.
-    pages: list[NativePageIntent] = Field(min_length=4, max_length=20)
+    pages: list[NativePageIntent] = Field(min_length=MIN_PAGES, max_length=MAX_PAGES)
 
     @model_validator(mode="after")
     def classroom_bookends(self):
@@ -42,7 +42,7 @@ class NativeLessonPlan(TeachingOutline):
 
 
 class NativeLessonSelection(NativeLessonPlan):
-    pages: list[NativePageChoice] = Field(min_length=4, max_length=20)
+    pages: list[NativePageChoice] = Field(min_length=MIN_PAGES, max_length=MAX_PAGES)
 
 
 class NativePageTeaching(Model):
@@ -98,7 +98,7 @@ class NativeTeachingBatch(Model):
 
 class NativeSequencePage(Model):
     pageId: Id
-    pageIndex: int = Field(ge=0, le=19)
+    pageIndex: int = Field(ge=0, le=MAX_PAGES - 1)
     templatePageId: Id
     sourceSlideId: str = Field(pattern=r"^[0-9]+$")
     sourcePageNumber: int = Field(ge=1)
@@ -153,7 +153,7 @@ class NativeEvidenceBatch(Model):
 
 class NativeBlueprint(Model):
     pageId: Id
-    pageIndex: int = Field(ge=0, le=19)
+    pageIndex: int = Field(ge=0, le=MAX_PAGES - 1)
     title: str
     activityType: str
     teaching: PageTeachingPlan
@@ -190,9 +190,9 @@ class NativeOutlinePreflight(Model):
     schemaVersion: Literal["native-outline/3", "native-outline/4"] = "native-outline/3"
     templateFingerprint: Sha256
     outlineHash: Sha256
-    sequence: list[NativeSequencePage] = Field(min_length=4, max_length=20)
-    pages: list[NativeBlueprint] = Field(min_length=4, max_length=20)
-    layoutValidation: list[NativePageLayoutValidation] = Field(min_length=4, max_length=20)
+    sequence: list[NativeSequencePage] = Field(min_length=MIN_PAGES, max_length=MAX_PAGES)
+    pages: list[NativeBlueprint] = Field(min_length=MIN_PAGES, max_length=MAX_PAGES)
+    layoutValidation: list[NativePageLayoutValidation] = Field(min_length=MIN_PAGES, max_length=MAX_PAGES)
     imageRetrieval: list[dict] = Field(default_factory=list)
 
     @model_validator(mode="after")

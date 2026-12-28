@@ -379,7 +379,7 @@ def test_versioned_snapshots_keep_original_bytes_and_allow_media_outline_plannin
     media_payload = embedded_media_package()
     media_input = register_native_template(app, settings, "media", media_payload)
     image_input = register_native_template(app, settings, "images", native_package())
-    payload, bindings, _ = load_snapshot(media_input, settings)
+    payload, bindings, scanned = load_snapshot(media_input, settings)
     assert payload == media_payload and bindings.schemaVersion == "3.0.0"
     assert load_snapshot(image_input, settings)[1].schemaVersion == "3.0.0"
     with TestClient(app) as client:
@@ -387,5 +387,5 @@ def test_versioned_snapshots_keep_original_bytes_and_allow_media_outline_plannin
         assert catalog["images"]["generationReady"] is True
         assert catalog["media"]["generationReady"] is True
     with app.state.sessions() as db:
-        assert snapshot_template(db, settings, "auto") == media_input
-        assert snapshot_template(db, settings, "media") == media_input
+        assert snapshot_template(db, settings, "auto") == (media_input, len(scanned["slides"]))
+        assert snapshot_template(db, settings, "media") == (media_input, len(scanned["slides"]))

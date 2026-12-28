@@ -1,7 +1,19 @@
 """Deterministic native page order, with body-only reuse for custom page counts."""
 
 from app.core.errors import AppError
+from app.schemas.generation import MAX_PAGES, MIN_PAGES
 from app.schemas.native_planning import NativeSequencePage
+
+
+def resolve_page_count(requested: int | None, template_pages: int) -> int:
+    if not MIN_PAGES <= template_pages <= MAX_PAGES:
+        raise AppError(422, "template_page_count", "请选择包含封面、正文和结束页的完整模板")
+    if requested is None:
+        return template_pages
+    minimum, maximum = min(4, template_pages), max(20, template_pages)
+    if not minimum <= requested <= maximum:
+        raise AppError(422, "page_count", f"当前模板可生成 {minimum}–{maximum} 页课件")
+    return requested
 
 
 def _capabilities(page, media_planning=False):
@@ -31,8 +43,7 @@ def _ordered_subset(pages, count, media_planning=False):
 
 
 def ordered_native_sequence(bindings, scanned, page_count, has_images, *, media_planning=False):
-    if not 4 <= page_count <= 20:
-        raise AppError(422, "page_count", "课件页数须为 4–20 页")
+    page_count = resolve_page_count(page_count, len(scanned["slides"]))
     by_slide = {page.slideId: page for page in bindings.prototypes}
     pages, omitted = [], []
     # p:sldIdLst order is authoritative; neither object IDs nor names imply order.
