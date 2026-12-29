@@ -135,6 +135,7 @@ def test_historical_instrumental_plan_is_readable_but_cannot_reenter_current_pla
 
 
 def test_media_outline_keeps_parallel_drafts_repairs_only_one_object_and_confirms_without_assets(environment, monkeypatch):
+    from threading import Barrier, get_ident
     from fastapi.testclient import TestClient
     from app.repositories.models import GenerationJob
     from app.schemas.generation import GenerationRequest
@@ -144,6 +145,9 @@ def test_media_outline_keeps_parallel_drafts_repairs_only_one_object_and_confirm
     from app.services.pptx.layout import LAYOUT_POLICY
 
     app, settings = environment
+    settings.outline_page_concurrency = 4
+    coordinator = get_ident()
+    render_barrier, rendered_pages = Barrier(4), []
     objects_by_page = [[object_fact(1, "替换文字_主题")], [object_fact(1, "替换图片_小猫", kind="image")], [planning_media_fact(1, "audio"), planning_media_fact(2, "video")], [object_fact(1, "固定_结束背景", kind="image")]]
     slides = [slide_fact(objs, index + 1) for index, objs in enumerate(objects_by_page)]
     recognitions = [recognized(objs, fields=[["audio"], ["video"]] if index == 2 else None).model_dump() for index, objs in enumerate(objects_by_page)]
@@ -189,21 +193,57 @@ def test_media_outline_keeps_parallel_drafts_repairs_only_one_object_and_confirm
 
     def render(*args, **kwargs):
         blueprint = args[3]
+        # All four page pipelines must reach native rendering concurrently.
+        render_barrier.wait(timeout=5)
+        rendered_pages.append(blueprint.pageId)
         return {"status": "validated", "layoutPolicy": LAYOUT_POLICY, **({"scope": "text-and-template-geometry", "mediaValidated": False} if blueprint.pendingMedia else {})}
+
+    def checkpoint(value, stage):
+        assert get_ident() == coordinator
+        checkpoints.append((stage, deepcopy(value)))
 
     monkeypatch.setattr(page_drafts, "generate_json", draft)
     monkeypatch.setattr(planning, "generate_json", select_or_repair)
     monkeypatch.setattr(planning, "render_native_page", render)
-    outline, state = planning.plan_native_outline(job, request, {"request": request.model_dump(mode="json")}, [], None, b"structural input only", bindings, scanned, settings, app.state.sessions, deadline=None, diagnostics=ModelDiagnostics(settings, "data/diagnostics/media-outline"), ensure_active=lambda: None, checkpoint=lambda value, stage: checkpoints.append((stage, deepcopy(value))))
+    outline, state = planning.plan_native_outline(job, request, {"request": request.model_dump(mode="json")}, [], None, b"structural input only", bindings, scanned, settings, app.state.sessions, deadline=None, diagnostics=ModelDiagnostics(settings, "data/diagnostics/media-outline"), ensure_active=lambda: None, checkpoint=checkpoint)
     assert state["schemaVersion"] == "native-outline/4"
     assert len(state["drafts"]) == len(state["pages"]) == 4
     assert len(state["pendingMedia"]) == 3
     assert state["repairCounts"] == {"p3": 1}
+    assert set(rendered_pages) == {"p1", "p2", "p3", "p4"}
+    assert [page.title for page in outline.pages] == ["Garden", "Look", "Observe", "Goodbye"]
     assert len(repairs) == 1 and repairs[0]["repair"]["regionId"] == "slot_2"
     assert outline.pages[2].teaching.media[0].model_dump() == requirement(pages[2]["mediaUses"][0]) | {"composition": "", "soundscape": "", "music": ""}
     assert outline.pages[2].teaching.media[1].objectId == "2"
     assert any(stage == "teaching-planning" and len(value["drafts"]) > 0 for stage, value in checkpoints)
     job.plan, job.native_planning = outline.model_dump(mode="json"), state
+
+    def unexpected_work(*args, **kwargs):
+        pytest.fail("A resumed validated page must not call the model or renderer")
+
+    monkeypatch.setattr(page_drafts, "generate_json", unexpected_work)
+    monkeypatch.setattr(planning, "generate_json", unexpected_work)
+    monkeypatch.setattr(planning, "render_native_page", unexpected_work)
+    resumed, resumed_state = planning.plan_native_outline(job, request, {"request": request.model_dump(mode="json")}, [], None, b"structural input only", bindings, scanned, settings, app.state.sessions, deadline=None, diagnostics=ModelDiagnostics(settings, "data/diagnostics/media-outline-resume"), ensure_active=lambda: None, checkpoint=checkpoint)
+    assert resumed == outline
+    assert resumed_state["validatedInput"] == state["validatedInput"]
+    assert resumed_state["repairCounts"] == {"p3": 1}
+
+    # A changed validation hash invalidates only that page's cached render.
+    rerendered = []
+    reports = {page_id: deepcopy(value["render"]) for page_id, value in resumed_state["layoutValidation"].items()}
+    resumed_state["layoutValidation"]["p2"]["blueprintHash"] = "0" * 64
+    job.native_planning = resumed_state
+
+    def rerender(*args, **kwargs):
+        page_id = args[3].pageId
+        rerendered.append(page_id)
+        return reports[page_id]
+
+    monkeypatch.setattr(planning, "render_native_page", rerender)
+    resumed, job.native_planning = planning.plan_native_outline(job, request, {"request": request.model_dump(mode="json")}, [], None, b"structural input only", bindings, scanned, settings, app.state.sessions, deadline=None, diagnostics=ModelDiagnostics(settings, "data/diagnostics/media-outline-rerender"), ensure_active=lambda: None, checkpoint=checkpoint)
+    assert resumed == outline
+    assert rerendered == ["p2"]
     with app.state.sessions() as db:
         _, preflight = planning.load_native_preflight(job, bindings, scanned, settings, db, require_assets=False)
         with pytest.raises(AppError) as pending:

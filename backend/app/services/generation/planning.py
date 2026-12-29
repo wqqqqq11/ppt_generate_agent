@@ -28,7 +28,8 @@ from app.services.model.client import MODEL_CONTEXT_MAX_BYTES, generate_json, mo
 from app.services.generation.regions import blueprint_text_formatting, build_native_blueprint, native_regions, region_feedback, requires_picture, slot_items, teaching_values, validate_native_teaching
 from app.services.generation.assembly import render_native_page
 from app.services.generation.allocation import ALLOCATION_POLICY, execution_prototypes
-from app.services.generation.page_drafts import generate_page_drafts
+from app.services.generation.page_drafts import generate_page_draft
+from app.services.generation.page_pipeline import run_page_pipeline
 from app.services.generation.media import pending_media, require_materials_ready, validate_generated_audio, validate_media_activity, validate_media_intents
 from app.services.pptx.layout import LAYOUT_POLICY
 from app.services.generation.sequence import ordered_native_sequence
@@ -395,6 +396,123 @@ def _repair_context(base_context, page_plan, proposal, failures, regions, region
     }
 
 
+PAGE_STATE_FIELDS = ("drafts", "pages", "layoutValidation", "imageRetrieval", "repairCounts")
+
+
+def _page_state(state, page_id):
+    """Give a worker only its own recoverable state, never another page's data."""
+    result = {field: {page_id: copy.deepcopy(state[field][page_id])} if page_id in state[field] else {} for field in PAGE_STATE_FIELDS}
+    result["failures"] = [copy.deepcopy(record) for record in state["failures"] if record["pageId"] == page_id]
+    return result
+
+
+def _merge_page_checkpoint(state, page_id, page_state):
+    """Called only by the coordinator before the lease-guarded DB checkpoint."""
+    for field in PAGE_STATE_FIELDS:
+        if page_id in page_state[field]:
+            state[field][page_id] = page_state[field][page_id]
+        else:
+            state[field].pop(page_id, None)
+    state["failures"] = sorted(
+        [record for record in state["failures"] if record["pageId"] != page_id] + page_state["failures"],
+        key=lambda record: (record.get("pageIndex", 0), record.get("attempt", 0), record.get("round", 0)),
+    )
+    repairing = state.setdefault("repairingPages", {})
+    if page_state.get("repairing"):
+        repairing[page_id] = page_state["repairing"]
+    else:
+        repairing.pop(page_id, None)
+    if repairing:
+        state["repairing"] = min(repairing.values(), key=lambda record: record["pageNumber"])
+    else:
+        state.pop("repairing", None)
+
+
+def _plan_native_page(work, diagnostics, checkpoint, *, job, base_context, materials, textbook, pptx, bindings, scanned, settings, sessions, media_planning, deadline, ensure_active):
+    """Complete one page in order while siblings independently progress."""
+    index, choice, page_plan = work["index"], work["choice"], work["plan"]
+    page_id, state, prototype = work["pageId"], work["state"], work["prototype"]
+    if page_id not in state["drafts"]:
+        proposal = generate_page_draft(page_plan, base_context, PLAN_TEACHING, settings, job, diagnostics, deadline=deadline, ensure_active=ensure_active)
+        state["drafts"][page_id] = proposal.model_dump(mode="json")
+        checkpoint(state, "teaching-planning")
+    proposal = NativePageTeaching.model_validate(state["drafts"][page_id])
+    page_failures = [record for record in state["failures"] if record["pageId"] == page_id]
+    last_error = None
+    for repair_attempt in range(MAX_PAGE_REPAIRS + 1):
+        ensure_active()
+        try:
+            if repair_attempt:
+                regions = _regions_report(prototype, scanned, proposal)
+                region_id = last_error.details.get("slotId")
+                regional = region_id in regions and (last_error.code in {"native_capacity", "native_paragraph_structure", "native_binding_failed", "template_material_unbound", "native_material_source", "native_media_plan", "native_media_duration", "outline_repair_scope", "outline_repair_invalid", "native_text_overflow", "native_text_overlap", "native_text_unmeasurable", "native_image_empty"} or last_error.code in RICH_TEXT_REPAIRABLE)
+                target = regions[region_id] if regional else None
+                state["repairing"] = {"pageId": page_id, "pageNumber": index + 1, "regionId": region_id if regional else None, "regionName": (target.get("purpose") or target["name"]) if target else "教学安排", "round": repair_attempt, "maxRounds": MAX_PAGE_REPAIRS}
+                state["repairCounts"][page_id] = state["repairCounts"].get(page_id, 0) + 1
+                checkpoint(state, "outline-repair")
+                logger.warning("outline_region_repair page_id=%s region_id=%s round=%s code=%s", page_id, region_id, repair_attempt, last_error.code)
+                repair_context = _repair_context(base_context, page_plan, proposal, page_failures, regions, region_id if regional else None, repair_attempt)
+                try:
+                    if regional:
+                        patch = generate_json(settings, NativeRegionRepair, REPAIR_REGION, repair_context, model=job.model, endpoint=job.endpoint, deadline=deadline, diagnostics=diagnostics, reasoning_effort=settings.llm_filling_reasoning_effort or None)
+                        proposal = _apply_region_repair(proposal, patch, prototype, region_id, expected_intents=choice.mediaUses)
+                    else:
+                        proposal = generate_json(settings, NativePageTeachingDraft, REPAIR_TEACHING, repair_context, model=job.model, endpoint=job.endpoint, deadline=deadline, diagnostics=diagnostics, reasoning_effort=settings.llm_filling_reasoning_effort or None)
+                except AppError as repair_error:
+                    repair_error.details.setdefault("pageFailure", {key: page_failures[-1][key] for key in ("pageId", "code", "message")})
+                    raise
+                state["drafts"][page_id] = proposal.model_dump(mode="json")
+                state["pages"].pop(page_id, None)
+                state["layoutValidation"].pop(page_id, None)
+                checkpoint(state, "outline-validation")
+            validate_generated_audio(proposal.teaching, index)
+            planned = _assemble(choice, proposal, index)
+            validate_native_teaching(planned, prototype, scanned, index, proposal.textFormatting, media_planning=media_planning)
+            cached = state["pages"].get(page_id)
+            if cached:
+                prepared = [PreparedVisual.model_validate(item) for item in cached["materials"]]
+                records = state["imageRetrieval"].get(page_id, [])
+                with sessions() as db:
+                    for item in prepared:
+                        _read_asset(item.reference(), db, settings)
+            else:
+                prepared, records = _prepare_visuals(planned, index, materials, textbook, settings, sessions, allow_pending=media_planning)
+            blueprint = build_native_blueprint(planned, prototype, bindings, scanned, prepared, index, proposal.textFormatting, media_planning=media_planning)
+            blueprint_hash = fingerprint(blueprint.model_dump(mode="json"))
+            validation = state["layoutValidation"].get(page_id)
+            if not validation or validation["blueprintHash"] != blueprint_hash or validation["layoutPolicy"] != LAYOUT_POLICY:
+                checkpoint(state, "outline-rendering")
+                with sessions() as db:
+                    rendered = render_native_page(pptx, bindings, scanned, blueprint, db, settings, deadline=deadline)
+                ensure_active()
+                state["layoutValidation"][page_id] = {"pageId": page_id, "blueprintHash": blueprint_hash, "layoutPolicy": LAYOUT_POLICY, "render": rendered}
+            state["pages"][page_id] = blueprint.model_dump(mode="json")
+            state["imageRetrieval"][page_id] = records
+            state.pop("repairing", None)
+            checkpoint(state, "outline-validation")
+            return planned, blueprint
+        except AppError as error:
+            error.details.setdefault("pageId", page_id)
+            error.details.setdefault("pageIndex", index)
+            error.details.setdefault("templatePageId", prototype.id)
+            image_index = error.details.get("imageIndex")
+            if image_index is not None and "slotId" not in error.details:
+                slot = next((slot for slot in prototype.slots if any(source.field == "image" and source.start <= image_index < (source.stop if source.stop is not None else 20) for source in slot.sources)), None)
+                if slot:
+                    error.details["slotId"] = slot.id
+            log_template_failure(bindings.templateId, "outline-validation", job.attempt, {"code": error.code, "message": error.message, "details": {**error.details, "pageNumber": prototype.pageNumber, "outputPageNumber": index + 1}}, scanned)
+            record = {"pageId": page_id, "pageIndex": index, "templatePageId": prototype.id, "round": repair_attempt, "attempt": job.attempt, "code": error.code, "message": error.message, "details": error.details}
+            state["failures"].append(record)
+            page_failures.append(record)
+            last_error = error
+            checkpoint(state, "outline-repair")
+            # Source integrity/configuration failures cannot be repaired by a model.
+            if error.code not in REPAIRABLE:
+                raise
+            if repair_attempt >= MAX_PAGE_REPAIRS:
+                raise _repair_failure(index, prototype, error, page_failures, _regions_report(prototype, scanned, proposal), repair_attempt) from error
+
+
 def plan_native_outline(job, request, context, materials, textbook, pptx, bindings, scanned, settings, sessions, *, deadline, diagnostics, ensure_active, checkpoint):
     pair = job.template_input["packageFingerprint"]
     previous_allocation = (job.native_planning or {}).get("allocationPolicy")
@@ -447,91 +565,27 @@ def plan_native_outline(job, request, context, materials, textbook, pptx, bindin
             raise AppError(422, "context_limit", "单页原生区域及教材超过模型上下文预算", pageId=plan["pageId"])
     if missing:
         checkpoint(state, "teaching-planning")
-    for proposal in generate_page_drafts(missing, base_context, PLAN_TEACHING, settings, job, diagnostics, deadline=deadline, ensure_active=ensure_active):
-        state["drafts"][proposal.pageId] = proposal.model_dump(mode="json")
-        checkpoint(state, "teaching-planning")
 
-    planned_pages, blueprints = [], []
-    for index, choice in enumerate(selection.pages):
-        page_id = f"p{index + 1}"
-        proposal = NativePageTeaching.model_validate(state["drafts"][page_id])
-        prototype = prototypes[choice.templatePageId]
-        page_failures = [record for record in state["failures"] if record["pageId"] == page_id]
-        last_error = None
-        for repair_attempt in range(MAX_PAGE_REPAIRS + 1):
-            ensure_active()
-            try:
-                if repair_attempt:
-                    regions = _regions_report(prototype, scanned, proposal)
-                    region_id = last_error.details.get("slotId")
-                    regional = region_id in regions and (last_error.code in {"native_capacity", "native_paragraph_structure", "native_binding_failed", "template_material_unbound", "native_material_source", "native_media_plan", "native_media_duration", "outline_repair_scope", "outline_repair_invalid", "native_text_overflow", "native_text_overlap", "native_text_unmeasurable", "native_image_empty"} or last_error.code in RICH_TEXT_REPAIRABLE)
-                    target = regions[region_id] if regional else None
-                    state["repairing"] = {"pageId": page_id, "pageNumber": index + 1, "regionId": region_id if regional else None, "regionName": (target.get("purpose") or target["name"]) if target else "教学安排", "round": repair_attempt, "maxRounds": MAX_PAGE_REPAIRS}
-                    state["repairCounts"][page_id] = state["repairCounts"].get(page_id, 0) + 1
-                    checkpoint(state, "outline-repair")
-                    logger.warning("outline_region_repair page_id=%s region_id=%s round=%s code=%s", page_id, region_id, repair_attempt, last_error.code)
-                    repair_context = _repair_context(base_context, page_plans[index], proposal, page_failures, regions, region_id if regional else None, repair_attempt)
-                    try:
-                        if regional:
-                            patch = generate_json(settings, NativeRegionRepair, REPAIR_REGION, repair_context, model=job.model, endpoint=job.endpoint, deadline=deadline, diagnostics=diagnostics, reasoning_effort=settings.llm_filling_reasoning_effort or None)
-                            proposal = _apply_region_repair(proposal, patch, prototype, region_id, expected_intents=choice.mediaUses)
-                        else:
-                            proposal = generate_json(settings, NativePageTeachingDraft, REPAIR_TEACHING, repair_context, model=job.model, endpoint=job.endpoint, deadline=deadline, diagnostics=diagnostics, reasoning_effort=settings.llm_filling_reasoning_effort or None)
-                    except AppError as repair_error:
-                        repair_error.details.setdefault("pageFailure", {key: page_failures[-1][key] for key in ("pageId", "code", "message")})
-                        raise
-                    state["drafts"][page_id] = proposal.model_dump(mode="json")
-                    state["pages"].pop(page_id, None)
-                    state["layoutValidation"].pop(page_id, None)
-                    checkpoint(state, "outline-validation")
-                validate_generated_audio(proposal.teaching, index)
-                planned = _assemble(choice, proposal, index)
-                validate_native_teaching(planned, prototype, scanned, index, proposal.textFormatting, media_planning=media_planning)
-                cached = state["pages"].get(page_id)
-                if cached:
-                    prepared = [PreparedVisual.model_validate(item) for item in cached["materials"]]
-                    records = state["imageRetrieval"].get(page_id, [])
-                    with sessions() as db:
-                        for item in prepared:
-                            _read_asset(item.reference(), db, settings)
-                else:
-                    prepared, records = _prepare_visuals(planned, index, materials, textbook, settings, sessions, allow_pending=media_planning)
-                blueprint = build_native_blueprint(planned, prototype, bindings, scanned, prepared, index, proposal.textFormatting, media_planning=media_planning)
-                blueprint_hash = fingerprint(blueprint.model_dump(mode="json"))
-                validation = state["layoutValidation"].get(page_id)
-                if not validation or validation["blueprintHash"] != blueprint_hash or validation["layoutPolicy"] != LAYOUT_POLICY:
-                    checkpoint(state, "outline-rendering")
-                    with sessions() as db:
-                        rendered = render_native_page(pptx, bindings, scanned, blueprint, db, settings, deadline=deadline)
-                    ensure_active()
-                    state["layoutValidation"][page_id] = {"pageId": page_id, "blueprintHash": blueprint_hash, "layoutPolicy": LAYOUT_POLICY, "render": rendered}
-                state["pages"][page_id] = blueprint.model_dump(mode="json")
-                state["imageRetrieval"][page_id] = records
-                state.pop("repairing", None)
-                checkpoint(state, "outline-validation")
-                planned_pages.append(planned)
-                blueprints.append(blueprint)
-                break
-            except AppError as error:
-                error.details.setdefault("pageId", page_id)
-                error.details.setdefault("pageIndex", index)
-                error.details.setdefault("templatePageId", prototype.id)
-                image_index = error.details.get("imageIndex")
-                if image_index is not None and "slotId" not in error.details:
-                    slot = next((slot for slot in prototype.slots if any(source.field == "image" and source.start <= image_index < (source.stop if source.stop is not None else 20) for source in slot.sources)), None)
-                    if slot:
-                        error.details["slotId"] = slot.id
-                log_template_failure(bindings.templateId, "outline-validation", job.attempt, {"code": error.code, "message": error.message, "details": {**error.details, "pageNumber": prototype.pageNumber, "outputPageNumber": index + 1}}, scanned)
-                record = {"pageId": page_id, "pageIndex": index, "templatePageId": prototype.id, "round": repair_attempt, "attempt": job.attempt, "code": error.code, "message": error.message, "details": error.details}
-                state["failures"].append(record)
-                page_failures.append(record)
-                last_error = error
-                checkpoint(state, "outline-repair")
-                # Source integrity/configuration failures cannot be repaired by a model.
-                if error.code not in REPAIRABLE:
-                    raise
-                if repair_attempt >= MAX_PAGE_REPAIRS:
-                    raise _repair_failure(index, prototype, error, page_failures, _regions_report(prototype, scanned, proposal), repair_attempt) from error
+    # Capture all worker inputs before concurrent checkpoints start mutating state.
+    state.pop("repairing", None)
+    state["repairingPages"] = {}
+    work = [{"pageId": plan["pageId"], "index": index, "choice": selection.pages[index].model_copy(deep=True), "plan": copy.deepcopy(plan), "prototype": prototypes[selection.pages[index].templatePageId].model_copy(deep=True), "state": _page_state(state, plan["pageId"])} for index, plan in enumerate(page_plans)]
+
+    def process_page(item, child, publish):
+        return _plan_native_page(item, child, publish, job=job, base_context=base_context, materials=materials, textbook=textbook, pptx=pptx, bindings=bindings, scanned=scanned, settings=settings, sessions=sessions, media_planning=media_planning, deadline=deadline, ensure_active=ensure_active)
+
+    def save_page(item, page_state, stage):
+        _merge_page_checkpoint(state, item["pageId"], page_state)
+        checkpoint(state, stage)
+
+    results = {}
+    for item, result in run_page_pipeline(work, settings, diagnostics, process_page, ensure_active=ensure_active, checkpoint=save_page):
+        results[item["pageId"]] = result
+    planned_pages = [results[plan["pageId"]][0] for plan in page_plans]
+    blueprints = [results[plan["pageId"]][1] for plan in page_plans]
+    for field in PAGE_STATE_FIELDS:
+        state[field] = {plan["pageId"]: state[field][plan["pageId"]] for plan in page_plans if plan["pageId"] in state[field]}
+    state.pop("repairingPages", None)
     outline = ClassroomOutline.model_validate({**selection.model_dump(mode="json", exclude={"pages"}), "pages": [page.model_dump(mode="json") for page in planned_pages]})
     preflight = NativeOutlinePreflight(schemaVersion=state["schemaVersion"], templateFingerprint=pair, outlineHash=fingerprint(outline.model_dump(mode="json")), sequence=sequence, pages=blueprints, layoutValidation=[state["layoutValidation"][page.pageId] for page in blueprints], imageRetrieval=[record for records in state["imageRetrieval"].values() for record in records])
     payload = preflight.model_dump_json().encode()

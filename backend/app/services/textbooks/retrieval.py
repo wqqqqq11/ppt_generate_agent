@@ -5,6 +5,7 @@ import hashlib
 import io
 import logging
 from functools import lru_cache
+from threading import RLock
 
 from PIL import Image
 from sqlalchemy import func, select
@@ -15,6 +16,8 @@ from app.repositories.models import Asset, TextbookImageEmbedding
 from app.services.textbooks.embedding import LocalQwenEmbedder, checked_vector
 
 logger = logging.getLogger("ppt_agent.textbooks.retrieval")
+# The process-local embedder and its processor are shared by page workers.
+_MODEL_LOCK = RLock()
 
 
 @lru_cache(maxsize=1)
@@ -23,14 +26,15 @@ def _embedder(model_dir, device):
 
 
 def warmup_textbook_model(settings):
-    embedder = _embedder(settings.textbook_model_dir, settings.textbook_embedding_device)
-    if (
-        settings.textbook_embedding_profile
-        and embedder.profile != settings.textbook_embedding_profile
-    ):
-        raise ValueError("TEXTBOOK_EMBEDDING_PROFILE 与当前本地模型不一致")
-    profile = embedder.profile
-    embedder.warmup()
+    with _MODEL_LOCK:
+        embedder = _embedder(settings.textbook_model_dir, settings.textbook_embedding_device)
+        if (
+            settings.textbook_embedding_profile
+            and embedder.profile != settings.textbook_embedding_profile
+        ):
+            raise ValueError("TEXTBOOK_EMBEDDING_PROFILE 与当前本地模型不一致")
+        profile = embedder.profile
+        embedder.warmup()
     logger.info(
         "textbook_model_ready profile=%s device=%s", profile, settings.textbook_embedding_device
     )
@@ -40,13 +44,14 @@ def retrieve_planned_visuals(db, visual_groups, snapshot, settings):
     if db.get_bind().dialect.name != "postgresql":
         raise AppError(503, "textbook_vector_db", "教材图片检索需要 PostgreSQL 与 pgvector")
     try:
-        embedder = _embedder(settings.textbook_model_dir, settings.textbook_embedding_device)
-        if embedder.profile != snapshot["profile"]:
-            raise AppError(
-                409,
-                "textbook_profile_changed",
-                "当前向量模型与素材入库版本不一致，请使用原模型环境或重新入库后新建任务",
-            )
+        with _MODEL_LOCK:
+            embedder = _embedder(settings.textbook_model_dir, settings.textbook_embedding_device)
+            if embedder.profile != snapshot["profile"]:
+                raise AppError(
+                    409,
+                    "textbook_profile_changed",
+                    "当前向量模型与素材入库版本不一致，请使用原模型环境或重新入库后新建任务",
+                )
     except (ValueError, RuntimeError, ImportError, OSError) as error:
         logger.exception("textbook_model_unavailable")
         raise AppError(
@@ -72,7 +77,8 @@ def retrieve_planned_visuals(db, visual_groups, snapshot, settings):
             query = f"{visual.subject}. {visual.query}".strip()
             if query not in cache:
                 try:
-                    vector = checked_vector(embedder.embed_text(query))
+                    with _MODEL_LOCK:
+                        vector = checked_vector(embedder.embed_text(query))
                 except Exception as error:
                     logger.exception("textbook_query_failed page=%s", index)
                     raise AppError(

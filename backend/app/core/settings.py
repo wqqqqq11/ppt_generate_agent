@@ -41,7 +41,7 @@ class Settings(BaseSettings):
     llm_json_mode: bool = False
     llm_strict_schema: bool = False
     llm_filling_reasoning_effort: Literal["", "low", "medium", "high"] = ""
-    outline_page_concurrency: int = Field(default=2, ge=1, le=4)
+    outline_page_concurrency: int = Field(default=4, ge=1, le=4)
     llm_diagnostic_max_output_bytes: int = Field(default=262144, ge=4096, le=2097152)
     llm_diagnostic_max_issues: int = Field(default=200, ge=1, le=2000)
     generation_lease_seconds: int = Field(default=1500, ge=600, le=3600)
