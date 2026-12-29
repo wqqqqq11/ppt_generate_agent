@@ -19,6 +19,7 @@ from app.schemas.generation import (
 from app.schemas.native_planning import (
     GeneratedPageTeachingPlan,
     NativePageTeachingDraft,
+    NativePageRegionRepair,
     NativeRegionRepair,
     NativeRegionValues,
 )
@@ -282,11 +283,11 @@ def page_output_contract(plan, context):
     )
 
 
-def region_output_contract(plan, context, previous, region_id):
+def region_output_contract(plan, context, previous, region_id, *, identify_region=False):
     """Constrain a patch to its actual sources and preserve sibling array indices."""
     rules = page_rules(plan, media_planning=context.get("mediaPlanning", False))
     region = plan["contract"]["regions"][region_id]
-    name = f"Region_{fingerprint({'plan': plan, 'regionId': region_id})[:12]}"
+    name = f"Region_{fingerprint({'plan': plan, 'regionId': region_id, 'identifyRegion': identify_region})[:12]}"
     visual = _visual_model(f"{name}Visual", rules, context)
     teaching = previous.teaching
     values = {"content": teaching.firstDisplay.content, "answer": teaching.answerPlan, "image": teaching.materials, "imageLabel": [item.label for item in teaching.materials]}
@@ -325,11 +326,21 @@ def region_output_contract(plan, context, previous, region_id):
         variants.append(_model(f"{name}Change{number}", NativeRegionValues, fields, supplied=supplied))
     formatting = _formatting_model(f"{name}Format", region_id, region) if region.get("richText") else None
     fields = {
-        "pageId": _constant(plan["pageId"]), "regionId": _constant(region_id),
+        "pageId": _constant(plan["pageId"]), "regionId": (_literal((region_id,)), ...) if identify_region else _constant(region_id),
         "changes": _array(_union(variants), 0, len(variants)),
         "textFormatting": (_union((formatting, type(None))), Field(default=None)) if formatting else _constant(None),
     }
     return _model(name, NativeRegionRepair, fields,
-        supplied={"pageId", "regionId", *({"textFormatting"} if formatting is None else set())},
+        supplied={"pageId", *({"regionId"} if not identify_region else set()), *({"textFormatting"} if formatting is None else set())},
         description="只修改指定区域的来源切片；texts 是该区域的新内容，不是整页数组。未返回的来源保持原样，不能移动其他区域的索引。",
     )
+
+
+def page_region_output_contract(plan, context, previous, region_ids):
+    """Expose only the permitted region variants in a single page repair call."""
+    variants = [region_output_contract(plan, context, previous, region_id, identify_region=True) for region_id in region_ids]
+    name = f"PageRepair_{fingerprint({'plan': plan, 'regionIds': region_ids})[:12]}"
+    return _model(name, NativePageRegionRepair, {
+        "pageId": _constant(plan["pageId"]),
+        "patches": _array(_union(variants), 1, len(variants)),
+    }, supplied={"pageId"}, description="一次处理当前页的全部已知几何问题。patches 每项必须以 regionId 选择允许的区域；每区至多一项，内容数组为该区域的来源切片，其他区域保持不变。")

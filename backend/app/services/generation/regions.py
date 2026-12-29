@@ -54,7 +54,7 @@ def allocate(prototype, slide, values, page_index):
     if "heading" not in bound_fields:
         values["heading"] = []
     required = {(field, i) for field, items in values.items() for i, item in enumerate(items) if item}
-    consumed, allocations = set(), {}
+    consumed, allocations, capacity_issues = set(), {}, []
     by_id = {o["id"]: o for o in slide["objects"]}
     for slot in prototype.slots:
         tokens, items = slot_items(slot, values)
@@ -79,7 +79,11 @@ def allocate(prototype, slide, values, page_index):
                 fail("native_paragraph_structure", "内容段落数量与原生段落结构不一致", expected=expected, actual=len(text_items))
             cap = capacity(obj, slot)
             if not fits_text(text_items, cap):
-                fail("native_capacity", "内容超过原生区域估算容量", sources=[f"{field}[{i}]" for field, i in tokens], capacity=cap)
+                capacity_issues.append({"code": "native_capacity", "message": "内容超过原生区域估算容量", "details": {
+                    "pageIndex": page_index, "slotId": slot.id,
+                    "region": region_feedback(slot, obj, values, prototype),
+                    "sources": [f"{field}[{i}]" for field, i in tokens], "capacity": cap,
+                }})
             allocations[slot.id] = text_items
         else:
             if len(items) > 1:
@@ -87,6 +91,9 @@ def allocate(prototype, slide, values, page_index):
             allocations[slot.id] = items
     if consumed != required:
         raise AppError(422, "native_binding_failed", "原型没有完整覆盖本页教学内容", pageIndex=page_index, sources=[f"{field}[{i}]" for field, i in sorted(required - consumed)])
+    if capacity_issues:
+        first = capacity_issues[0]
+        raise AppError(422, first["code"], first["message"], **first["details"], layoutIssues=capacity_issues)
     return allocations
 
 

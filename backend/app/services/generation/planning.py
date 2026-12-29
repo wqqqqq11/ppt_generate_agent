@@ -20,6 +20,7 @@ from app.schemas.native_planning import (
     NativeOutlinePreflight,
     NativePageTeaching,
     NativePageTeachingDraft,
+    NativePageRegionRepair,
     NativeRegionRepair,
 )
 from app.services.generation.teaching import resolve_visual
@@ -29,7 +30,7 @@ from app.services.generation.regions import blueprint_text_formatting, build_nat
 from app.services.generation.assembly import render_native_page
 from app.services.generation.allocation import ALLOCATION_POLICY, execution_prototypes
 from app.services.generation.page_drafts import generate_page_draft
-from app.services.generation.page_constraints import page_output_contract, page_rules, region_output_contract
+from app.services.generation.page_constraints import page_output_contract, page_region_output_contract, page_rules, region_output_contract
 from app.services.generation.page_pipeline import run_page_pipeline
 from app.services.generation.media import pending_media, require_materials_ready, validate_generated_audio, validate_media_activity, validate_media_intents
 from app.services.pptx.layout import LAYOUT_POLICY
@@ -43,6 +44,7 @@ logger = logging.getLogger("ppt_agent.generation.planning")
 PLANNING_SCHEMA = "native-outline/4"
 SUPPORTED_PLANNING_SCHEMAS = {"native-outline/3", PLANNING_SCHEMA}
 MAX_PAGE_REPAIRS = 3
+GEOMETRY_REPAIRABLE = {"native_capacity", "native_text_overflow", "native_text_overlap", "native_text_unmeasurable"}
 RICH_TEXT_REPAIRABLE = {"native_rich_text_required", "native_rich_text_structure", "native_rich_text_reference", "native_rich_text_mismatch"}
 REPAIRABLE = {
     "native_binding_failed", "native_capacity", "native_paragraph_structure",
@@ -91,8 +93,16 @@ REPAIR_REGION = PLAN_TEACHING + """
 图片区域修复可在同一 change 中返回 images 与 media；音频和视频区域只返回 field=audio/video 和 media。media 只包含当前区域的一项需求，以真实 slotId 关联需求，其余固定绑定由程序补齐，不改全课风格或其他区域，可调整内容、具体风格、构图和目标时长。仅改图片检索或标签时可省略 media，程序保留原需求。
 若该区域含 richText，使用本次 NativeRegionRepair 的 textFormatting 对象（不是数组）返回该 regionId 的完整片段分配；其他区域的格式不得修改。片段拼接须与 changes 生效后的该区域正文逐字一致。仅修改格式也可以，changes 可为空数组。
 当前文字、按原生分配后形成的段落、实际所需行数/高度、允许行数/高度、条数和 sources 切片均由程序提供。必须同时计算共享区域中所有来源的合计占用，参考 validationHistory 避免重复无效修复。
+repair.strategy 若列出 unchanged，表示上次改写未改变实测问题，不要只换同长度近义词或仅重新分配格式片段。垂直越界须实质减少显示行数或重复表达，水平越界须处理长词组或允许的换行，重叠须结合相邻区域占用；保持知识点、目标语言、字号和区域不变。
 measurement=native-pdf-glyphs 是原生渲染实测，优先于容量估算；即使估算 usage.fits=true，也必须解决 renderedBoundsPt/overflowPt/obstacle 给出的越界或重叠。保持字号和区域不变，重新组织该区域表达，完整保留知识点。
 只能改变允许区域中的内容。共享数组的局部切片须保持 region.sourceLimits 标明的 reservedItems 数量，程序不会移动其他区域的索引；没有后续区域占用时可在容量范围内调整条数。不能通过空字符串填洞。可以重新组织表达，完整保留全部 knowledgePoints。不能改变主要教学任务、首次显隐或其他区域，不返回整页、其他页、坐标、字号或槽位配置。"""
+
+REPAIR_PAGE_REGIONS = PLAN_TEACHING + """
+本次输出多区域补丁，覆盖前述普通生成结构：只返回本次 Schema 的 patches 数组，每项用 regionId 选择 repair.regionIds 允许的真实区域，并填写 changes 和需要的 textFormatting 对象。pageId 等固定字段由程序补齐。每个区域最多出现一次，不返回整页教学安排。
+一次解决 repair.details.layoutIssues 中本页全部已知问题，不只处理第一项。两个区域文字重叠时可修改其中一个或两个，但不能忽略该冲突。若一个区域同时越界和重叠，须一起解决。所有补丁会合并后执行完整教学校验与原生渲染；未返回的来源、protectedRegions 的内容、格式和来源索引保持不变。
+changes 中 texts 是当前区域自身的来源切片，不是整页数组；保留 sourceLimits.reservedItems，不能移动其他区域索引、填空字符串占位、删知识点、改变任务或首次显隐。共享区域的所有来源共同占用容量。richText 区域的 textFormatting 是对象而非数组，须与补丁生效后的完整区域文字逐字一致，保持原生格式和段落结构。
+layoutMeasurements 与 measurement=native-pdf-glyphs 的文字边界来自原生渲染实测，优先于 usage 估算。参考 allowedBoundsPt、renderedBoundsPt、overflowPt、obstacleBoundsPt，同时处理边界与相邻区域冲突。lineCountEstimate 只是字形分布推测的行数提示，不替代边界实测。不输出坐标、字号或修改区域配置。
+repair.strategy 提供上次修复的实测进展；若某区 unchanged，不要只换同长度近义词或仅重分配原生片段。垂直越界需要实质减少显示行数或重复表达；水平越界需要缩短不可换行的长词组、重新组织允许的换行；重叠需要结合冲突双方的文字占用一起调整。完整保留教材事实、目标语言、知识点、原生字号和质量标准。"""
 
 
 def needs_native_plan(job):
@@ -290,14 +300,13 @@ def _projection(slot, values):
     return result
 
 
-def _apply_region_repair(previous, repair, prototype, region_id, *, expected_intents=None):
+def _region_repair_data(previous, repair, prototype, region_id, data, *, expected_intents=None):
     def invalid(message, **details):
         raise AppError(422, "outline_repair_scope", message, slotId=region_id, **details)
     if repair.pageId != previous.pageId or repair.regionId != region_id:
         invalid("局部修复返回了其他页面或区域")
     slot = next(slot for slot in prototype.slots if slot.id == region_id)
     allowed = {source.field for source in slot.sources}
-    data = previous.model_dump(mode="json")
     teaching = data["teaching"]
 
     def replace_region(field, current, replacements):
@@ -351,18 +360,57 @@ def _apply_region_repair(previous, repair, prototype, region_id, *, expected_int
                 if (item.slotId, item.kind, item.objectId, item.sourceIndex, item.purpose) != expected or (item.kind, item.objectId, item.sourceIndex) != (slot.kind, slot.target.objectId, slot.sources[0].start):
                     invalid("局部修复不能改变全课媒体用途或对象绑定")
             teaching["media"] = [entry for entry in teaching.get("media", []) if entry["slotId"] != region_id] + [entry.model_dump(mode="json") for entry in change.media]
+    return data
+
+
+def _apply_region_repairs(previous, patches, prototype, region_ids, *, expected_intents=None, issues=()):
+    """Merge into a private copy and validate the whole candidate exactly once."""
+    allowed = set(region_ids)
+    patched = {patch.regionId for patch in patches}
+    first = region_ids[0]
+
+    def invalid(message, **details):
+        raise AppError(422, "outline_repair_scope", message, slotId=first, repairRegionIds=region_ids, **details)
+
+    if not patches or len(patched) != len(patches) or not patched <= allowed:
+        invalid("区域补丁必须唯一且只能覆盖本轮允许的区域")
+    slots = {slot.id: slot for slot in prototype.slots}
+    if not allowed <= slots.keys():
+        invalid("区域补丁引用了本页不存在的区域")
+    # A tail may change length, but every earlier slice keeps its indices.
+    # Reject ambiguous ownership before modifying the private candidate.
+    slices = []
+    for region_id in patched:
+        for source in slots[region_id].sources:
+            stop = source.stop if source.stop is not None else float("inf")
+            if any(field == source.field and min(stop, end) > max(source.start, start) for field, start, end in slices):
+                invalid("批量修复的来源切片存在重叠", field=source.field)
+            slices.append((source.field, source.start, stop))
+    data = previous.model_dump(mode="json")
+    for patch in patches:
+        _region_repair_data(previous, patch, prototype, patch.regionId, data, expected_intents=expected_intents)
     try:
         proposal = NativePageTeaching.model_validate(data)
     except ValidationError as error:
-        raise AppError(422, "outline_repair_invalid", "局部重设计不符合教学内容结构", slotId=region_id, issues=error.errors(include_input=False, include_context=False, include_url=False)) from error
+        raise AppError(422, "outline_repair_invalid", "局部重设计不符合教学内容结构", slotId=first, repairRegionIds=region_ids, issues=error.errors(include_input=False, include_context=False, include_url=False)) from error
     before, after = teaching_values(previous), teaching_values(proposal)
     before["mediaRequirements"], after["mediaRequirements"] = previous.teaching.media, proposal.teaching.media
     for other in prototype.slots:
-        if other.id != region_id and _projection(other, before) != _projection(other, after):
+        if other.id not in patched and _projection(other, before) != _projection(other, after):
             invalid("局部修复影响了已保留区域的内容或来源索引", affectedRegionId=other.id)
+    changed = {region_id for region_id in patched if _projection(slots[region_id], before) != _projection(slots[region_id], after)
+        or [item for item in previous.textFormatting if item.slotId == region_id] != [item for item in proposal.textFormatting if item.slotId == region_id]}
+    for issue in issues:
+        details = issue["details"]
+        if not changed.intersection({details.get("slotId"), details.get("affectedRegionId")}):
+            invalid("批量补丁遗漏了已知问题涉及的区域", unresolvedIssue=issue)
     if proposal == previous:
-        raise AppError(422, "outline_repair_invalid", "本次局部修复未改变出错区域的内容", slotId=region_id)
+        raise AppError(422, "outline_repair_invalid", "本次局部修复未改变出错区域的内容", slotId=first, repairRegionIds=region_ids)
     return proposal
+
+
+def _apply_region_repair(previous, repair, prototype, region_id, *, expected_intents=None):
+    return _apply_region_repairs(previous, [repair], prototype, [region_id], expected_intents=expected_intents)
 
 
 def _repair_failure(index, prototype, error, records, regions, count):
@@ -377,25 +425,137 @@ def _repair_failure(index, prototype, error, records, regions, count):
 
 def _failure_summary(record):
     details = record["details"]
-    summary = {key: details[key] for key in ("slotId", "objectName", "paragraphIndex", "runIndex", "availableRuns", "sources", "field", "allowedFields", "affectedRegionId", "expected", "actual", "count", "issues", "imageIndex", "subject", "retrieval", "durationWindow", "measurement", "allowedBoundsPt", "renderedBoundsPt", "overflowPt", "obstacle", "obstacleBoundsPt") if key in details}
+    summary = {key: details[key] for key in ("slotId", "objectName", "paragraphIndex", "runIndex", "availableRuns", "sources", "field", "allowedFields", "affectedRegionId", "expected", "actual", "count", "issues", "imageIndex", "subject", "retrieval", "durationWindow", "measurement", "allowedBoundsPt", "renderedBoundsPt", "overflowPt", "obstacle", "obstacleBoundsPt", "lineCountEstimate", "layoutIssues", "layoutMeasurements", "layoutProgress", "repairRegionIds", "repairIssues", "unresolvedIssue") if key in details}
     if details.get("region", {}).get("usage"):
         summary["usage"] = details["region"]["usage"]
+    # Keep full evidence in the checkpoint, but do not repeat complete region
+    # contracts and text formatting inside every issue in the model context.
+    for field in ("layoutIssues", "repairIssues"):
+        if field in summary:
+            summary[field] = [{"code": issue["code"], "message": issue["message"], "details": {
+                **{key: value for key, value in issue["details"].items() if key != "region" and key != "capacity"},
+                **({"usage": issue["details"]["region"]["usage"]} if issue["details"].get("region", {}).get("usage") else {}),
+            }} for issue in summary[field]]
+    if "layoutMeasurements" in summary:
+        targets = {region_id for issue in details.get("layoutIssues", []) for region_id in (issue["details"].get("slotId"), issue["details"].get("affectedRegionId"))}
+        summary["layoutMeasurements"] = [item for item in summary["layoutMeasurements"] if item["slotId"] in targets]
     return {"code": record["code"], "message": record["message"], "round": record["round"], "details": summary}
 
 
-def _repair_context(base_context, page_plan, proposal, failures, regions, region_id, repair_attempt):
+def _geometry_issues(error):
+    issues = error.details.get("layoutIssues") or error.details.get("repairIssues")
+    if issues:
+        return issues if all(issue["code"] in GEOMETRY_REPAIRABLE for issue in issues) else []
+    if error.code in GEOMETRY_REPAIRABLE:
+        return [{"code": error.code, "message": error.message, "details": error.details}]
+    return []
+
+
+def _repair_region_ids(error, regions):
+    requested = error.details.get("repairRegionIds")
+    if requested:
+        return list(dict.fromkeys(requested)) if all(region_id in regions for region_id in requested) else []
+    issues = _geometry_issues(error)
+    if not issues:
+        return []
+    targets = list(dict.fromkeys(region_id for issue in issues for region_id in
+        (issue["details"].get("slotId"), issue["details"].get("affectedRegionId")) if region_id is not None))
+    return targets if targets and all(region_id in regions for region_id in targets) else []
+
+
+def _same_layout(first, second):
+    """Diagnostic comparison only; does not change any acceptance threshold."""
+    if isinstance(first, (float, int)) and isinstance(second, (float, int)):
+        return abs(first - second) <= .1
+    if isinstance(first, dict) and isinstance(second, dict):
+        return first.keys() == second.keys() and all(_same_layout(value, second[key]) for key, value in first.items())
+    if isinstance(first, list) and isinstance(second, list):
+        return len(first) == len(second) and all(_same_layout(a, b) for a, b in zip(first, second, strict=True))
+    return first == second
+
+
+def _layout_progress(failures, issues, measurements):
+    history = [record for record in reversed(failures) if record["details"].get("layoutIssues")]
+    if not history:
+        return []
+    capacity_only = bool(issues) and all(issue["code"] == "native_capacity" for issue in issues)
+    # An intervening capacity failure has no new native measurement. Compare
+    # the next render to the last render, not to that estimate-only failure.
+    previous = next((record for record in history if
+        all(issue["code"] == "native_capacity" for issue in record["details"]["layoutIssues"]) == capacity_only), history[0])
+
+    def snapshot(items, reports):
+        result = {report["slotId"]: {key: report[key] for key in ("renderedBoundsPt", "allowedBoundsPt", "overflowPt", "lineCountEstimate") if key in report} for report in reports}
+        signatures = {}
+        for issue in items:
+            details = issue["details"]
+            signature = {key: details[key] for key in ("slotId", "affectedRegionId", "obstacle", "text") if key in details}
+            signature["code"] = issue["code"]
+            if issue["code"] == "native_text_overflow":
+                # Shorter wording can change the width while retaining exactly
+                # the same excessive line. Compare the failing dimensions.
+                signature["overflowPt"] = details["overflowPt"]
+            elif issue["code"] == "native_text_overlap":
+                actual = details.get("renderedBoundsPt")
+                obstacle = details.get("obstacleBoundsPt") or details.get("obstacle", {}).get("boundsPt")
+                if actual is not None and obstacle is not None:
+                    signature["intersectionPt"] = [max(actual[0], obstacle[0]), max(actual[1], obstacle[1]), min(actual[2], obstacle[2]), min(actual[3], obstacle[3])]
+            elif issue["code"] == "native_capacity":
+                usage = details.get("region", {}).get("usage", {})
+                signature["usage"] = {key: usage.get(key) for key in ("requiredLines", "requiredHeightPt", "excessLines", "excessHeightPt")}
+            for region_id in (details.get("slotId"), details.get("affectedRegionId")):
+                if region_id:
+                    signatures.setdefault(region_id, []).append(signature)
+            if issue["code"] == "native_capacity":
+                result[details["slotId"]] = {"usage": details.get("region", {}).get("usage", {})}
+        return result, signatures
+
+    before, old_issues = snapshot(previous["details"]["layoutIssues"], previous["details"].get("layoutMeasurements", []))
+    after, new_issues = snapshot(issues, measurements)
+    # Capacity checks have not reached the renderer. Absence of a native issue
+    # at this point does not prove that a previously measured problem is fixed.
+    progress = []
+    for region_id in dict.fromkeys([*old_issues, *new_issues]):
+        if region_id not in new_issues:
+            status = "not-measured" if capacity_only else "resolved"
+        elif region_id not in old_issues:
+            status = "new"
+        elif _same_layout(old_issues[region_id], new_issues[region_id]):
+            status = "unchanged"
+        else:
+            status = "changed"
+        progress.append({"regionId": region_id, "status": status, "previous": before.get(region_id), "current": after.get(region_id)})
+    return progress
+
+
+def _repair_context(base_context, page_plan, proposal, failures, regions, region_id, repair_attempt, *, region_ids=None):
     plan = copy.deepcopy(page_plan)
     protected = []
     current = regions
-    if region_id is not None:
-        plan["contract"]["regions"] = {region_id: plan["contract"]["regions"][region_id]}
-        current = {region_id: regions[region_id]}
-        protected = [{"regionId": key, "purpose": region["purpose"], "sources": region["sources"], "currentSources": [{"field": item["field"], "index": item["index"]} for item in region["currentSources"]]} for key, region in regions.items() if key != region_id]
+    targets = region_ids or ([region_id] if region_id is not None else [])
+    if targets:
+        plan["contract"]["regions"] = {key: plan["contract"]["regions"][key] for key in targets}
+        current = {key: regions[key] for key in targets}
+        protected = [{"regionId": key, "purpose": region["purpose"], "sources": region["sources"], "currentSources": [{"field": item["field"], "index": item["index"]} for item in region["currentSources"]]} for key, region in regions.items() if key not in targets]
+    progress = next((record["details"]["layoutProgress"] for record in reversed(failures) if record["details"].get("layoutProgress")), [])
+    failure = _failure_summary(failures[-1])
+    if failure["details"].get("repairIssues") and not failure["details"].get("layoutIssues"):
+        failure["details"]["layoutIssues"] = failure["details"]["repairIssues"]
+    history = []
+    for record in failures[-(MAX_PAGE_REPAIRS + 1):]:
+        item = _failure_summary(record)
+        # The current issue list and before/after measurements are already in
+        # repair. Retain historical failures without duplicating all reports.
+        item["details"].pop("layoutMeasurements", None)
+        item["details"].pop("layoutProgress", None)
+        history.append(item)
     return {
         **base_context, "pagePlans": [plan], "previousTeaching": proposal.model_dump(mode="json"),
-        "repair": {**_failure_summary(failures[-1]), "pageId": proposal.pageId, "regionId": region_id, "round": repair_attempt, "maxRounds": MAX_PAGE_REPAIRS},
+        "repair": {**failure, "pageId": proposal.pageId, "regionId": region_id, "regionIds": targets, "round": repair_attempt, "maxRounds": MAX_PAGE_REPAIRS,
+            "strategy": {"measurements": progress, "unchangedRegionIds": [item["regionId"] for item in progress if item["status"] == "unchanged" and item["regionId"] in targets],
+                "instruction": "无进展区域须改变表达组织和实际行数，结合冲突双方处理；不能仅同义改写或重分配格式。保留知识点、原生字号、区域和首次显隐。"}},
         "regions": current, "protectedRegions": protected,
-        "validationHistory": [_failure_summary(record) for record in failures[-(MAX_PAGE_REPAIRS + 1):]],
+        "validationHistory": history,
     }
 
 
@@ -450,14 +610,27 @@ def _plan_native_page(work, diagnostics, checkpoint, *, job, base_context, mater
                 regions = _regions_report(prototype, scanned, proposal)
                 region_id = last_error.details.get("slotId")
                 regional = region_id in regions and (last_error.code in {"native_capacity", "native_paragraph_structure", "native_binding_failed", "template_material_unbound", "native_material_source", "native_media_plan", "native_media_duration", "outline_repair_scope", "outline_repair_invalid", "native_text_overflow", "native_text_overlap", "native_text_unmeasurable", "native_image_empty"} or last_error.code in RICH_TEXT_REPAIRABLE)
+                region_ids = _repair_region_ids(last_error, regions) if regional else []
+                if regional and not region_ids:
+                    region_ids = [region_id]
+                if region_ids:
+                    region_id = region_ids[0]
+                geometry_issues = _geometry_issues(last_error)
                 target = regions[region_id] if regional else None
-                state["repairing"] = {"pageId": page_id, "pageNumber": index + 1, "regionId": region_id if regional else None, "regionName": (target.get("purpose") or target["name"]) if target else "教学安排", "round": repair_attempt, "maxRounds": MAX_PAGE_REPAIRS}
+                region_name = f"{len(region_ids)} 个教学区域" if len(region_ids) > 1 else (target.get("purpose") or target["name"]) if target else "教学安排"
+                state["repairing"] = {"pageId": page_id, "pageNumber": index + 1, "regionId": region_id if regional else None, "regionIds": region_ids, "regionName": region_name, "round": repair_attempt, "maxRounds": MAX_PAGE_REPAIRS}
                 state["repairCounts"][page_id] = state["repairCounts"].get(page_id, 0) + 1
                 checkpoint(state, "outline-repair")
-                logger.warning("outline_region_repair page_id=%s region_id=%s round=%s code=%s", page_id, region_id, repair_attempt, last_error.code)
-                repair_context = _repair_context(base_context, page_plan, proposal, page_failures, regions, region_id if regional else None, repair_attempt)
+                logger.warning("outline_region_repair page_id=%s region_id=%s region_ids=%s round=%s code=%s issue_count=%s", page_id, region_id, region_ids, repair_attempt, last_error.code, len(geometry_issues))
+                repair_context = _repair_context(base_context, page_plan, proposal, page_failures, regions, region_id if regional else None, repair_attempt, region_ids=region_ids)
                 try:
-                    if regional:
+                    if regional and len(region_ids) > 1:
+                        output_contract = page_region_output_contract(page_plan, base_context, proposal, region_ids)
+                        patch = generate_json(settings, NativePageRegionRepair, REPAIR_PAGE_REGIONS, repair_context, model=job.model, endpoint=job.endpoint, deadline=deadline, diagnostics=diagnostics, reasoning_effort=settings.llm_filling_reasoning_effort or None, output_contract=output_contract)
+                        if patch.pageId != proposal.pageId:
+                            raise AppError(422, "outline_repair_scope", "批量修复返回了其他页面", slotId=region_id)
+                        proposal = _apply_region_repairs(proposal, patch.patches, prototype, region_ids, expected_intents=choice.mediaUses, issues=geometry_issues)
+                    elif regional:
                         output_contract = region_output_contract(page_plan, base_context, proposal, region_id)
                         patch = generate_json(settings, NativeRegionRepair, REPAIR_REGION, repair_context, model=job.model, endpoint=job.endpoint, deadline=deadline, diagnostics=diagnostics, reasoning_effort=settings.llm_filling_reasoning_effort or None, output_contract=output_contract)
                         proposal = _apply_region_repair(proposal, patch, prototype, region_id, expected_intents=choice.mediaUses)
@@ -466,6 +639,11 @@ def _plan_native_page(work, diagnostics, checkpoint, *, job, base_context, mater
                         proposal = generate_json(settings, NativePageTeachingDraft, REPAIR_TEACHING, repair_context, model=job.model, endpoint=job.endpoint, deadline=deadline, diagnostics=diagnostics, reasoning_effort=settings.llm_filling_reasoning_effort or None, output_contract=output_contract)
                 except AppError as repair_error:
                     repair_error.details.setdefault("pageFailure", {key: page_failures[-1][key] for key in ("pageId", "code", "message")})
+                    if regional:
+                        repair_error.details.setdefault("slotId", region_id)
+                        repair_error.details["repairRegionIds"] = region_ids
+                        if geometry_issues:
+                            repair_error.details["repairIssues"] = geometry_issues
                     raise
                 state["drafts"][page_id] = proposal.model_dump(mode="json")
                 state["pages"].pop(page_id, None)
@@ -491,6 +669,11 @@ def _plan_native_page(work, diagnostics, checkpoint, *, job, base_context, mater
                 with sessions() as db:
                     rendered = render_native_page(pptx, bindings, scanned, blueprint, db, settings, deadline=deadline)
                 ensure_active()
+                measurements = [report for layout in rendered.get("layout", []) for report in layout.get("textRegions", [])]
+                progress = _layout_progress(page_failures, [], measurements)
+                if progress:
+                    rendered["repairProgress"] = progress
+                    logger.info("outline_geometry_progress page_id=%s result=passed progress=%s", page_id, json.dumps(progress, ensure_ascii=False))
                 state["layoutValidation"][page_id] = {"pageId": page_id, "blueprintHash": blueprint_hash, "layoutPolicy": LAYOUT_POLICY, "render": rendered}
             state["pages"][page_id] = blueprint.model_dump(mode="json")
             state["imageRetrieval"][page_id] = records
@@ -506,6 +689,10 @@ def _plan_native_page(work, diagnostics, checkpoint, *, job, base_context, mater
                 slot = next((slot for slot in prototype.slots if any(source.field == "image" and source.start <= image_index < (source.stop if source.stop is not None else 20) for source in slot.sources)), None)
                 if slot:
                     error.details["slotId"] = slot.id
+            if error.details.get("layoutIssues"):
+                error.details["proposalHash"] = fingerprint(proposal.model_dump(mode="json"))
+                error.details["layoutProgress"] = _layout_progress(page_failures, error.details["layoutIssues"], error.details.get("layoutMeasurements", []))
+                logger.warning("outline_geometry_progress page_id=%s issue_count=%s progress=%s", page_id, len(error.details["layoutIssues"]), json.dumps(error.details["layoutProgress"], ensure_ascii=False))
             log_template_failure(bindings.templateId, "outline-validation", job.attempt, {"code": error.code, "message": error.message, "details": {**error.details, "pageNumber": prototype.pageNumber, "outputPageNumber": index + 1}}, scanned)
             record = {"pageId": page_id, "pageIndex": index, "templatePageId": prototype.id, "round": repair_attempt, "attempt": job.attempt, "code": error.code, "message": error.message, "details": error.details}
             state["failures"].append(record)
@@ -513,7 +700,7 @@ def _plan_native_page(work, diagnostics, checkpoint, *, job, base_context, mater
             last_error = error
             checkpoint(state, "outline-repair")
             # Source integrity/configuration failures cannot be repaired by a model.
-            if error.code not in REPAIRABLE:
+            if error.code not in REPAIRABLE or any(issue["code"] not in REPAIRABLE for issue in error.details.get("layoutIssues", [])):
                 raise
             if repair_attempt >= MAX_PAGE_REPAIRS:
                 raise _repair_failure(index, prototype, error, page_failures, _regions_report(prototype, scanned, proposal), repair_attempt) from error

@@ -136,6 +136,19 @@ class NativeRegionRepair(Model):
         return self
 
 
+class NativePageRegionRepair(Model):
+    pageId: Id
+    patches: list[NativeRegionRepair] = Field(min_length=1, max_length=200)
+
+    @model_validator(mode="after")
+    def unique_regions(self):
+        if any(patch.pageId != self.pageId for patch in self.patches):
+            raise ValueError("同一轮区域修复只能修改当前页")
+        if len({patch.regionId for patch in self.patches}) != len(self.patches):
+            raise ValueError("同一区域只能提交一次补丁")
+        return self
+
+
 class NativePageEvidence(Model):
     pageId: Id
     citations: list[SourceQuote] = Field(default_factory=list, max_length=5)
