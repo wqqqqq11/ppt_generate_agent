@@ -13,6 +13,16 @@ Nonempty = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1,
 MIN_PAGES = 3
 MAX_PAGES = 200
 
+# Shared by persisted-plan validation and page-specific generation contracts.
+ACTIVITY_TASK_TYPES = {
+    "cover": ("introduce",), "observe": ("observe", "read-aloud"),
+    "model": ("demonstrate", "read-aloud"), "explain": ("explain", "demonstrate"),
+    "guided-practice": ("practice",), "pair-practice": ("practice", "discuss"),
+    "check": ("check",), "summary": ("summarize",),
+}
+DIRECT_DISPLAY_TASK_TYPES = frozenset({"introduce", "demonstrate", "read-aloud", "explain", "discuss", "summarize"})
+DIRECT_DISPLAY_ACTIVITIES = frozenset({"cover", "model", "summary"})
+
 
 class TextbookSelection(Model):
     libraryId: Annotated[str, StringConstraints(pattern=r"^[a-f0-9]{64}$")]
@@ -183,7 +193,7 @@ class PageTeachingPlan(Model):
         if any(visual.assetKey for visual in self.materials):
             raise ValueError("大纲不填写 assetKey，教学图片由服务端在固定来源中绑定")
         labels = [visual.label for visual in self.materials if visual.label]
-        if self.taskType in {"introduce", "demonstrate", "read-aloud", "explain", "discuss", "summarize"} and self.answerReveal:
+        if self.taskType in DIRECT_DISPLAY_TASK_TYPES and self.answerReveal:
             raise ValueError("导入、示范、跟读、讲解、开放交流和总结直接展示内容，不设置答案揭示")
         if not self.answerReveal and (self.answerPlan or self.labelVisibility == "answer"):
             raise ValueError("不揭示答案的页面必须清空 answerPlan，图片标签首次显示")
@@ -276,18 +286,12 @@ class ClassroomPlannedPage(OutlinePage):
 
     @model_validator(mode="after")
     def consistent_presentation(self):
-        if self.activityType in {"cover", "model", "summary"} and self.teaching.answerReveal:
+        if self.activityType in DIRECT_DISPLAY_ACTIVITIES and self.teaching.answerReveal:
             raise ValueError("封面、示范和总结不设置答案揭示")
         revealed = self.teaching.answerPlan + ([item.label for item in self.teaching.materials if item.label] if self.teaching.labelVisibility == "answer" else [])
         if self.teaching.answerReveal and answer_is_visible(revealed, [self.title]):
             raise ValueError("页面标题不能直接给出待揭示答案")
-        allowed = {
-            "cover": {"introduce"}, "observe": {"observe", "read-aloud"},
-            "model": {"demonstrate", "read-aloud"}, "explain": {"explain", "demonstrate"},
-            "guided-practice": {"practice"}, "pair-practice": {"practice", "discuss"},
-            "check": {"check"}, "summary": {"summarize"},
-        }
-        if self.teaching.taskType not in allowed[self.activityType]:
+        if self.teaching.taskType not in ACTIVITY_TASK_TYPES[self.activityType]:
             raise ValueError("主要教学任务必须与活动类别一致，跟读或示范不能混成等待作答的任务")
         return self
 

@@ -72,6 +72,7 @@ def generate_json(
     deadline=None,
     diagnostics: ModelDiagnostics | None = None,
     reasoning_effort=None,
+    output_contract=None,
 ):
     started = perf_counter()
     diagnostics = diagnostics if diagnostics is not None else standalone_diagnostics(settings)
@@ -88,6 +89,7 @@ def generate_json(
             diagnostics=diagnostics,
             call_id=call_id,
             reasoning_effort=reasoning_effort,
+            output_contract=output_contract,
         )
         logger.info(
             "model_output_validated contract=%s duration_ms=%s",
@@ -118,9 +120,11 @@ def _generate_json(
     diagnostics: ModelDiagnostics,
     call_id: str,
     reasoning_effort=None,
+    output_contract=None,
 ):
     require_model(settings)
-    schema = json.dumps(contract.model_json_schema(), ensure_ascii=False)
+    request_contract = output_contract if output_contract is not None else contract
+    schema = json.dumps(request_contract.model_json_schema(), ensure_ascii=False)
     messages: list[ChatCompletionMessageParam] = [
         {
             "role": "system",
@@ -130,7 +134,7 @@ def _generate_json(
         },
         {"role": "user", "content": json.dumps(user, ensure_ascii=False)},
     ]
-    if model_context_bytes(contract, user) > MODEL_CONTEXT_MAX_BYTES:
+    if model_context_bytes(request_contract, user) > MODEL_CONTEXT_MAX_BYTES:
         raise AppError(422, "context_limit", "资料与需求超过本轮上下文预算，请拆分或缩小资料范围")
     original_messages = messages.copy()
     max_attempts = settings.llm_schema_retries + 1
@@ -173,7 +177,7 @@ def _generate_json(
                     model=model,
                     messages=messages,
                     max_tokens=settings.llm_max_tokens,
-                    response_format=response_format(settings, contract),
+                    response_format=response_format(settings, request_contract),
                     reasoning_effort=reasoning_effort or omit,
                 )
             except APITimeoutError:
@@ -211,7 +215,9 @@ def _generate_json(
             if content.startswith("```"):
                 content = content.split("\n", 1)[-1].rsplit("```", 1)[0].strip()
             try:
-                return contract.model_validate_json(content)
+                output = request_contract.model_validate_json(content)
+                # Keep durable/API contracts independent of per-page models.
+                return contract.model_validate(output.model_dump(mode="json")) if output_contract is not None else output
             except ValidationError as error:
                 diagnostics.record_schema_failure(
                     call_id=call_id,

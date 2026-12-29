@@ -113,6 +113,12 @@ def native_regions(prototype, scanned, *, media_planning=False):
             "allowParagraphChange": slot.allowParagraphChange,
             "paragraphCount": 1 if slot.target.paragraph is not None else len(objects_by_id[slot.target.objectId]["paragraphs"]),
             "allowLineBreaks": slot.target.run is None,
+            **({"textStructure": {
+                "targetParagraph": slot.target.paragraph, "targetRun": slot.target.run,
+                "inheritParagraph": slot.inheritParagraph,
+                "runCounts": objects_by_id[slot.target.objectId]["runCounts"],
+                "uniformRuns": objects_by_id[slot.target.objectId]["uniformRuns"],
+            }} if slot.kind == "text" and objects_by_id[slot.target.objectId].get("richText") else {}),
             **capacity(objects_by_id[slot.target.objectId], slot),
         }
         for slot in prototype.slots
@@ -203,6 +209,7 @@ def build_native_blueprint(planned, prototype, bindings, scanned, prepared, inde
     # Keep confirmed preflights readable across this orchestration update.
     for region in regions.values():
         region.pop("sourceLimits", None)
+        region.pop("textStructure", None)
     for item in text_formatting or []:
         regions[item.slotId]["textFormatting"] = item.model_dump(mode="json")["paragraphs"]
     return NativeBlueprint(pageId=f"p{index + 1}", pageIndex=index, title=planned.title, activityType=planned.activityType, teaching=planned.teaching, templateId=bindings.templateId, templateFingerprint=package_fingerprint, layoutId=prototype.id, prototype=prototype, regions=regions, materials=prepared, mediaPlanning=media_planning, pendingMedia=pending, mediaAssets=list(media_assets))
