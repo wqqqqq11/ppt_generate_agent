@@ -976,7 +976,7 @@ export interface components {
             style: string;
             composition?: string;
             targetDurationSeconds?: number | null;
-            audioMode?: "music" | "song" | null;
+            audioMode?: "music" | "song" | "speech" | "dialogue" | null;
             lyrics?: string;
             soundscape?: string;
             music?: string;

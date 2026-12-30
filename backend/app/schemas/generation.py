@@ -130,7 +130,7 @@ class PlannedMedia(MediaIntent):
     style: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=500)]
     composition: Annotated[str, StringConstraints(max_length=500)] = ""
     targetDurationSeconds: int | None = Field(default=None, ge=1, le=360)
-    audioMode: Literal["music", "song"] | None = None
+    audioMode: Literal["music", "song", "speech", "dialogue"] | None = None
     lyrics: Annotated[str, StringConstraints(max_length=3000)] = ""
     soundscape: Annotated[str, StringConstraints(max_length=500)] = ""
     music: Annotated[str, StringConstraints(max_length=500)] = ""
@@ -148,29 +148,25 @@ class PlannedMedia(MediaIntent):
             if self.audioMode or self.lyrics:
                 raise ValueError("视频使用 soundscape 和 music，不填写音乐生成模式或歌词")
         if self.kind == "audio":
-            if re.search(r"\btts\b|语音合成|文本转语音|朗读录音|对白录音|\btext[- ]to[- ]speech\b", f"{self.purpose} {self.content}", re.I):
-                raise ValueError("音乐生成不能承担 TTS、朗读或对白录音需求")
             if self.audioMode is None:
-                raise ValueError("音频须明确为音乐或歌曲；当前没有 TTS 或对白生成能力")
-            if self.audioMode == "song" and not self.lyrics.strip():
-                raise ValueError("歌曲必须明确歌词")
-            if self.audioMode == "music" and self.lyrics.strip():
-                raise ValueError("纯音乐不安排人声歌词")
+                raise ValueError("音频须明确为纯音乐、歌曲、朗读或对白")
+            if self.audioMode in {"song", "speech", "dialogue"} and not self.lyrics.strip():
+                raise ValueError("歌曲、朗读和对白必须提供完整歌词或实际说话文本")
             if self.composition or self.soundscape or self.music:
-                raise ValueError("音乐和歌曲使用 content/style/lyrics，不填写画面或视频声音参数")
+                raise ValueError("音频使用 content/style/lyrics，不填写画面或视频声音参数")
         return self
 
 
 class GeneratedMediaPlan(PlannedMedia):
     """Current model output contract; PlannedMedia also reads historical plans."""
 
-    audioMode: Literal["song"] | None = Field(default=None, description="动态音频仅支持带人声和完整歌词的教学歌曲，使用 song；不规划纯音乐、无歌词伴奏、TTS、朗读或对白。图片和视频为 null。")
-    lyrics: Annotated[str, StringConstraints(max_length=3000)] = Field(default="", description="音频必须提供实际演唱的完整教学歌词，不用占位歌词或纯音乐标记；图片和视频为空。")
+    audioMode: Literal["speech", "dialogue"] | None = Field(default=None, description="新音频仅选择 speech 自然朗读或 dialogue 自然对白，不生成纯音乐、歌曲或吟诵；图片和视频为 null。")
+    lyrics: Annotated[str, StringConstraints(max_length=3000)] = Field(default="", description="speech 填准确的逐句朗读原文，dialogue 填含说话人标记的逐句台词；必须提供实际说话文本，不填写歌词或纯音乐要求；图片和视频为空。")
 
     @model_validator(mode="after")
-    def sung_content(self):
+    def spoken_content(self):
         if self.kind == "audio" and re.fullmatch(r"\[?(?:instrumental|no vocals|纯音乐|无歌词|纯伴奏)\]?", self.lyrics.strip(), re.I):
-            raise ValueError("教学歌曲须提供实际演唱的歌词，不能使用纯音乐标记代替")
+            raise ValueError("朗读和对白须提供实际说话文本，不能使用纯音乐标记代替")
         return self
 
 

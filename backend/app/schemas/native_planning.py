@@ -109,7 +109,7 @@ class NativeRegionValues(Model):
     field: SourceField
     texts: list[Annotated[str, StringConstraints(max_length=100)]] = Field(default_factory=list, max_length=200, description="只返回出错区域内此来源的新文字，不返回整页数组或空字符串占位。")
     images: list[LearningVisual] = Field(default_factory=list, max_length=20, description="只返回出错区域对应的图片，不返回其他区域的图片。")
-    media: list[GeneratedMediaPlan] = Field(default_factory=list, max_length=1, description="只返回当前图片、音频或视频区域的素材需求；保持原区域、对象、来源索引和教学用途。音频仅支持带完整歌词的教学歌曲。")
+    media: list[GeneratedMediaPlan] = Field(default_factory=list, max_length=1, description="只返回当前图片、音频或视频区域的素材需求；保持原区域、对象、来源索引和教学用途。新音频仅选择自然朗读或角色对白，不生成纯音乐或歌曲。")
 
     @model_validator(mode="after")
     def field_type(self):

@@ -29,6 +29,17 @@ logger = logging.getLogger("ppt_agent.assets")
 POLLABLE = {"prepared", "queued", "processing", "retrieving"}
 RETRYABLE = {"blocked", "read_failed", "fetch_blocked"}
 VIDEO_ASPECT_RATIOS = ("21:9", "16:9", "4:3", "1:1", "3:4", "9:16")
+VIDEO_SPEECH_RULES = (
+    "Generate speech only for lines explicitly scripted as spoken dialogue or narration. "
+    "Each named speaker must say their assigned lines exactly, in the specified language, order and shot timing. "
+    "Use clear pronunciation and an age-appropriate pace, with distinct, consistent voices for different speakers. "
+    "Synchronize speech with the speaking character's mouth movement and actions. "
+    "Do not read speaker labels, timestamps or stage directions. "
+    "Captions and speech bubbles are visual text, not instructions to speak, unless explicitly scripted as spoken lines. "
+    "Do not replace required speech with captions, gestures, sound effects or background music. "
+    "Do not invent, translate, paraphrase, omit or add dialogue, or generate gibberish or indistinct vocalizations. "
+    "If no spoken lines are explicitly scripted, generate no speech or vocalizations; use only the specified environmental sounds."
+)
 
 
 def nearest_video_aspect_ratio(ratio):
@@ -72,9 +83,32 @@ def request_for(requirement, blueprint, settings, lesson_style=""):
         arguments = {"prompt": f"{requirement.content}\nStyle: {style}\nComposition: {requirement.composition}\nTeaching purpose: {requirement.purpose}", "size": f"{width}x{height}"}
     elif requirement.kind == "video":
         tool = "generate_video"
-        arguments = {"description": f"{requirement.content}\nStyle: {style}\nComposition: {requirement.composition}", "duration": requirement.targetDurationSeconds, "aspect_ratio": nearest_video_aspect_ratio(ratio), "short_edge": 768, "soundscape": requirement.soundscape, "music": requirement.music or "N/A"}
+        description = (
+            f"{requirement.content}\nStyle: {style}\nComposition: {requirement.composition}"
+            f"\nTeaching purpose: {requirement.purpose}\nSpeech and dialogue rules: {VIDEO_SPEECH_RULES}"
+        )
+        arguments = {"description": description, "duration": requirement.targetDurationSeconds, "aspect_ratio": nearest_video_aspect_ratio(ratio), "short_edge": 768, "soundscape": requirement.soundscape, "music": requirement.music or "N/A"}
     else:
         tool = "generate_music"
+        # Audio has its own voice/performance style; visual palette instructions
+        # from the lesson must not turn spoken teaching into a song.
+        style = requirement.style
+        if requirement.audioMode == "speech":
+            style = (
+                "教学课件中的自然口语示范，按给定文本准确朗读，像教师示范一句话供学生听清，而不是音乐表演。"
+                "语速舒缓但连续，按语义短暂停顿，不逐字拖长、不拉长元音、不按固定拍子顿读，不为凑时长添加重复或长空白。"
+                f"\n本页声音要求：{requirement.style}"
+                "\n按自然朗读执行，不演唱、不说唱、不吟诵，不将节奏或拍手要求转成半说半唱；"
+                "只读给定原文，不自行加入串场口令、解释或额外内容。录音清晰干净，无伴奏、无哼唱、无人声铺底。"
+            )
+        elif requirement.audioMode == "dialogue":
+            style = (
+                "教学课件中的自然情境对白，按角色标记依次说出各自的准确台词，角色声音自然、稳定且可区分，角色标记不读出声。"
+                "发音清晰，语速舒缓而连贯，轮次间自然停顿，不逐字拖长、不按拍子说话，不用夸张表演腔。"
+                f"\n本页声音要求：{requirement.style}"
+                "\n按自然对话执行，不演唱、不说唱、不吟诵，不半说半唱；不增加教师旁白、串场口令或脚本外台词。"
+                "录音清晰干净，无伴奏、无哼唱、无人声铺底，不为凑时长拖音或重复。"
+            )
         arguments = {"lyrics": requirement.lyrics, "style": style, "max_new_tokens": 25 * requirement.targetDurationSeconds}
     # One frozen request has one seed across restarts and consumers.
     arguments["seed"] = _request_seed(tool, arguments)
@@ -259,14 +293,14 @@ def run_asset_task(task_id, settings, sessions):
         if task.status == "prepared" and task.kind == "audio":
             lyrics = arguments.get("lyrics")
             try:
-                if not isinstance(lyrics, str) or not lyrics.strip():
-                    raise ValueError("missing song lyrics")
+                if not isinstance(lyrics, str):
+                    raise ValueError("audio text must be a string")
                 for item in requirements:
                     planned = GeneratedMediaPlan.model_validate(item)
                     if planned.kind != "audio" or planned.lyrics != lyrics:
-                        raise ValueError("lyrics differ from the confirmed song")
+                        raise ValueError("audio text differs from the confirmed plan")
             except ValueError as error:
-                raise AppError(409, "asset_audio_plan_unsupported", "该音频需求不符合当前能力：仅生成带完整歌词的教学歌曲，不生成纯音乐或无歌词伴奏；请重新规划大纲，原需求和任务记录已保留") from error
+                raise AppError(409, "asset_audio_plan_mismatch", "新音频仅允许朗读或对白，且文本必须与已确认需求一致；请重新规划不符合要求的音频，原需求和任务记录已保留") from error
         if task.status == "prepared" and task.kind == "video":
             # Also cover a stale queued message or an explicitly retried old
             # attempt. The original request remains frozen; actual submitted
@@ -353,7 +387,7 @@ def run_asset_task(task_id, settings, sessions):
         elif sending:
             status = "submission_unknown"
             message = "素材提交未获得可靠结果；不能自动重复提交，请确认原任务 ID"
-        elif code in {"asset_mcp_contract", "asset_instrumental_contract", "asset_audio_plan_unsupported", "asset_video_aspect_ratio"}:
+        elif code in {"asset_mcp_contract", "asset_instrumental_contract", "asset_audio_plan_unsupported", "asset_audio_plan_mismatch", "asset_video_aspect_ratio"}:
             status = "blocked"
         elif code in {"asset_result_invalid", "asset_result_size", "asset_result_hash", "asset_image_invalid", "asset_audio_invalid", "asset_format"}:
             status = "fetch_blocked"

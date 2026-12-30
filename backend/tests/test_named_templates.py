@@ -109,8 +109,8 @@ def test_media_duration_uses_explicit_native_window_and_preserves_unknown_durati
     validate_media_plan(teaching, prototype, 0)
 
 
-@pytest.mark.parametrize("mode,lyrics", [("music", ""), ("song", ""), ("song", "   "), ("song", "[Instrumental]"), ("tts", "Hello! Hi!")])
-def test_current_page_and_region_contracts_reject_instrumental_or_unsupported_audio(mode, lyrics):
+@pytest.mark.parametrize("mode,lyrics", [("music", ""), ("song", "Hello! Hi!"), ("song", ""), ("song", "   "), ("song", "[Instrumental]"), ("speech", ""), ("dialogue", ""), ("speech", "[Instrumental]"), ("tts", "Hello! Hi!")])
+def test_current_page_and_region_contracts_reject_missing_vocal_text_or_unknown_mode(mode, lyrics):
     from pydantic import ValidationError
     from app.schemas.native_planning import NativePageTeachingDraft, NativeRegionRepair
 
@@ -121,17 +121,34 @@ def test_current_page_and_region_contracts_reject_instrumental_or_unsupported_au
         NativeRegionRepair(pageId="p1", regionId="slot_1", changes=[{"field": "audio", "media": [media]}])
 
 
-def test_historical_instrumental_plan_is_readable_but_cannot_reenter_current_planning():
+def test_historical_instrumental_plan_remains_readable_but_is_rejected_in_new_planning():
     from app.schemas.native_planning import NativePageTeaching
     from app.services.generation.media import validate_generated_audio
 
     legacy = NativePageTeaching(pageId="p1", title="Hello", teaching={"mainTask": "参与活动", "taskType": "practice", "firstDisplay": {"prompt": ""}, "answerReveal": False, "media": [{"kind": "audio", "slotId": "slot_1", "objectId": "1", "sourceIndex": 0, "purpose": "活动节奏", "content": "纯音乐伴奏", "style": "木琴，无人声", "audioMode": "music", "targetDurationSeconds": 20}]})
     evidence = legacy.model_dump(mode="json")
-    with pytest.raises(AppError) as unsupported:
+    with pytest.raises(AppError) as invalid:
         validate_generated_audio(legacy.teaching, 0)
-    assert unsupported.value.code == "native_media_plan" and unsupported.value.details["slotId"] == "slot_1"
+    assert invalid.value.code == "native_media_plan"
     assert legacy.model_dump(mode="json") == evidence
     assert NativePageTeaching.model_validate(evidence) == legacy
+
+
+@pytest.mark.parametrize("mode,text", [("speech", "This is my family."), ("dialogue", "[Girl] Who is she?\n[Boy] My sister.")])
+def test_specialized_audio_contract_and_region_repair_allow_spoken_modes(mode, text):
+    from app.schemas.native_planning import NativePageTeachingDraft, NativeRegionRepair
+    from app.services.generation.page_constraints import _media_model
+
+    intent = {"kind": "audio", "slotId": "slot_1", "objectId": "1", "sourceIndex": 0, "purpose": "学习家庭成员表达"}
+    contract = _media_model("TeachingAudio", intent, {"targetDurationSeconds": {"min": 1, "max": 30}})
+    data = {"slotId": "slot_1", "audioMode": mode, "lyrics": text, "content": "本页教学音频", "style": "适合三年级，清晰英语", "targetDurationSeconds": 20}
+    media = contract.model_validate(data).model_dump(mode="json")
+    assert media["audioMode"] == mode and media["lyrics"] == text
+    assert "audioMode" in contract.model_json_schema()["properties"]
+    assert contract.model_json_schema()["properties"]["audioMode"]["enum"] == ["speech", "dialogue"]
+    draft = NativePageTeachingDraft(pageId="p1", title="Family", teaching={"mainTask": "学习家庭成员表达", "taskType": "demonstrate", "firstDisplay": {"prompt": ""}, "answerReveal": False, "media": [media]})
+    patch = NativeRegionRepair(pageId="p1", regionId="slot_1", changes=[{"field": "audio", "media": [media]}])
+    assert draft.teaching.media[0].lyrics == patch.changes[0].media[0].lyrics == text
 
 
 def test_media_outline_keeps_parallel_drafts_repairs_only_one_object_and_confirms_without_assets(environment, monkeypatch):
@@ -158,21 +175,21 @@ def test_media_outline_keeps_parallel_drafts_repairs_only_one_object_and_confirm
     job = SimpleNamespace(id="media-outline", native_planning=None, template_input={"packageFingerprint": pair}, request=request.model_dump(mode="json"), model="fixture", endpoint="unused", attempt=1)
     pages = []
     for index, prototype in enumerate(bindings.prototypes):
-        uses = [{"kind": slot.kind, "slotId": slot.id, "objectId": slot.target.objectId, "sourceIndex": slot.sources[0].start, "purpose": "观察花园场景" if slot.kind != "audio" else "通过歌曲学习问候语"} for slot in prototype.slots if slot.kind != "text"]
+        uses = [{"kind": slot.kind, "slotId": slot.id, "objectId": slot.target.objectId, "sourceIndex": slot.sources[0].start, "purpose": "观察花园场景" if slot.kind != "audio" else "通过自然朗读学习问候语"} for slot in prototype.slots if slot.kind != "text"]
         pages.append({"pageId": f"p{index + 1}", "title": ["Garden", "Look", "Observe", "Goodbye"][index], "kind": "cover" if index == 0 else "summary" if index == 3 else "scene", "stageIndex": 0 if index < 2 else 1, "summary": "完成本页学习任务", "studentAction": "参与课堂活动", "activityType": "cover" if index == 0 else "summary" if index == 3 else "observe", "mainTask": "认识花园里的事物", "knowledgePoints": ["garden"], "mediaUses": uses})
     lesson = NativeLessonPlan(title="Garden", topic="Garden", subject="英语", grade="三年级", objectives=[{"description": "认识花园场景", "assessment": "描述所见事物"}], stages=[{"name": "观察", "activities": ["认识场景"], "assessment": "指出事物"}, {"name": "表达", "activities": ["参与活动"], "assessment": "交流所见"}], mediaStyle="柔和儿童绘本视觉，轻快的课堂音乐", pages=pages)
 
     def requirement(intent):
         result = {**intent, "content": "小猫在花园中活动", "style": "柔和儿童绘本插画"}
         if intent["kind"] == "audio":
-            result.update(content="演唱课堂问候语", style="90 BPM，木琴伴奏，清晰童声演唱", audioMode="song", lyrics="Hello! Hi!", targetDurationSeconds=20)
+            result.update(content="自然朗读课堂问候语", style="清晰亲切的人声，自然语速，无伴奏", audioMode="speech", lyrics="Hello! Hi!", targetDurationSeconds=20)
         elif intent["kind"] == "video":
             result.update(content="[Shot 1] 小猫在花园里缓慢行走，平稳跟随镜头", targetDurationSeconds=8, soundscape="轻微鸟鸣")
         return result
 
     def draft(settings, contract, prompt, context, **kwargs):
         assert contract is NativePageTeachingDraft
-        assert context["materialSources"]["audioCapabilities"] == ["song"]
+        assert context["materialSources"]["audioCapabilities"] == ["speech", "dialogue"]
         assert context["materialSources"]["instrumentalAvailable"] is False
         brief = context["pagePlans"][0]["brief"]
         index = int(brief["pageId"][1:]) - 1
@@ -184,7 +201,7 @@ def test_media_outline_keeps_parallel_drafts_repairs_only_one_object_and_confirm
     repairs, checkpoints = [], []
 
     def select_or_repair(settings, contract, prompt, context, **kwargs):
-        assert context["materialSources"]["audioCapabilities"] == ["song"]
+        assert context["materialSources"]["audioCapabilities"] == ["speech", "dialogue"]
         if contract is NativeLessonPlan:
             return lesson
         assert contract is NativeRegionRepair

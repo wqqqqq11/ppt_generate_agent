@@ -67,7 +67,7 @@ def validate_generated_audio(teaching, page_index):
             try:
                 GeneratedMediaPlan.model_validate(item.model_dump(mode="json"))
             except ValidationError as error:
-                raise AppError(422, "native_media_plan", "动态音频仅支持带完整歌词的教学歌曲，不规划纯音乐、无歌词伴奏或朗读对白；请按教学目标重新规划本区域", pageIndex=page_index, slotId=item.slotId, objectId=item.objectId) from error
+                raise AppError(422, "native_media_plan", "新音频仅允许自然朗读或对白，请提供完整的朗读原文或角色台词，不规划纯音乐或歌曲", pageIndex=page_index, slotId=item.slotId, objectId=item.objectId) from error
 
 
 def validate_media_plan(teaching, prototype, page_index):

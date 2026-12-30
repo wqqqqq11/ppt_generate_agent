@@ -185,9 +185,12 @@ def _media_model(name, intent, region):
         if minimum > maximum:
             raise AppError(422, "native_media_plan", "模板播放窗口没有合法的整数目标时长", slotId=intent["slotId"], durationWindow=window)
         fields["targetDurationSeconds"] = (int, Field(ge=minimum, le=maximum))
-        fixed = {"audioMode": None, "lyrics": "", "music": "N/A"} if kind == "video" else {"audioMode": "song", "composition": "", "soundscape": "", "music": ""}
+        fixed = {"audioMode": None, "lyrics": "", "music": "N/A"} if kind == "video" else {"composition": "", "soundscape": "", "music": ""}
         if kind == "audio":
-            fields["lyrics"] = (str, Field(min_length=1, max_length=3000, description="本页教学歌曲的完整实际歌词。"))
+            fields["audioMode"] = (Literal["speech", "dialogue"], Field(description="根据本页任务选择自然朗读或角色对白，不生成纯音乐、歌曲或吟诵。"))
+            fields["lyrics"] = (str, Field(min_length=1, max_length=3000, description="仅填写这段音频实际要说的原文。朗读为本页所需的示范原文，对白为带角色标记的逐句台词；不把整页、课堂流程或表演指令机械读出，不额外添加 chant 或串场口令。"))
+            fields["style"] = (str, Field(min_length=1, max_length=500, description="站在当前页教学示范角度，简洁指定语言、适龄声线和自然语速。仅用正常说话和自然短停顿，不混入音乐、演唱、固定节拍、拍手、吟诵或配器，不用逐字拖音体现慢速。"))
+            fields["targetDurationSeconds"] = (int, Field(ge=minimum, le=maximum, description="根据实际脚本及自然停顿估计播放时长；不把整页教学、讨论或学生跟读时间当作音频长度，不靠拖音、长空白或重复凑时长。"))
     for key, value in fixed.items():
         fields[key] = _constant(value)
         supplied.add(key)

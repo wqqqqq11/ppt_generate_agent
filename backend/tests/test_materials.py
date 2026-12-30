@@ -89,14 +89,14 @@ def test_native_docx_upload_and_partial_review(client, environment):
     )
 
 
-def asset_job_fixture(environment, job_id="asset-job", kind="image"):
+def asset_job_fixture(environment, job_id="asset-job", kind="image", *, audio_mode="speech", audio_text="Hello! Hi!", video_content="A cat in a garden", video_soundscape=""):
     app, original_settings = environment
     settings = original_settings.model_copy(update={"asset_mcp_url": "http://assets.invalid/mcp"})
     data = {"kind": kind, "slotId": "slot_2", "objectId": "2", "sourceIndex": 0, "purpose": "用于课堂观察", "content": "A cat in a garden", "style": "children's illustration"}
     if kind == "audio":
-        data.update(content="A sung classroom greeting", audioMode="song", lyrics="Hello! Hi!", targetDurationSeconds=20)
+        data.update(content="A classroom greeting", audioMode=audio_mode, lyrics=audio_text, targetDurationSeconds=20, style="Clear age-appropriate English audio")
     elif kind == "video":
-        data.update(targetDurationSeconds=5)
+        data.update(targetDurationSeconds=5, content=video_content, soundscape=video_soundscape)
     requirement = PlannedMedia(**data)
     blueprint = SimpleNamespace(pageId="p1", pendingMedia=[requirement], prototype=SimpleNamespace(slots=[SimpleNamespace(id="slot_2", media=None)]), regions={"slot_2": {"frameEmu": {"w": 1600, "h": 900}}})
     with app.state.sessions() as db:
@@ -229,12 +229,10 @@ def test_large_path_only_result_blocks_fetch_without_new_generation(environment,
     assert all(name == "get_job_result" for name, _ in calls)
 
 
-def test_legacy_instrumental_plan_cannot_submit_even_with_configured_lyrics(environment, monkeypatch):
+def test_audio_submission_cannot_replace_confirmed_text_with_configured_fallback(environment, monkeypatch):
     app, settings, task_id = asset_job_fixture(environment, kind="audio")
     settings = settings.model_copy(update={"asset_music_instrumental_lyrics": "[Instrumental]"})
     with app.state.sessions() as db:
-        link = asset_jobs.material_rows(db, "asset-job")[0][0]
-        link.requirement = {**link.requirement, "audioMode": "music", "lyrics": ""}
         task = db.get(AssetGenerationTask, task_id)
         task.arguments = {**task.arguments, "lyrics": "[Instrumental]"}
         db.commit()
@@ -243,7 +241,7 @@ def test_legacy_instrumental_plan_cannot_submit_even_with_configured_lyrics(envi
 
     class UnexpectedConnection(original_client):
         def __enter__(self):
-            pytest.fail("A legacy instrumental plan must be blocked before connecting")
+            pytest.fail("Changed audio text must be blocked before connecting")
 
     monkeypatch.setattr(asset_jobs, "AssetMCP", UnexpectedConnection)
     assert not asset_jobs.run_asset_task(task_id, settings, app.state.sessions)
@@ -252,11 +250,11 @@ def test_legacy_instrumental_plan_cannot_submit_even_with_configured_lyrics(envi
         task = db.get(AssetGenerationTask, task_id)
         assert task.status == "blocked" and task.attempt == 0
         assert task.remote_job_id is None and task.submitted_arguments is None
-        assert task.error["code"] == "asset_audio_plan_unsupported"
-        assert asset_jobs.material_rows(db, "asset-job")[0][0].requirement["audioMode"] == "music"
+        assert task.error["code"] == "asset_audio_plan_mismatch"
+        assert asset_jobs.material_rows(db, "asset-job")[0][0].requirement["audioMode"] == "speech"
 
 
-def test_song_submission_uses_planned_lyrics_without_instrumental_fallback(environment, monkeypatch):
+def test_speech_submission_uses_confirmed_text_without_instrumental_fallback(environment, monkeypatch):
     app, settings, task_id = asset_job_fixture(environment, kind="audio")
     settings = settings.model_copy(update={"asset_music_instrumental_lyrics": "[Instrumental]"})
     calls = fake_asset_client(monkeypatch)
@@ -266,6 +264,58 @@ def test_song_submission_uses_planned_lyrics_without_instrumental_fallback(envir
         assert task.submitted_arguments["lyrics"] == "Hello! Hi!"
         assert "instrumental, no vocals" not in task.submitted_arguments["style"]
     assert [name for name, _ in calls] == ["generate_music"]
+
+
+@pytest.mark.parametrize("mode,text,style_hint", [("speech", "This is my family.", "教学课件中的自然口语示范"), ("dialogue", "[Girl] Who is she?\n[Boy] She is my sister.", "教学课件中的自然情境对白")])
+def test_audio_submission_supports_spoken_modes_without_rewriting_text(environment, monkeypatch, mode, text, style_hint):
+    app, settings, task_id = asset_job_fixture(environment, kind="audio", audio_mode=mode, audio_text=text)
+    calls = fake_asset_client(monkeypatch)
+    assert asset_jobs.run_asset_task(task_id, settings, app.state.sessions)
+    assert [name for name, _ in calls] == ["generate_music"]
+    with app.state.sessions() as db:
+        task = db.get(AssetGenerationTask, task_id)
+        assert task.submitted_arguments["lyrics"] == text
+        assert style_hint in task.submitted_arguments["style"]
+        assert "gentle classroom style" not in task.submitted_arguments["style"]
+
+
+@pytest.mark.parametrize("mode,text", [("music", "[Instrumental]"), ("song", "Hello! Hi!")])
+def test_unsubmitted_legacy_music_and_songs_are_blocked_before_connecting(environment, monkeypatch, mode, text):
+    app, settings, task_id = asset_job_fixture(environment, kind="audio", audio_mode=mode, audio_text=text)
+    calls = fake_asset_client(monkeypatch)
+    original_client = asset_jobs.AssetMCP
+
+    class UnexpectedConnection(original_client):
+        def __enter__(self):
+            pytest.fail("Music and song requests must be blocked before connecting")
+
+    monkeypatch.setattr(asset_jobs, "AssetMCP", UnexpectedConnection)
+    assert not asset_jobs.run_asset_task(task_id, settings, app.state.sessions)
+    assert calls == []
+    with app.state.sessions() as db:
+        task = db.get(AssetGenerationTask, task_id)
+        assert task.status == "blocked" and task.attempt == 0
+        assert task.remote_job_id is None and task.submitted_arguments is None
+        assert task.error["code"] == "asset_audio_plan_mismatch"
+        assert asset_jobs.material_rows(db, "asset-job")[0][0].requirement["audioMode"] == mode
+
+
+@pytest.mark.parametrize("mode,text", [("music", "[Instrumental]"), ("song", "Hello! Hi!")])
+def test_already_submitted_legacy_audio_keeps_polling_original_remote_job(environment, monkeypatch, mode, text):
+    app, settings, task_id = asset_job_fixture(environment, kind="audio", audio_mode=mode, audio_text=text)
+    with app.state.sessions() as db:
+        task = db.get(AssetGenerationTask, task_id)
+        task.status, task.remote_job_id, task.attempt = "queued", "existing-audio", 1
+        task.submitted_arguments = dict(task.arguments)
+        db.commit()
+    calls = fake_asset_client(monkeypatch)
+    assert asset_jobs.run_asset_task(task_id, settings, app.state.sessions)
+    assert calls == [("get_job_status", {"job_id": "existing-audio"})]
+    with app.state.sessions() as db:
+        task = db.get(AssetGenerationTask, task_id)
+        assert task.status == "retrieving"
+        assert task.remote_job_id == "existing-audio" and task.attempt == 1
+        assert asset_jobs.material_rows(db, "asset-job")[0][0].requirement["audioMode"] == mode
 
 
 def test_cancelled_courseware_does_not_submit_unstarted_materials(environment, monkeypatch):
@@ -489,6 +539,32 @@ def test_video_ratio_repair_preserves_submitted_uncertain_and_leased_tasks(envir
         db.commit()
         assert asset_jobs.material_rows(db, job.id)[0][1].id == task_id
         assert task.arguments["aspect_ratio"] == "140:79" and task.remote_job_id == remote_id
+
+
+@pytest.mark.parametrize("script,soundscape", [
+    ('0-2 seconds: Girl points at Grandma and says in English: "This is my grandma." 2-5 seconds: Boy points at Dad and says in English: "This is my father."', "Girl and boy use distinct clear English voices at a slow classroom pace, with quiet room ambience."),
+    ('0-5 seconds: A girl points at a family tree. A caption reads "My family". No spoken dialogue or narration.', "Quiet room ambience and paper rustling only. No human voices."),
+])
+def test_video_submission_preserves_script_and_soundscape_with_explicit_speech_rules(environment, monkeypatch, script, soundscape):
+    app, settings, task_id = asset_job_fixture(environment, kind="video", video_content=script, video_soundscape=soundscape)
+    calls = fake_asset_client(monkeypatch)
+
+    assert asset_jobs.run_asset_task(task_id, settings, app.state.sessions)
+    assert [name for name, _ in calls] == ["generate_video"]
+    submitted = calls[0][1]
+    assert submitted["description"].startswith(script + "\n")
+    assert "Teaching purpose: 用于课堂观察" in submitted["description"]
+    assert "Each named speaker must say their assigned lines exactly" in submitted["description"]
+    assert "If no spoken lines are explicitly scripted, generate no speech or vocalizations" in submitted["description"]
+    assert "Do not read speaker labels, timestamps or stage directions" in submitted["description"]
+    assert submitted["soundscape"] == soundscape
+    assert submitted["duration"] == 5
+    with app.state.sessions() as db:
+        task = db.get(AssetGenerationTask, task_id)
+        assert task.submitted_arguments == submitted
+        link = asset_jobs.material_rows(db, "asset-job")[0][0]
+        assert link.requirement["content"] == script
+        assert link.requirement["soundscape"] == soundscape
 
 
 def test_stale_video_queue_message_submits_supported_ratio_and_records_actual_arguments(environment, monkeypatch):

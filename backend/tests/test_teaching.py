@@ -18,8 +18,8 @@ def media_requirement(kind="image", **changes):
     return PlannedMedia.model_validate({**data, **changes})
 
 
-@pytest.mark.parametrize("kind,changes", [("image", {"targetDurationSeconds": 5}), ("video", {"targetDurationSeconds": 20}), ("audio", {"audioMode": "speech"}), ("audio", {"audioMode": "song"}), ("audio", {"purpose": "TTS 朗读录音"})])
-def test_media_requirements_reject_wrong_duration_or_unsupported_speech(kind, changes):
+@pytest.mark.parametrize("kind,changes", [("image", {"targetDurationSeconds": 5}), ("video", {"targetDurationSeconds": 20}), ("audio", {"audioMode": "speech"}), ("audio", {"audioMode": "dialogue"}), ("audio", {"audioMode": "song"})])
+def test_media_requirements_reject_wrong_duration_or_missing_vocal_text(kind, changes):
     with pytest.raises(ValidationError):
         media_requirement(kind, **changes)
 
@@ -29,6 +29,13 @@ def test_music_song_and_video_requirements_have_distinct_content():
     assert media_requirement("video", soundscape="鸟鸣和微风").targetDurationSeconds == 8
     song = media_requirement("audio", audioMode="song", lyrics="[Verse]\nHello, my friend!", style="儿童歌曲，钢琴伴奏，清晰女声")
     assert song.lyrics and song.audioMode == "song"
+
+
+@pytest.mark.parametrize("mode,text", [("speech", "This is my family."), ("dialogue", "[Girl] Who is she?\n[Boy] She is my sister.")])
+def test_spoken_audio_keeps_exact_text_and_accepts_reading_purpose(mode, text):
+    audio = media_requirement("audio", audioMode=mode, lyrics=text, purpose="TTS 朗读录音或对白录音", content="按文本自然说话", style="适合三年级，慢速清晰英语，无演唱")
+    assert audio.audioMode == mode
+    assert audio.lyrics == text
 
 
 def test_empty_media_field_preserves_legacy_teaching_serialization():
