@@ -12,6 +12,7 @@ from app.core.errors import AppError
 from app.core.identifiers import fingerprint
 from app.core.storage import LocalStorage
 from app.core.time import now
+from app.prompts.templates import RECOGNIZER, REPAIR_RECOGNITION
 from app.repositories.models import NativeTemplate
 from app.schemas.native_template import NativeBindings
 from app.schemas.template_recognition import ObjectRecognitionRepair, PageRecognitionChoices
@@ -20,7 +21,7 @@ from app.services.model.diagnostics import ModelDiagnostics
 from app.services.pptx.render import render_native
 from app.services.pptx.scan import SCAN_VERSION, scan
 from app.services.templates.bindings import bindings_for_prototypes, compile_bindings, compile_page
-from app.services.templates.recognition import RECOGNIZER, REPAIR_RECOGNITION, complete_recognition, recognition_context
+from app.services.templates.recognition import complete_recognition, recognition_context
 from app.services.templates.repairs import apply_repair, repair_context, repair_scope
 from app.services.templates.registry import read_source, require_template
 from app.services.templates.naming import validate_named_template

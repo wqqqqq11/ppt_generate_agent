@@ -6,6 +6,7 @@ from sqlalchemy import func, select, update
 
 from app.core.errors import AppError
 from app.core.time import now
+from app.prompts.outline import unit_request_prompt
 from app.repositories.models import Asset, AssetGenerationTask, GenerationJob, GenerationMaterial, Material
 from app.schemas.generation import (
     ConfirmOutline,
@@ -27,7 +28,7 @@ from app.services.materials.generation import ensure_material_tasks, resume_task
 from app.services.materials.mcp import AssetMCP
 from app.core.storage import LocalStorage
 from app.services.templates.snapshots import load_snapshot
-from app.services.textbooks.catalog import textbook_catalog, unit_request_prompt
+from app.services.textbooks.catalog import textbook_catalog
 
 logger = logging.getLogger("ppt_agent.generation.api")
 

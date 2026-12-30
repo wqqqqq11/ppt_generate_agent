@@ -11,12 +11,12 @@ from typing import TYPE_CHECKING, Protocol
 
 from PIL.Image import Image
 
+from app.prompts.retrieval import QUERY_PROMPT as _QUERY_PROMPT
 from app.repositories.models import TEXTBOOK_IMAGE_DIMENSIONS
 
 if TYPE_CHECKING:
     from sentence_transformers import SentenceTransformer
 
-_QUERY_PROMPT = "Retrieve textbook images relevant to the user's query."
 _MAX_PIXELS = 512 * 512
 
 

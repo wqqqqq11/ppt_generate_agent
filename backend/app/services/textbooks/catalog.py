@@ -13,6 +13,7 @@ from sqlalchemy import text as sql_text
 
 from app.core.errors import AppError
 from app.core.storage import LocalStorage
+from app.prompts.outline import unit_request_prompt
 from app.repositories.models import (
     Material,
     TextbookImage,
@@ -186,10 +187,6 @@ def register_textbook_source(db, manifest, settings):
     root, source_manifest = _manifest(book, settings)
     _read_source(root, source_manifest.source)
     return {"library_id": book.id, "units": len(book.units)}
-
-
-def unit_request_prompt(label):
-    return f"{label}。依据所选单元原文和指定逻辑页数规划教学目标、内容及活动，教材知识陈述应有对应页码和原文依据。"
 
 
 def prepare_textbook(db, request, settings):

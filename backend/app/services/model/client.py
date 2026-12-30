@@ -9,6 +9,7 @@ from openai.types.chat import ChatCompletionMessageParam
 from pydantic import ValidationError
 
 from app.core.errors import AppError
+from app.prompts.protocol import JSON_OUTPUT_INSTRUCTION, JSON_REPAIR_INSTRUCTION
 from app.services.model.diagnostics import ModelDiagnostics, standalone_diagnostics
 
 logger = logging.getLogger("ppt_agent.llm")
@@ -129,7 +130,7 @@ def _generate_json(
         {
             "role": "system",
             "content": system
-            + "\n只返回一个符合以下 JSON Schema 的 JSON 对象。不要代码围栏。\n"
+            + JSON_OUTPUT_INSTRUCTION
             + schema,
         },
         {"role": "user", "content": json.dumps(user, ensure_ascii=False)},
@@ -261,7 +262,7 @@ def _generate_json(
                     {"role": "assistant", "content": content[:50000]},
                     {
                         "role": "user",
-                        "content": "请纠正以下结构问题，重新输出完整 JSON："
+                        "content": JSON_REPAIR_INSTRUCTION
                         + json.dumps(issues, ensure_ascii=False),
                     },
                 ]
