@@ -2,6 +2,7 @@ import logging
 
 from fastapi import APIRouter, Depends, File, UploadFile
 from fastapi.responses import FileResponse
+from pydantic import ValidationError
 from sqlalchemy import func, select, update
 
 from app.core.errors import AppError
@@ -119,15 +120,27 @@ def generation_router(settings, sessions):
 
     @router.get("/generations", response_model=list[GenerationView])
     def jobs(db=Depends(session)):
-        return [
-            generation_view(job)
-            for job in db.scalars(
-                select(GenerationJob)
-                .where(GenerationJob.request["schemaVersion"].as_string() == "0.5.0")
-                .order_by(GenerationJob.created_at.desc())
-                .limit(20)
-            )
-        ]
+        result = []
+        for job in db.scalars(
+            select(GenerationJob)
+            .where(GenerationJob.request["schemaVersion"].as_string() == "0.5.0")
+            .order_by(GenerationJob.created_at.desc())
+            .limit(20)
+        ):
+            try:
+                view = generation_view(job)
+            except ValidationError as error:
+                issues = error.errors(include_input=False, include_context=False, include_url=False)
+                logger.warning(
+                    "generation_history_validation_failed job_id=%s error_count=%s issues=%s",
+                    job.id,
+                    error.error_count(),
+                    [{"path": list(issue["loc"]), "type": issue["type"]} for issue in issues[:10]],
+                    extra={"job_id": job.id},
+                )
+                continue
+            result.append(view)
+        return result
 
     @router.get("/generations/{job_id}", response_model=GenerationView)
     def job(job_id: str, db=Depends(session)):
