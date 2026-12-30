@@ -29,8 +29,8 @@ def render_native_page(pptx, bindings, scanned, blueprint, db, settings, *, dead
     teaching = blueprint.teaching
     page = ClassroomDraftPage(heading=blueprint.title, activity=LearningActivity(kind=blueprint.activityType, prompt=teaching.firstDisplay.prompt, content=teaching.firstDisplay.content, responseFrame=teaching.firstDisplay.support, answer=teaching.answerPlan, materials=teaching.materials))
     try:
-        payload, _, expected, layout = fill_native(pptx, bindings, scanned, SimpleNamespace(pages=[page]), [blueprint], db, settings, **({"preview_image_labels": preview_labels} if pending else {}))
-        result = render_native(payload, settings, 1, expected, layout_pages=layout, publish=False, deadline=deadline)
+        payload, _, layout = fill_native(pptx, bindings, scanned, SimpleNamespace(pages=[page]), [blueprint], db, settings, **({"preview_image_labels": preview_labels} if pending else {}))
+        result = render_native(payload, settings, 1, layout_pages=layout, publish=False, deadline=deadline)
         if pending:
             result.update(scope="text-and-template-geometry", mediaValidated=False)
         return result
@@ -51,8 +51,8 @@ def native_document(job, request, outline, draft, materials, blueprints, templat
             evidence.append({"pageId": blueprints[index].pageId, "sourceId": entry[0].id, "blockId": citation.blockId, "quote": citation.quote, "contentHash": digest(entry[1]["text"].encode()), "location": entry[1]["location"], "status": "needs-review"})
         if request.sourceMode == "strict" and planned.kind not in {"cover", "scene", "practice", "assessment", "summary"} and not page.citations:
             raise AppError(422, "citation_missing", "严格模式下的知识讲解页缺少资料引用", pageIndex=index)
-    payload, preservation, expected, layout = fill_native(pptx, bindings, scanned, draft, blueprints, db, settings)
-    render = render_native(payload, settings, len(draft.pages), expected, layout_pages=layout)
+    payload, preservation, layout = fill_native(pptx, bindings, scanned, draft, blueprints, db, settings)
+    render = render_native(payload, settings, len(draft.pages), layout_pages=layout)
     doc_id, sha = new_id(), digest(payload)
     key = f"data/native-decks/{doc_id}/objects/{sha}/deck.pptx"
     LocalStorage(settings.data_root).publish(key, payload)

@@ -54,7 +54,7 @@ def finalize_asset_inputs(job, native_input, settings, sessions, *, deadline, en
                 metadata = task.result or {}
                 visual = planned.teaching.materials[requirement.sourceIndex].model_copy(deep=True)
                 prepared[requirement.sourceIndex] = PreparedVisual(visual=visual, asset=AssetRef(id=asset.id, sha256=asset.sha256, mediaType=asset.media_type, source="素材生成服务", license="AI 生成素材，使用者需核对教学内容及使用权", allowedUses=["display", "export"]), width=metadata.get("width"), height=metadata.get("height"), sourceIndex=requirement.sourceIndex)
-            blueprint = build_native_blueprint(planned, previous.prototype, bindings, scanned, [prepared[key] for key in sorted(prepared)], index, blueprint_text_formatting(previous), media_planning=True, media_assets=[media_assets[key] for key in sorted(media_assets)])
+            blueprint = build_native_blueprint(planned, previous.prototype, bindings, scanned, [prepared[key] for key in sorted(prepared)], index, blueprint_text_formatting(previous), media_assets=[media_assets[key] for key in sorted(media_assets)])
             blueprint_hash = fingerprint(blueprint.model_dump(mode="json"))
             validation = state["materializedLayout"].get(blueprint.pageId)
             if not validation or validation.get("blueprintHash") != blueprint_hash:

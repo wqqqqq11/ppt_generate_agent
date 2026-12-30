@@ -14,8 +14,8 @@ from app.services.templates.constraints import text_policy
 from app.services.templates.naming import validate_named_slide
 
 
-def native_target(obj, choice=None):
-    return NativeTarget(objectId=obj["id"], objectSha256=obj["sha256"], paragraph=choice.paragraph if choice else None, run=choice.run if choice else None)
+def native_target(obj):
+    return NativeTarget(objectId=obj["id"], objectSha256=obj["sha256"])
 
 
 def native_example(obj):

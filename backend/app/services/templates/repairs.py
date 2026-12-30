@@ -11,7 +11,7 @@ REPAIRABLE = {
     "template_recognition_objects", "template_recognition_type", "template_recognition_slot",
     "template_recognition_distribution", "template_reading_order", "template_recognition_label",
     "template_label_visibility", "paragraph_capacity", "required_capacity", "source_distribution",
-    "answer_animation", "answer_animation_order", "animation_order_unknown",
+    "answer_animation",
     "label_binding", "label_duplicate", "label_unlinked",
 }
 
@@ -43,9 +43,6 @@ def repair_scope(slide, choices, failure):
             located.update(choice.objectIndex for choice in ordered if issue["field"] in choice.sources)
         if issue["code"] in {"template_recognition_label", "template_label_visibility", "label_binding", "label_duplicate", "label_unlinked"}:
             located.update(choice.objectIndex for choice in ordered if declarations[slide["objects"][choice.objectIndex]["id"]]["kind"] == "image" or "imageLabel" in choice.sources)
-        if issue["code"] in {"answer_animation_order", "animation_order_unknown"}:
-            located.update(choice.objectIndex for choice in ordered if "answer" in choice.sources or choice.revealLabel)
-            located.update(by_id[record["objectId"]] for record in issue.get("blockingObjects", []) if record.get("objectId") in by_id)
         located &= dynamic
         if not located:
             return None

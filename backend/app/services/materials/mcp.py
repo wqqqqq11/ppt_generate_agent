@@ -171,8 +171,11 @@ class AssetMCP:
                 raise AppError(409, "asset_mcp_contract", "素材服务实际参数约束不兼容，任务尚未提交", tool=name, field=key)
         return tool
 
-    def call(self, name, arguments):
-        self.validate_arguments(name, arguments)
+    def call(self, name, arguments, *, before_send=None):
+        """Validate once, then let the caller persist or cancel submission."""
+        tool = self.validate_arguments(name, arguments)
+        if before_send is not None and before_send(tool) is False:
+            return None
         try:
             result = self.rpc("tools/call", {"name": name, "arguments": arguments})
         except AppError as error:

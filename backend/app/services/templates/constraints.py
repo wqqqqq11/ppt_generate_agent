@@ -33,7 +33,6 @@ def presentation_policy(obj):
     steps = [animation.get("clickStep") for animation in entrances]
     return {
         "entranceSteps": sorted({step for step in steps if step is not None}),
-        "orderKnown": all(step is not None for step in steps),
-        "answerRevealSupported": bool(entrances) and all(step is not None for step in steps)
+        "answerRevealSupported": bool(entrances)
         and all(animation["scope"] == "object" and not animation["interactive"] and animation["presetClass"] == "entr" for animation in obj["animations"]),
     }

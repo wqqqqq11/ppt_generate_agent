@@ -11,7 +11,6 @@ export type WebObject = Omit<components['schemas']['WebObject'],'kind'> & {kind:
 export type WebFrame = components['schemas']['WebFrame']
 export type WebOperation = components['schemas']['WebSave']['operations'][number]
 export type TemplateSummary = components['schemas']['NativeTemplateSummary']
-export type NativeConfig = components['schemas']['NativeRuntimeConfig']
 export type DeckSummary = components['schemas']['DeckSummary']
 export type HistoryEntry = components['schemas']['HistoryEntry']
 

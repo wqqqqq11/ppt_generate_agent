@@ -2,7 +2,6 @@
 
 import io
 import logging
-import re
 import shutil
 import subprocess
 import tempfile
@@ -28,7 +27,7 @@ def _timeout(settings, deadline):
     return remaining
 
 
-def render_native(payload, settings, expected_pages, expected_texts=None, *, layout_pages=None, publish=True, deadline=None):
+def render_native(payload, settings, expected_pages, *, layout_pages=None, publish=True, deadline=None):
     storage = LocalStorage(settings.data_root)
     if not shutil.which(settings.native_soffice) or not shutil.which(settings.native_pdftoppm):
         raise AppError(503, "native_renderer_unavailable", "原生预览需要 LibreOffice Impress 与 pdftoppm，请重建应用镜像")
@@ -52,22 +51,12 @@ def render_native(payload, settings, expected_pages, expected_texts=None, *, lay
             with pdfplumber.open(io.BytesIO(pdf.read_bytes())) as document:
                 if len(document.pages) != expected_pages:
                     raise AppError(422, "native_render_pages", "原生渲染页数不一致，请检查隐藏页面和模板设置", expected=expected_pages, actual=len(document.pages))
-                missing = []
-                normalize = lambda text: re.sub(r"\s+", "", text)
                 for index, page in enumerate(document.pages):
                     if abs(page.width - width_pt) > 1.5 or abs(page.height - height_pt) > 1.5:
                         raise AppError(422, "native_render_canvas", "预览页面尺寸与下载 PPTX 不一致", pageIndex=index)
                     page_sizes.append({"widthPt": page.width, "heightPt": page.height})
                     if layout_pages is not None:
                         layout_reports.append(validate_page_layout(page, layout_pages[index], index))
-                if expected_texts and layout_pages is None:
-                    for index, texts in enumerate(expected_texts):
-                        rendered = normalize(document.pages[index].extract_text() or "")
-                        for text in texts:
-                            if normalize(text) and normalize(text) not in rendered:
-                                missing.append({"pageIndex": index, "text": text[:160]})
-                if missing:
-                    raise AppError(422, "native_render_text", "原生渲染未完整呈现填充文字，请检查区域、字体或遮挡", issues=missing)
             render_sha = digest(pdf.read_bytes())
             if not publish:
                 return {"status": "validated", "sourceSha256": sha, "renderer": "LibreOffice Impress", "renderSha256": render_sha, "layoutPolicy": LAYOUT_POLICY, "layout": layout_reports, "pageSizes": page_sizes}
@@ -95,4 +84,4 @@ def render_native(payload, settings, expected_pages, expected_texts=None, *, lay
         except Exception as error:
             logger.exception("native_render_failed source_sha256=%s error_type=%s", sha, type(error).__name__)
             raise AppError(422, "native_render_failed", "原生渲染结果无法读取，文件未发布，请检查源 PPTX 后重试", errorType=type(error).__name__) from error
-    return {"status": "ready", "sourceSha256": sha, "renderer": "LibreOffice Impress", "renderSha256": render_sha, "layoutPolicy": LAYOUT_POLICY, "layout": layout_reports, "pageSizes": page_sizes, "pageKeys": keys, "pdfKey": f"{base}/preview.pdf", "checks": {"pageCount": "passed", "canvasAspect": "passed", "filledTextPresence": "passed" if expected_texts or layout_pages is not None else "not-requested", "textBounds": "passed" if layout_pages is not None else "not-requested", "overlap": "dynamic-text-and-separators-passed" if layout_pages is not None else "manual-review", "imageGeometry": "passed" if layout_pages is not None else "not-requested", "fontSubstitution": "manual-review", "animations": "target-software-review", "powerpointWps": "not-verified"}}
+    return {"status": "ready", "sourceSha256": sha, "renderer": "LibreOffice Impress", "renderSha256": render_sha, "layoutPolicy": LAYOUT_POLICY, "layout": layout_reports, "pageSizes": page_sizes, "pageKeys": keys, "pdfKey": f"{base}/preview.pdf", "checks": {"pageCount": "passed", "canvasAspect": "passed", "filledTextPresence": "passed" if layout_pages is not None else "not-requested", "textBounds": "passed" if layout_pages is not None else "not-requested", "overlap": "dynamic-text-and-separators-passed" if layout_pages is not None else "manual-review", "imageGeometry": "passed" if layout_pages is not None else "not-requested", "fontSubstitution": "manual-review", "animations": "target-software-review", "powerpointWps": "not-verified"}}

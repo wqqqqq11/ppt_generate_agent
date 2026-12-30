@@ -954,7 +954,7 @@ export interface components {
              * @default text
              * @enum {string}
              */
-            contentKind: "text" | "table" | "formula";
+            contentKind: "text";
             /** Materials */
             materials?: components["schemas"]["LearningVisual"][];
             /** Media requirements bound to native template objects. */

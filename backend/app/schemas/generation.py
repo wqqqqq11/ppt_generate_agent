@@ -7,7 +7,7 @@ from typing import Annotated, Literal
 
 from pydantic import Field, StringConstraints, model_serializer, model_validator
 
-from app.schemas.common import Id, Model, Short
+from app.schemas.common import Id, Model
 
 Nonempty = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=160)]
 MIN_PAGES = 3
@@ -176,7 +176,7 @@ class PageTeachingPlan(Model):
     firstDisplay: InitialDisplayPlan
     answerReveal: bool = Field(description="teaching 的直接字段，与 firstDisplay 同级，不放入 firstDisplay。")
     answerPlan: list[Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)]] = Field(default_factory=list, max_length=200)
-    contentKind: Literal["text", "table", "formula"] = "text"
+    contentKind: Literal["text"] = "text"
     materials: list[LearningVisual] = Field(default_factory=list, max_length=20)
     media: list[PlannedMedia] = Field(default_factory=list, max_length=200)
     labelVisibility: Literal["initial", "answer"] = "initial"
@@ -195,8 +195,6 @@ class PageTeachingPlan(Model):
             raise ValueError("不揭示答案的页面必须清空 answerPlan，图片标签首次显示")
         if self.answerReveal and not (self.answerPlan or labels and self.labelVisibility == "answer"):
             raise ValueError("答案揭示必须明确答案要点或待揭示的图片标签")
-        if self.contentKind != "text" and self.materials:
-            raise ValueError("表格、公式和图片活动分别成页")
         visible = [self.firstDisplay.prompt, *self.firstDisplay.content, self.firstDisplay.support]
         if self.labelVisibility == "initial":
             visible.extend(labels)
@@ -336,20 +334,7 @@ class LearningActivity(Model):
 class ClassroomDraftPage(Model):
     heading: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=48)]
     activity: LearningActivity
-    columns: list[Short] = Field(default_factory=list, max_length=4)
-    rows: list[list[Short]] = Field(default_factory=list, max_length=5)
-    formula: Annotated[str, StringConstraints(max_length=300)] = ""
     citations: list[SourceQuote] = Field(default_factory=list, max_length=5)
-
-    @model_validator(mode="after")
-    def visual_content(self):
-        if bool(self.columns) != bool(self.rows) or any(
-            len(row) != len(self.columns) for row in self.rows
-        ):
-            raise ValueError("表格必须有完整一致的表头和数据")
-        if sum(bool(value) for value in (self.columns, self.formula, self.activity.materials)) > 1:
-            raise ValueError("表格、公式和图片活动分别成页")
-        return self
 
 
 class ClassroomDraft(Model):
@@ -360,18 +345,7 @@ class PlannedPageContent(Model):
     pageId: Id
     content: list[Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)]] = Field(default_factory=list, max_length=200)
     answer: list[Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)]] = Field(default_factory=list, max_length=200)
-    columns: list[Short] = Field(default_factory=list, max_length=4)
-    rows: list[list[Short]] = Field(default_factory=list, max_length=5)
-    formula: Annotated[str, StringConstraints(max_length=300)] = ""
     citations: list[SourceQuote] = Field(default_factory=list, max_length=5)
-
-    @model_validator(mode="after")
-    def structured_content(self):
-        if bool(self.columns) != bool(self.rows) or any(len(row) != len(self.columns) for row in self.rows):
-            raise ValueError("表格必须有完整一致的表头和数据")
-        if self.columns and self.formula:
-            raise ValueError("表格与公式分别成页")
-        return self
 
 
 class PlannedClassroomContent(Model):

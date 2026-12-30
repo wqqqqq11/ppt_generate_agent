@@ -4,7 +4,7 @@ import json
 import logging
 
 logger = logging.getLogger("ppt_agent.native_templates")
-LOCATION_FIELDS = ("pageNumber", "slideId", "prototypeId", "slotId", "objectId", "objectName", "outputPageNumber", "paragraphIndex", "runIndex", "availableRuns", "expected", "actual", "loc", "field", "part", "uncompressedBytes", "compressedBytes", "actualBytes", "actualEntries", "limitEntries", "objectIndices", "invalidObjectIndices", "requiredItems", "maxItems", "sources", "answerSteps", "blockingObjects", "validationErrors")
+LOCATION_FIELDS = ("pageNumber", "slideId", "prototypeId", "slotId", "objectId", "objectName", "outputPageNumber", "paragraphIndex", "runIndex", "availableRuns", "expected", "actual", "loc", "field", "part", "uncompressedBytes", "compressedBytes", "actualBytes", "actualEntries", "limitEntries", "objectIndices", "invalidObjectIndices", "requiredItems", "maxItems", "sources", "validationErrors")
 
 
 def validation_issues(node, inherited=None, depth=0):

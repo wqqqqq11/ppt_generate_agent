@@ -26,7 +26,7 @@ from app.schemas.native_planning import (
 from app.services.generation.teaching import resolve_visual
 from app.core.identifiers import fingerprint
 from app.services.model.client import MODEL_CONTEXT_MAX_BYTES, generate_json, model_context_bytes
-from app.services.generation.regions import blueprint_text_formatting, build_native_blueprint, native_regions, region_feedback, requires_picture, slot_items, teaching_values, validate_native_teaching
+from app.services.generation.regions import blueprint_text_formatting, build_native_blueprint, build_validated_native_blueprint, native_regions, region_feedback, requires_picture, slot_items, teaching_values, validate_native_teaching
 from app.services.generation.assembly import render_native_page
 from app.services.generation.allocation import ALLOCATION_POLICY, execution_prototypes
 from app.services.generation.page_drafts import generate_page_draft
@@ -42,13 +42,12 @@ from app.services.materials.native_media import media_bytes
 
 logger = logging.getLogger("ppt_agent.generation.planning")
 PLANNING_SCHEMA = "native-outline/4"
-SUPPORTED_PLANNING_SCHEMAS = {"native-outline/3", PLANNING_SCHEMA}
 MAX_PAGE_REPAIRS = 3
 GEOMETRY_REPAIRABLE = {"native_capacity", "native_text_overflow", "native_text_overlap", "native_text_unmeasurable"}
 RICH_TEXT_REPAIRABLE = {"native_rich_text_required", "native_rich_text_structure", "native_rich_text_reference", "native_rich_text_mismatch"}
 REPAIRABLE = {
     "native_binding_failed", "native_capacity", "native_paragraph_structure",
-    "native_image_visibility", "native_label_visibility", "native_content_kind",
+    "native_image_visibility", "native_label_visibility",
     "draft_invalid", "outline_teaching_invalid", "page_plan_mismatch",
     "template_material_unbound", "native_material_source",
     "native_image_required", "native_media_plan", "native_media_duration",
@@ -57,7 +56,7 @@ REPAIRABLE = {
 } | RICH_TEXT_REPAIRABLE
 
 SELECT_PAGES = """你是一位制作正式教学 PPT 的任课教师，为当前学科、年级和教材单元设计可直接用于课堂的课件。先明确每页学生看什么、听什么、完成什么任务，再规划内容和素材；音视频服务于当前页的学习活动，不是把整页文字转换成一段泛泛的录音或整节课讲稿。服务端已经依据用户页数和模板原顺序确定 orderedPages，正文页的选取和复用已完成。
-本步骤只输出 NativeLessonPlan，不编写首次显示正文、任务指令、答案或图片检索安排。mediaPlanning=true 时，统筹全课 mediaStyle（面向当前年龄、与模板示例视觉协调的统一素材风格），并为每页输出 mediaUses：kind、slotId、objectId、sourceIndex、purpose。slotId 复制真实区域键，objectId 和 sourceIndex 复制该区域对象和来源 start；purpose 明确该素材承担的教学任务，不写“丰富课堂”等泛泛用途。所有必填媒体区域都要覆盖，可选区域按需使用；无媒体区域的页 mediaUses=[]，不要求每页有媒体。固定媒体只沿用事实，不创建替换需求或臆测未提供的对白。mediaPlanning=false 时 mediaUses=[]，沿用图文来源规则。
+本步骤只输出 NativeLessonPlan，不编写首次显示正文、任务指令、答案或图片检索安排。统筹全课 mediaStyle（面向当前年龄、与模板示例视觉协调的统一素材风格），并为每页输出 mediaUses：kind、slotId、objectId、sourceIndex、purpose。slotId 复制真实区域键，objectId 和 sourceIndex 复制该区域对象和来源 start；purpose 明确该素材承担的教学任务，不写“丰富课堂”等泛泛用途。所有必填媒体区域都要覆盖，可选区域按需使用；无媒体区域的页 mediaUses=[]，不要求每页有媒体。固定媒体只沿用事实，不创建替换需求或臆测未提供的对白。
 必须严格按 orderedPages 的数量和顺序输出，pageId 逐页原样复制。模型不输出 templatePageId，不自由选择、交换或增加模板页。templateRequirements 只说明这份固定序列用到的页面能力，不是可供另选的菜单。activityType 必须为当前页允许的活动，中间页只能是正文活动。
 先通读教材正文和全份 orderedPages，再统筹分配知识点。knowledgePoints 逐条写本页必须保留的具体知识或目标语言，不能只有“学习词汇”等泛泛描述。所有页面合起来覆盖教材主要知识点；小容量页承担短任务，大容量页承担更多材料；不要先按任意教案生成内容再强塞进模板。
 mainTask 明确本页主要学习目标，summary 说明教学用途，studentAction 为学生实际动作；可围绕同一目标组织观察、语言材料、练习与反馈，不能将多区域课堂页简化为孤立一问一答。不要将教师脚本当作投屏内容。
@@ -80,8 +79,8 @@ teaching.firstDisplay.prompt 为学生首次看到的短任务指令，content �
 容量属于整个区域：多个来源共享一个框时，prompt、content、support 等合并后共同占用 unitsPerLine/lines/heightPt，不是每个字段各自有这些容量。distribution=join 按 separator 合并再计算，paragraphs 每条占至少一行；不允许改变段落时须恰好符合原生段落数量。中日韩字符约占1单位，西文数字字母约0.56，其余字符约0.35；换行和段距也占高度。不得缩小字号、截断文字或删除学习目标与知识点。
 若 region.richText 非空，本页额外返回顶层 textFormatting 数组，为每个实际填写的混合格式区域给出 {slotId, paragraphs}。paragraphs 按该区域最终分配后的段落顺序排列，每段为 [{run:原生片段索引,text:新文字}, ...]；同段片段 text 拼接必须逐字等于 teaching 字段经 sources 分配后的文字，包括空格和换行。run 只能引用该段 richText.runs 中的索引，不输出字号、颜色或新样式。按片段语义保留彩色粗体提示与常规正文等层次，例如完整正文是“Look: Find your friend.”时，可分为 run=0 的“Look: ”和 run=1 的“Find your friend.”。需要时可重复引用原生样式，不按旧文字长度机械切割。不能把所有文字统一分配给首片段来丢弃混合格式。普通区域可不返回格式分配，textFormatting 默认为空数组。保持混合区域的原生段落数量。
 同一混合区域里若某段本身为统一格式、无原生 run 的空段落或文字完全未改变，该段位置可使用 null，由程序保留原格式；改写了的混合格式段落必须显式给出片段数组。
-本页存在动态 image 来源时按实际来源切片安排 materials：subject 明确主体，query 描述本地检索需求；只有确实选用本轮上传图片时才填写真实 imageBlockId，否则 imageBlockId/assetKey 留空。本地来源缺少或低于阈值时，mediaPlanning=true 允许保留待生成需求；false 时仍须匹配原有来源。没有 imageLabel 来源时 label 必须为空；图片始终首次展示，标签仅在对应原生区域支持时揭示。固定装饰不算教学素材。
-mediaPlanning=true 时 teaching.media 必须逐项对应 brief.mediaUses，以 slotId 选择本次 Schema 给出的真实区域。kind/objectId/sourceIndex/purpose 及唯一合法的空值由程序补齐，不自行返回 Schema 未列出的字段；按 Schema 补充 content、style 和必要的 audioMode、composition、targetDurationSeconds、lyrics、soundscape。图片和视频的 style 结合 lesson.mediaStyle 与本页用途，不输出字号、坐标或修改 PPTX 风格。图片 content 写主体、场景、动作，composition 写构图，匹配 materials[sourceIndex]，targetDurationSeconds=null。音频由同一 generate_music 服务生成，按实际任务选择 audioMode=speech/dialogue，目标 1–360 秒，不要求每页有音频。content 说明实际教学声音内容；speech 的 lyrics 填准确的逐句朗读原文，dialogue 填带明确说话人标记的逐句台词；文本必须非空，顺序、角色和目标语言固定，不用歌词、纯音乐标记或空话代替脚本。音频 style 独立描述适合当前年级与学科的语言、发音、语速、声音、停顿和角色声线，不复制视觉配色或音乐配器要求；朗读和对白明确正常说话、不演唱、不说唱、不含糊哼唱、不增加台词，朗读和对白使用清晰干净的人声，不安排伴奏或背景人声。音频可用于页面正文朗读或补充语言示范，不机械复述整页，不安排演唱或音乐形式。视频 content 按镜头写主体、动作和镜头运动；需要说话时逐句写清哪个角色在何时说哪句原文，并在 soundscape 明确语言、发音、语速和说话人声音，台词与动作对应，不以文字气泡替代开口说话，不让服务自行添加无意义语言或额外台词；不需要对白时明确无人声。composition 遵守真实区域画幅，目标 4–15 秒，soundscape 同时说明必要环境音，music 使用 N/A。时间是目标时长，不是已有文件的实测时长。不要输出文件路径、下载地址或任务 ID。mediaPlanning=false 时 teaching.media=[]。
+本页存在动态 image 来源时按实际来源切片安排 materials：subject 明确主体，query 描述本地检索需求；只有确实选用本轮上传图片时才填写真实 imageBlockId，否则 imageBlockId/assetKey 留空。本地来源缺少或低于阈值时，允许保留待生成需求。没有 imageLabel 来源时 label 必须为空；图片始终首次展示，标签仅在对应原生区域支持时揭示。固定装饰不算教学素材。
+teaching.media 必须逐项对应 brief.mediaUses，以 slotId 选择本次 Schema 给出的真实区域。kind/objectId/sourceIndex/purpose 及唯一合法的空值由程序补齐，不自行返回 Schema 未列出的字段；按 Schema 补充 content、style 和必要的 audioMode、composition、targetDurationSeconds、lyrics、soundscape。图片和视频的 style 结合 lesson.mediaStyle 与本页用途，不输出字号、坐标或修改 PPTX 风格。图片 content 写主体、场景、动作，composition 写构图，匹配 materials[sourceIndex]，targetDurationSeconds=null。音频由同一 generate_music 服务生成，按实际任务选择 audioMode=speech/dialogue，目标 1–360 秒，不要求每页有音频。content 说明实际教学声音内容；speech 的 lyrics 填准确的逐句朗读原文，dialogue 填带明确说话人标记的逐句台词；文本必须非空，顺序、角色和目标语言固定，不用歌词、纯音乐标记或空话代替脚本。音频 style 独立描述适合当前年级与学科的语言、发音、语速、声音、停顿和角色声线，不复制视觉配色或音乐配器要求；朗读和对白明确正常说话、不演唱、不说唱、不含糊哼唱、不增加台词，朗读和对白使用清晰干净的人声，不安排伴奏或背景人声。音频可用于页面正文朗读或补充语言示范，不机械复述整页，不安排演唱或音乐形式。视频 content 按镜头写主体、动作和镜头运动；需要说话时逐句写清哪个角色在何时说哪句原文，并在 soundscape 明确语言、发音、语速和说话人声音，台词与动作对应，不以文字气泡替代开口说话，不让服务自行添加无意义语言或额外台词；不需要对白时明确无人声。composition 遵守真实区域画幅，目标 4–15 秒，soundscape 同时说明必要环境音，music 使用 N/A。时间是目标时长，不是已有文件的实测时长。不要输出文件路径、下载地址或任务 ID。
 教学音频先设计脚本，再确定声音和时长。content 简述“学生看着本页什么内容，听这段示范要学会什么”，lyrics 只承载实际要说的原文；只覆盖该音频承担的知识点，不把本页全部知识点、教师操作、播放说明或全课流程机械朗读出来。学生练习、跟读、讨论和等待作答的课堂时间不等于音频本身的时长，不默认在每个词后塞入固定的长空白。targetDurationSeconds 按脚本正常说完及必要自然停顿估计，不先凑一个时长再拖音、重复或增加套话填满。确需逐句留白跟读时才设置适度间隔，声线、句中语速仍应自然。
 speech 是教学示范的正常说话：用清晰亲切的声音，语速舒缓而连续，按意群和标点自然停顿，不能把“适合儿童”理解为夸张幼儿腔、逐字拖长、拉长元音或逐词机械顿挫；不得同时要求 BPM、节拍整齐、拍手、押韵吟诵、旋律起伏或伴奏。即使材料来自 chant 或歌曲，若选择朗读就按自然口语读原文，不在脚本中额外插入 chant、verse、chorus 或“现在开始歌谣”等引导语。词汇和句子示范只在教学确需时重复，不自动加入 Listen and repeat、Now let's、Can you 等串场口令。style 简洁写清语言、适龄声线、自然语速、短停顿和干净录音，默认无配乐、无人声铺底；避免堆砌互相牵制的表演要求。
 dialogue 是当前页情境中的自然交流：明确谁对谁说什么，角色与本页人物一致，台词短而完整、轮次清楚，各角色声音自然且可区分；角色标记不读出声。按对话语义自然停顿，不把每轮都做成拖长的跟唱或独立播报，不添加场外教师点评、无关旁白或课件上没有依据的新角色。新音频不使用旋律、拍号、音乐节奏、配器或演唱要求，始终保持自然说话，不混写成半说半唱的要求。修复音频时同样保护上述教学用途、原文和声音形式的一致性。
@@ -115,7 +114,8 @@ def needs_native_plan(job):
     state = job.native_planning or {}
     validated = state.get("validatedInput") or {}
     return not (
-        state.get("schemaVersion") in SUPPORTED_PLANNING_SCHEMAS
+        state.get("schemaVersion") == PLANNING_SCHEMA
+        and state.get("allocationPolicy") == ALLOCATION_POLICY
         and state.get("layoutPolicy") == LAYOUT_POLICY
         and state.get("templateFingerprint") == (job.template_input or {}).get("packageFingerprint")
         and validated.get("outlineHash") == fingerprint(job.plan)
@@ -126,14 +126,14 @@ def needs_native_plan(job):
     )
 
 
-def _page_contract(prototype, scanned, *, media_planning=False):
+def _page_contract(prototype, scanned):
     return {
         "templatePageId": prototype.id, "name": prototype.name,
         "role": prototype.role, "roleReason": prototype.roleReason,
         "transition": prototype.transition,
-        "fixedObjects": [{"name": obj.name, "semanticHint": obj.semanticHint, "example": obj.example.model_dump(mode="json"), **({"objectId": obj.target.objectId, "media": obj.media.model_dump(mode="json") if obj.media else None} if media_planning else {})} for obj in prototype.objects],
+        "fixedObjects": [{"name": obj.name, "semanticHint": obj.semanticHint, "example": obj.example.model_dump(mode="json"), "objectId": obj.target.objectId, "media": obj.media.model_dump(mode="json") if obj.media else None} for obj in prototype.objects],
         "sourcePageNumber": prototype.pageNumber, "activities": prototype.activities,
-        "contentKinds": ["text"], "regions": native_regions(prototype, scanned, media_planning=media_planning),
+        "contentKinds": ["text"], "regions": native_regions(prototype, scanned),
     }
 
 
@@ -157,7 +157,7 @@ def _bind_intents(lesson, sequence):
     return NativeLessonSelection.model_validate({**lesson.model_dump(mode="json", exclude={"pages"}), "pages": [{**page.model_dump(mode="json"), "templatePageId": assignment.templatePageId} for page, assignment in zip(lesson.pages, sequence, strict=True)]})
 
 
-def _validate_selection(selection, request, textbook, prototypes, has_images, sequence, *, media_planning=False, contracts=None):
+def _validate_selection(selection, request, textbook, prototypes, sequence, *, contracts=None):
     if len(selection.pages) != request.pageCount:
         raise AppError(422, "page_count", "模板选页数量与指定课件页数不一致")
     if textbook:
@@ -175,15 +175,12 @@ def _validate_selection(selection, request, textbook, prototypes, has_images, se
             raise AppError(422, "native_template_sequence", "正文序列中不能插入封面或总结", pageIndex=index)
         if not any(slot.kind == "image" for slot in prototype.slots) and any(requires_picture(text) for text in (page.mainTask, page.summary, page.studentAction)):
             raise AppError(422, "native_intent_image", "本页没有图片区域，应在这页安排文字任务，将看图任务统筹到序列中的图文页", pageIndex=index, templatePageId=prototype.id)
-        if media_planning:
-            validate_media_intents(page.mediaUses, prototype, index)
-            validate_media_activity([page.mainTask, page.summary, page.studentAction], page.mediaUses, prototype, index)
-            if page.mediaUses and not selection.mediaStyle:
-                raise AppError(422, "native_media_plan", "全课媒体规划须明确统一素材风格", pageIndex=index)
-        if not media_planning and not has_images and any(slot.kind == "image" and (slot.required or slot.minItems or slot.empty == "reject") for slot in prototype.slots):
-            raise AppError(422, "native_template_selection", "本轮没有图片来源，不能选择必须填教材图片的模板页", pageIndex=index, templatePageId=page.templatePageId)
+        validate_media_intents(page.mediaUses, prototype, index)
+        validate_media_activity([page.mainTask, page.summary, page.studentAction], page.mediaUses, prototype, index)
+        if page.mediaUses and not selection.mediaStyle:
+            raise AppError(422, "native_media_plan", "全课媒体规划须明确统一素材风格", pageIndex=index)
         if contracts is not None:
-            page_rules({"pageId": page.pageId, "brief": page.model_dump(mode="json"), "contract": contracts[page.templatePageId]}, media_planning=media_planning)
+            page_rules({"pageId": page.pageId, "brief": page.model_dump(mode="json"), "contract": contracts[page.templatePageId]})
 
 
 def _assemble(choice, proposal, index):
@@ -225,7 +222,7 @@ def _read_asset(ref, db, settings):
         raise AppError(422, "native_asset_invalid", "教材图片无法读取") from error
 
 
-def _prepare_visuals(planned, index, materials, textbook, settings, sessions, *, allow_pending=False):
+def _prepare_visuals(planned, index, materials, textbook, settings, sessions):
     visuals = [visual.model_copy(deep=True) for visual in planned.teaching.materials]
     invalid_source = next((position for position, visual in enumerate(visuals) if textbook and visual.imageBlockId), None)
     if invalid_source is not None:
@@ -233,58 +230,43 @@ def _prepare_visuals(planned, index, materials, textbook, settings, sessions, *,
     available = {block["id"]: (material, block) for material in materials for block in material.parsed["blocks"]}
     report, choices, prepared = [], None, []
     with sessions() as db:
-        if textbook and visuals and (textbook.get("images") or not allow_pending):
-            choices, _, report = retrieve_planned_visuals(db, [visuals], textbook, settings)
+        if textbook and visuals and textbook.get("images"):
+            choices, report = retrieve_planned_visuals(db, [visuals], textbook, settings)
             report = [{**record, "pageIndex": index} for record in report]
-        elif textbook and allow_pending:
+        elif textbook:
             choices = {}
         for image_index, visual in enumerate(visuals):
             ref = resolve_visual(visual, available, choices)
             if ref is None:
                 if visual.imageBlockId:
                     raise AppError(422, "native_material_source", "所选上传图片不属于本轮可用资料", pageIndex=index, imageIndex=image_index)
-                if allow_pending:
-                    if image_index < len(report):
-                        report[image_index].update(imageIndex=image_index, status="pending-generation")
-                    else:
-                        report.append({"pageIndex": index, "imageIndex": image_index, "query": f"{visual.subject}. {visual.query}".strip(), "score": None, "assetId": None, "status": "pending-generation"})
-                    continue
-                raise AppError(422, "template_material_unbound", "规划的教学图片在本轮固定素材中未找到匹配", pageIndex=index, imageIndex=image_index, subject=visual.subject, retrieval=report)
-            width, height = _read_asset(ref, db, settings)
-            prepared.append(PreparedVisual(visual=visual, asset=AssetRef.model_validate({key: value for key, value in ref.items() if key not in {"width", "height"}}), width=width, height=height, sourceIndex=image_index if allow_pending else None))
-            if allow_pending:
                 if image_index < len(report):
-                    report[image_index].update(imageIndex=image_index, status="available")
+                    report[image_index].update(imageIndex=image_index, status="pending-generation")
                 else:
-                    report.append({"pageIndex": index, "imageIndex": image_index, "assetId": ref["id"], "status": "available"})
+                    report.append({"pageIndex": index, "imageIndex": image_index, "query": f"{visual.subject}. {visual.query}".strip(), "score": None, "assetId": None, "status": "pending-generation"})
+                continue
+            width, height = _read_asset(ref, db, settings)
+            prepared.append(PreparedVisual(visual=visual, asset=AssetRef.model_validate({key: value for key, value in ref.items() if key not in {"width", "height"}}), width=width, height=height, sourceIndex=image_index))
+            if image_index < len(report):
+                report[image_index].update(imageIndex=image_index, status="available")
+            else:
+                report.append({"pageIndex": index, "imageIndex": image_index, "assetId": ref["id"], "status": "available"})
     return prepared, report
 
 
-def _initial_state(job, pair, settings):
+def require_current_planning(state):
+    if state and (state.get("schemaVersion") != PLANNING_SCHEMA or state.get("allocationPolicy") != ALLOCATION_POLICY):
+        raise AppError(409, "native_outline_version", "此任务使用已停用的大纲版本或分配策略，请新建任务重新生成；原任务记录已保留")
+
+
+def _initial_state(job, pair):
     previous = copy.deepcopy(job.native_planning)
-    if previous and previous.get("schemaVersion") in SUPPORTED_PLANNING_SCHEMAS:
+    require_current_planning(previous)
+    if previous:
         if previous.get("templateFingerprint") != pair or previous.get("layoutPolicy") != LAYOUT_POLICY:
             raise AppError(409, "native_outline_input_changed", "教学安排检查点与固定模板不一致，请新建任务")
-        if previous.get("allocationPolicy") == ALLOCATION_POLICY:
-            return previous
-        payload = json.dumps(previous, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode()
-        sha = hashlib.sha256(payload).hexdigest()
-        key = f"data/generations/{job.id}/planning-evidence/{sha}.json"
-        LocalStorage(settings.data_root).publish(key, payload)
-        previous.update(allocationPolicy=ALLOCATION_POLICY, previousPlanning={"key": key, "sha256": sha})
         return previous
-    state = {"schemaVersion": PLANNING_SCHEMA, "layoutPolicy": LAYOUT_POLICY, "allocationPolicy": ALLOCATION_POLICY, "templateFingerprint": pair, "drafts": {}, "pages": {}, "layoutValidation": {}, "imageRetrieval": {}, "failures": [], "repairCounts": {}}
-    if previous:
-        if previous.get("schemaVersion") not in {"native-outline/1", "native-outline/2"}:
-            raise AppError(409, "native_outline_input_changed", "无法读取教学安排检查点，请新建任务")
-        payload = json.dumps(previous, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode()
-        sha = hashlib.sha256(payload).hexdigest()
-        key = f"data/generations/{job.id}/planning-evidence/{sha}.json"
-        LocalStorage(settings.data_root).publish(key, payload)
-        # Changing the orchestration policy requires a fresh confirmation. Keep
-        # the prior result as evidence rather than silently rewriting its input.
-        state["previousPlanning"] = {"key": key, "sha256": sha}
-    return state
+    return {"schemaVersion": PLANNING_SCHEMA, "layoutPolicy": LAYOUT_POLICY, "allocationPolicy": ALLOCATION_POLICY, "templateFingerprint": pair, "drafts": {}, "pages": {}, "layoutValidation": {}, "imageRetrieval": {}, "failures": [], "repairCounts": {}}
 
 
 def _regions_report(prototype, scanned, proposal):
@@ -597,7 +579,7 @@ def _merge_page_checkpoint(state, page_id, page_state):
         state.pop("repairing", None)
 
 
-def _plan_native_page(work, diagnostics, checkpoint, *, job, base_context, materials, textbook, pptx, bindings, scanned, settings, sessions, media_planning, deadline, ensure_active):
+def _plan_native_page(work, diagnostics, checkpoint, *, job, base_context, materials, textbook, pptx, bindings, scanned, settings, sessions, deadline, ensure_active):
     """Complete one page in order while siblings independently progress."""
     index, choice, page_plan = work["index"], work["choice"], work["plan"]
     page_id, state, prototype = work["pageId"], work["state"], work["prototype"]
@@ -657,7 +639,7 @@ def _plan_native_page(work, diagnostics, checkpoint, *, job, base_context, mater
                 checkpoint(state, "outline-validation")
             validate_generated_audio(proposal.teaching, index)
             planned = _assemble(choice, proposal, index)
-            validate_native_teaching(planned, prototype, scanned, index, proposal.textFormatting, media_planning=media_planning)
+            validate_native_teaching(planned, prototype, scanned, index, proposal.textFormatting)
             cached = state["pages"].get(page_id)
             if cached:
                 prepared = [PreparedVisual.model_validate(item) for item in cached["materials"]]
@@ -666,8 +648,8 @@ def _plan_native_page(work, diagnostics, checkpoint, *, job, base_context, mater
                     for item in prepared:
                         _read_asset(item.reference(), db, settings)
             else:
-                prepared, records = _prepare_visuals(planned, index, materials, textbook, settings, sessions, allow_pending=media_planning)
-            blueprint = build_native_blueprint(planned, prototype, bindings, scanned, prepared, index, proposal.textFormatting, media_planning=media_planning)
+                prepared, records = _prepare_visuals(planned, index, materials, textbook, settings, sessions)
+            blueprint = build_validated_native_blueprint(planned, prototype, bindings, scanned, prepared, index, proposal.textFormatting)
             blueprint_hash = fingerprint(blueprint.model_dump(mode="json"))
             validation = state["layoutValidation"].get(page_id)
             if not validation or validation["blueprintHash"] != blueprint_hash or validation["layoutPolicy"] != LAYOUT_POLICY:
@@ -714,36 +696,26 @@ def _plan_native_page(work, diagnostics, checkpoint, *, job, base_context, mater
 
 def plan_native_outline(job, request, context, materials, textbook, pptx, bindings, scanned, settings, sessions, *, deadline, diagnostics, ensure_active, checkpoint):
     pair = job.template_input["packageFingerprint"]
-    previous_allocation = (job.native_planning or {}).get("allocationPolicy")
-    state = _initial_state(job, pair, settings)
-    media_planning = state["schemaVersion"] == PLANNING_SCHEMA
+    state = _initial_state(job, pair)
     prototypes = execution_prototypes(bindings)
-    if previous_allocation != ALLOCATION_POLICY:
-        originals = {page.id: page for page in bindings.prototypes}
-        for assignment in state.get("sequence", []):
-            if prototypes.get(assignment["templatePageId"]) != originals.get(assignment["templatePageId"]):
-                for field in ("drafts", "pages", "layoutValidation", "imageRetrieval", "repairCounts"):
-                    state[field].pop(assignment["pageId"], None)
-                state["failures"] = [failure for failure in state["failures"] if failure["pageId"] != assignment["pageId"]]
     upload_images = [{"imageBlockId": block["id"], "description": block["text"]} for material in materials for block in material.parsed["blocks"] if block["type"] == "image"]
-    sources = {"textbookImagesAvailable": bool(textbook and textbook.get("images")), "uploadedImages": upload_images, "imagePolicy": "local-first-then-pending-generation" if media_planning else "local-only", "audioCapabilities": ["speech", "dialogue"] if media_planning else [], "lyricsRequired": True, "lyricsRequiredFor": ["speech", "dialogue"], "instrumentalAvailable": False, "ttsAvailable": media_planning, "assetGenerationConnected": bool(settings.asset_mcp_url)}
-    has_images = sources["textbookImagesAvailable"] or bool(upload_images)
-    sequence, omitted = ordered_native_sequence(bindings, scanned, request.pageCount, has_images, media_planning=media_planning)
+    sources = {"textbookImagesAvailable": bool(textbook and textbook.get("images")), "uploadedImages": upload_images, "imagePolicy": "local-first-then-pending-generation", "audioCapabilities": ["speech", "dialogue"], "lyricsRequired": True, "lyricsRequiredFor": ["speech", "dialogue"], "instrumentalAvailable": False, "ttsAvailable": True, "assetGenerationConnected": bool(settings.asset_mcp_url)}
+    sequence = ordered_native_sequence(bindings, scanned, request.pageCount)
     packed_sequence = [page.model_dump(mode="json") for page in sequence]
     if state.get("sequence") and state["sequence"] != packed_sequence:
         raise AppError(409, "native_outline_input_changed", "已固定的模板页序列与本轮输入不一致，未重新绑定")
-    state.update(sequence=packed_sequence, omittedTemplatePages=omitted, sequencePolicy="source-order", hasImageSources=bool(has_images))
+    state.update(sequence=packed_sequence, sequencePolicy="source-order")
     selected = {page.templatePageId for page in sequence}
-    contracts = {key: _page_contract(page, scanned, media_planning=media_planning) for key, page in prototypes.items() if key in selected}
+    contracts = {key: _page_contract(page, scanned) for key, page in prototypes.items() if key in selected}
     checkpoint(state, "template-selection")
     if not state.get("selection"):
-        selection_context = {**context, "orderedPages": packed_sequence, "templateRequirements": _catalogue(contracts), "materialSources": sources, "mediaPlanning": media_planning}
+        selection_context = {**context, "orderedPages": packed_sequence, "templateRequirements": _catalogue(contracts), "materialSources": sources}
         for selection_attempt in range(MAX_PAGE_REPAIRS + 1):
             ensure_active()
             lesson = generate_json(settings, NativeLessonPlan, SELECT_PAGES, selection_context, model=job.model, endpoint=job.endpoint, deadline=deadline, diagnostics=diagnostics)
             try:
                 selection = _bind_intents(lesson, sequence)
-                _validate_selection(selection, request, textbook, prototypes, has_images, sequence, media_planning=media_planning, contracts=contracts)
+                _validate_selection(selection, request, textbook, prototypes, sequence, contracts=contracts)
                 break
             except AppError as error:
                 if selection_attempt >= MAX_PAGE_REPAIRS:
@@ -754,9 +726,9 @@ def plan_native_outline(job, request, context, materials, textbook, pptx, bindin
         checkpoint(state, "teaching-planning")
     else:
         selection = NativeLessonSelection.model_validate(state["selection"])
-        _validate_selection(selection, request, textbook, prototypes, has_images, sequence, media_planning=media_planning, contracts=contracts)
+        _validate_selection(selection, request, textbook, prototypes, sequence, contracts=contracts)
 
-    base_context = {**context, "lesson": selection.model_dump(mode="json", exclude={"pages"}), "lessonPages": [{"pageId": page.pageId, "stageIndex": page.stageIndex, "mainTask": page.mainTask, "knowledgePoints": page.knowledgePoints, "mediaUses": [item.model_dump(mode="json") for item in page.mediaUses]} for page in selection.pages], "materialSources": sources, "mediaPlanning": media_planning}
+    base_context = {**context, "lesson": selection.model_dump(mode="json", exclude={"pages"}), "lessonPages": [{"pageId": page.pageId, "stageIndex": page.stageIndex, "mainTask": page.mainTask, "knowledgePoints": page.knowledgePoints, "mediaUses": [item.model_dump(mode="json") for item in page.mediaUses]} for page in selection.pages], "materialSources": sources}
     page_plans = [{"pageId": f"p{index + 1}", "brief": page.model_dump(mode="json"), "contract": contracts[page.templatePageId]} for index, page in enumerate(selection.pages)]
     missing = [plan for plan in page_plans if plan["pageId"] not in state["drafts"]]
     output_contracts = {plan["pageId"]: page_output_contract(plan, base_context) for plan in missing}
@@ -772,7 +744,7 @@ def plan_native_outline(job, request, context, materials, textbook, pptx, bindin
     work = [{"pageId": plan["pageId"], "index": index, "choice": selection.pages[index].model_copy(deep=True), "plan": copy.deepcopy(plan), "prototype": prototypes[selection.pages[index].templatePageId].model_copy(deep=True), "state": _page_state(state, plan["pageId"]), "outputContract": output_contracts.get(plan["pageId"])} for index, plan in enumerate(page_plans)]
 
     def process_page(item, child, publish):
-        return _plan_native_page(item, child, publish, job=job, base_context=base_context, materials=materials, textbook=textbook, pptx=pptx, bindings=bindings, scanned=scanned, settings=settings, sessions=sessions, media_planning=media_planning, deadline=deadline, ensure_active=ensure_active)
+        return _plan_native_page(item, child, publish, job=job, base_context=base_context, materials=materials, textbook=textbook, pptx=pptx, bindings=bindings, scanned=scanned, settings=settings, sessions=sessions, deadline=deadline, ensure_active=ensure_active)
 
     def save_page(item, page_state, stage):
         _merge_page_checkpoint(state, item["pageId"], page_state)
@@ -800,6 +772,7 @@ def plan_native_outline(job, request, context, materials, textbook, pptx, bindin
 
 
 def load_native_preflight(job, bindings, scanned, settings, db, *, require_assets=True):
+    require_current_planning(job.native_planning)
     if needs_native_plan(job):
         raise AppError(409, "native_outline_required", "大纲尚未完成模板匹配，请先重新规划并确认")
     saved = job.native_planning["validatedInput"]
@@ -813,16 +786,13 @@ def load_native_preflight(job, bindings, scanned, settings, db, *, require_asset
         raise AppError(409, "native_outline_missing", "已校验教学安排文件缺失或损坏，请恢复受管数据", errorType=type(error).__name__) from error
     if preflight.schemaVersion != job.native_planning["schemaVersion"] or preflight.templateFingerprint != job.template_input["packageFingerprint"] or preflight.outlineHash != fingerprint(job.plan) or len(preflight.pages) != len(outline.pages):
         raise AppError(409, "native_outline_changed", "大纲、模板与已校验教学安排不属于同一组输入")
-    media_planning = preflight.schemaVersion == PLANNING_SCHEMA
-    expected_sequence, _ = ordered_native_sequence(bindings, scanned, len(outline.pages), job.native_planning["hasImageSources"], media_planning=media_planning)
+    expected_sequence = ordered_native_sequence(bindings, scanned, len(outline.pages))
     if preflight.sequence != expected_sequence or [page.model_dump(mode="json") for page in preflight.sequence] != job.native_planning["sequence"]:
         raise AppError(409, "native_outline_changed", "已确认编排与固定的模板原顺序序列不一致")
-    prototypes = execution_prototypes(bindings) if job.native_planning.get("allocationPolicy") == ALLOCATION_POLICY else {page.id: page for page in bindings.prototypes}
+    prototypes = execution_prototypes(bindings)
     checked_assets = set()
     for index, (planned, blueprint) in enumerate(zip(outline.pages, preflight.pages, strict=True)):
         validation = preflight.layoutValidation[index]
-        if blueprint.mediaPlanning != media_planning:
-            raise AppError(409, "native_outline_changed", "页面素材规划策略与大纲协议不一致", pageIndex=index)
         if validation.blueprintHash != fingerprint(blueprint.model_dump(mode="json")) or validation.layoutPolicy != LAYOUT_POLICY or validation.render.get("status") != "validated" or validation.render.get("layoutPolicy") != LAYOUT_POLICY:
             raise AppError(409, "native_outline_changed", "已确认页面缺少对应的原生排版校验", pageIndex=index)
         if blueprint.pendingMedia and (validation.render.get("scope") != "text-and-template-geometry" or validation.render.get("mediaValidated") is not False):
@@ -832,7 +802,7 @@ def load_native_preflight(job, bindings, scanned, settings, db, *, require_asset
             raise AppError(409, "native_outline_changed", "已选模板页与固定模板不一致", pageIndex=index)
         if preflight.sequence[index].sourcePageNumber != prototype.pageNumber:
             raise AppError(409, "native_outline_changed", "固定模板页码与真实源页面不一致", pageIndex=index)
-        expected = build_native_blueprint(planned, prototype, bindings, scanned, blueprint.materials, index, blueprint_text_formatting(blueprint), media_planning=media_planning, media_assets=blueprint.mediaAssets)
+        expected = build_native_blueprint(planned, prototype, bindings, scanned, blueprint.materials, index, blueprint_text_formatting(blueprint), media_assets=blueprint.mediaAssets)
         if expected != blueprint:
             raise AppError(409, "native_outline_changed", "已确认大纲与原生区域编排不一致", pageIndex=index)
         for item in blueprint.materials:

@@ -1,5 +1,4 @@
 # Local knowledge/material libraries and application runtime data
-# Keep small, authorized test fixtures under backend/tests/fixtures instead.
 /library/
 /var/
 

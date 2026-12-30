@@ -29,7 +29,6 @@ class Settings(BaseSettings):
     asset_poll_seconds: int = Field(default=10, ge=10, le=300)
     asset_task_lease_seconds: int = Field(default=240, ge=180, le=600)
     asset_read_retries: int = Field(default=12, ge=1, le=100)
-    asset_music_instrumental_lyrics: str = ""
     textbook_worker_health_file: Path = Path(gettempdir()) / "ppt-agent-textbook-worker-ready.json"
     llm_provider: str = "openai_compatible"
     llm_api_key: SecretStr = SecretStr("")

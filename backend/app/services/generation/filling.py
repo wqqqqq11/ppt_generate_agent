@@ -68,7 +68,7 @@ def fill_native(pptx, bindings, scanned, draft, blueprints, db, settings, *, pre
     # Custom shows and section ranges reference the template sequence, not generated copies.
     if xpath(package.presentation, "./p:custShowLst | ./p:extLst//*[local-name()='sectionLst']"):
         raise AppError(422, "native_sequence_unsupported", "模板包含自定义放映或分节引用，请在源文件中处理后导入")
-    mappings, expected_texts, image_manifest, layout_pages = [], [], [], []
+    mappings, image_manifest, layout_pages = [], [], []
     media_manifest = []
     untouched = {}
     for index, (page, blueprint) in enumerate(zip(draft.pages, blueprints, strict=True)):
@@ -109,7 +109,6 @@ def fill_native(pptx, bindings, scanned, draft, blueprints, db, settings, *, pre
         scan_slide = next(s for s in scanned["slides"] if s["slideId"] == prototype.slideId)
         observed = {obj["id"]: obj for obj in scan_slide["objects"]}
         changed = set()
-        expected = []
         formatting = {item.slotId: item for item in blueprint_text_formatting(blueprint)}
         for slot in prototype.slots:
             shape = by_id[slot.target.objectId]
@@ -120,7 +119,6 @@ def fill_native(pptx, bindings, scanned, draft, blueprints, db, settings, *, pre
                     error.details.update(pageNumber=prototype.pageNumber, pageIndex=index, outputPageNumber=index + 1, objectId=slot.target.objectId, objectName=slot.name, slotId=slot.id)
                     log_template_failure(bindings.templateId, "filling", None, {"code": error.code, "message": error.message, "details": error.details}, scanned)
                     raise
-                expected.extend(values[slot.id])
             elif slot.kind in {"audio", "video"}:
                 prepared = next((item for item in blueprint.mediaAssets if item.slotId == slot.id), None)
                 try:
@@ -170,7 +168,6 @@ def fill_native(pptx, bindings, scanned, draft, blueprints, db, settings, *, pre
         ET.SubElement(types, f"{{{NS['ct']}}}Override", PartName="/" + part, ContentType="application/vnd.openxmlformats-officedocument.presentationml.slide+xml")
         package.parts["[Content_Types].xml"] = encoded(types)
         mappings.append({"pageId": blueprint.pageId, "prototypeId": prototype.id, "sourceSlideId": prototype.slideId, "slideId": slide_id, "objects": {key: key for key in by_id}, "slots": {slot.id: slot.target.model_dump(exclude_none=True) for slot in prototype.slots}})
-        expected_texts.append(expected)
         layout_pages.append(native_page_layout(prototype, scanned, values, [record for record in image_manifest if record["pageId"] == blueprint.pageId]))
     package.parts["ppt/presentation.xml"] = encoded(package.presentation)
     package.parts[rels_name("ppt/presentation.xml")] = encoded(presentation_rels)
@@ -236,4 +233,4 @@ def fill_native(pptx, bindings, scanned, draft, blueprints, db, settings, *, pre
         raise AppError(500, "native_media_write", "音视频素材数量与实际嵌入对象不一致")
     for record in media_manifest:
         verify_embedded_media(final_package, record)
-    return result, {"pages": mappings, "images": image_manifest, "media": media_manifest, "unchangedObjectSha256": untouched, "unchangedPartsSha256": preserved_parts, "animations": "original-timing-and-transition-preserved", "cleanup": "unused-template-parts-pruned"}, expected_texts, layout_pages
+    return result, {"pages": mappings, "images": image_manifest, "media": media_manifest, "unchangedObjectSha256": untouched, "unchangedPartsSha256": preserved_parts, "animations": "original-timing-and-transition-preserved", "cleanup": "unused-template-parts-pruned"}, layout_pages

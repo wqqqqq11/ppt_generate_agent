@@ -308,20 +308,26 @@ def run_asset_task(task_id, settings, sessions):
             arguments = _video_arguments(arguments)
         with AssetMCP(settings, task.service_url) as client:
             if task.status == "prepared":
-                tool = client.validate_arguments(task.tool_name, arguments)
-                task.attempt += 1
-                task.timings = {**task.timings, "submitStartedAt": now().isoformat()}
-                with sessions() as db:
-                    # Serialize cancellation against the final submission decision.
-                    consumers = db.scalars(select(GenerationJob).join(GenerationMaterial, GenerationMaterial.job_id == GenerationJob.id).where(GenerationMaterial.task_id == task.id, GenerationJob.status == "awaiting_assets").order_by(GenerationJob.id).with_for_update(of=GenerationJob)).all()
-                    if not consumers:
-                        _lease_update(db, task, token, lease_token=None, lease_until=None)
-                        return False
-                    # Commit intent before the only non-repeatable RPC.
-                    _lease_update(db, task, token, status="submitting", attempt=task.attempt, tool_schema=tool, submitted_arguments=arguments, timings=task.timings)
-                sending = True
-                submit_started = perf_counter()
-                result = client.call(task.tool_name, arguments)
+                submit_started = None
+
+                def record_submission(tool):
+                    nonlocal sending, submit_started
+                    task.attempt += 1
+                    task.timings = {**task.timings, "submitStartedAt": now().isoformat()}
+                    with sessions() as db:
+                        # Serialize cancellation against the final submission decision.
+                        consumers = db.scalars(select(GenerationJob).join(GenerationMaterial, GenerationMaterial.job_id == GenerationJob.id).where(GenerationMaterial.task_id == task.id, GenerationJob.status == "awaiting_assets").order_by(GenerationJob.id).with_for_update(of=GenerationJob)).all()
+                        if not consumers:
+                            _lease_update(db, task, token, lease_token=None, lease_until=None)
+                            return False
+                        # Commit intent before the only non-repeatable RPC.
+                        _lease_update(db, task, token, status="submitting", attempt=task.attempt, tool_schema=tool, submitted_arguments=arguments, timings=task.timings)
+                    sending = True
+                    submit_started = perf_counter()
+
+                result = client.call(task.tool_name, arguments, before_send=record_submission)
+                if result is None:
+                    return False
                 remote_id = _remote_id(result.get("job_id"))
                 task.remote_job_id = remote_id
                 timings = {**task.timings, "submitFinishedAt": now().isoformat(), "submitMs": round((perf_counter() - submit_started) * 1000)}
@@ -387,7 +393,7 @@ def run_asset_task(task_id, settings, sessions):
         elif sending:
             status = "submission_unknown"
             message = "素材提交未获得可靠结果；不能自动重复提交，请确认原任务 ID"
-        elif code in {"asset_mcp_contract", "asset_instrumental_contract", "asset_audio_plan_unsupported", "asset_audio_plan_mismatch", "asset_video_aspect_ratio"}:
+        elif code in {"asset_mcp_contract", "asset_audio_plan_mismatch", "asset_video_aspect_ratio"}:
             status = "blocked"
         elif code in {"asset_result_invalid", "asset_result_size", "asset_result_hash", "asset_image_invalid", "asset_audio_invalid", "asset_format"}:
             status = "fetch_blocked"

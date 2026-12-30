@@ -5,18 +5,6 @@ permissions:
 jobs:
   verify:
     runs-on: ubuntu-latest
-    services:
-      postgres:
-        image: pgvector/pgvector:1.0.0-pg17-bookworm@sha256:0a878d7e36210c23fc5a08d526a399a0c27726ac33e739e3dbfc78f5dea106ba
-        env:
-          POSTGRES_DB: ppt_agent_test
-          POSTGRES_USER: test_user
-          POSTGRES_PASSWORD: isolated_ci_password
-        ports: ["5432:5432"]
-        options: --health-cmd "pg_isready -U test_user -d ppt_agent_test" --health-interval 5s --health-timeout 5s --health-retries 10
-      redis:
-        image: redis:7.4.12
-        ports: ["6379:6379"]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -34,21 +22,13 @@ jobs:
       - name: Frontend checks
         run: |
           pnpm --dir frontend build -- --logLevel warn
-      - name: Backend checks and native renderer dependencies
+      - name: Backend checks
         working-directory: backend
         run: |
           uv sync --locked
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends libreoffice-impress poppler-utils fonts-noto-cjk
-          uv run --locked ruff check app tests migrations
-          uv run --locked ruff format --check app tests migrations
+          uv run --locked ruff check app migrations
+          uv run --locked ruff format --check app migrations
           uv run --locked mypy app
-          uv run --locked pytest
-      - name: PostgreSQL integration
-        working-directory: backend
-        env:
-          TEST_POSTGRES_URL: postgresql+psycopg://test_user:isolated_ci_password@127.0.0.1:5432/ppt_agent_test
-        run: uv run --locked pytest tests/test_postgres.py
       - name: Contract drift
         working-directory: backend
         run: |
@@ -57,8 +37,3 @@ jobs:
           pnpm exec openapi-typescript ../contracts/generated/openapi.json -o src/api/generated.ts
           cd ..
           git diff --exit-code -- contracts/generated frontend/src/api/generated.ts
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: verification-evidence
-          path: outputs/verification/

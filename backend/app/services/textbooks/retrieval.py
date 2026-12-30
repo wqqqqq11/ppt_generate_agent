@@ -1,6 +1,5 @@
 """Process-local offline model and retrieval against a job's frozen unit scope."""
 
-import base64
 import hashlib
 import io
 import logging
@@ -70,7 +69,7 @@ def retrieve_planned_visuals(db, visual_groups, snapshot, settings):
         raise AppError(
             409, "textbook_snapshot_missing", "本轮固定的教材图片向量已缺失，请恢复素材版本后重试"
         )
-    refs, encoded, report, cache = {}, {}, [], {}
+    refs, report, cache = {}, [], {}
     storage = LocalStorage(settings.data_root)
     for index, visuals in enumerate(visual_groups, 1):
         for visual in visuals:
@@ -127,9 +126,6 @@ def retrieve_planned_visuals(db, visual_groups, snapshot, settings):
                         "license": "教材素材，使用者需确认教学展示和导出使用权",
                         "allowedUses": ["display", "export"],
                     }
-                    encoded[asset.id] = (
-                        f"data:{asset.media_type};base64,{base64.b64encode(payload).decode()}"
-                    )
                 visual.assetKey = asset.id
                 record.update(
                     assetId=asset.id, pdfPage=origin["pdfPage"], sourcePath=origin["sourcePath"]
@@ -142,4 +138,4 @@ def retrieve_planned_visuals(db, visual_groups, snapshot, settings):
                 record["assetId"],
                 score,
             )
-    return refs, encoded, report
+    return refs, report

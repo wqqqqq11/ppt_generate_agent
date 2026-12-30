@@ -84,7 +84,7 @@ def _source_capacity(region, source, limits):
     return min(count, limits.get(field, {}).get("maxItems", count))
 
 
-def page_rules(plan, *, media_planning):
+def page_rules(plan):
     """Use only exact structural bounds; geometric estimates remain render-checked."""
     brief, regions = plan["brief"], plan["contract"]["regions"]
     activity = brief["activityType"]
@@ -134,15 +134,14 @@ def page_rules(plan, *, media_planning):
     label_required_answer = any(_required(region) and any(source["field"] == "imageLabel" for source in region["sources"]) for region in reveal_regions)
     if label_required_answer and any(_required(region) and region["presentation"] != "answer-reveal" and any(source["field"] == "imageLabel" for source in region["sources"]) for region in regions.values()):
         _conflict(plan, "同页必填图片标签同时要求首次展示与答案揭示")
-    intents = brief.get("mediaUses", []) if media_planning else []
-    if media_planning:
-        indices = sorted(item["sourceIndex"] for item in intents if item["kind"] == "image")
-        if indices != list(range(len(indices))):
-            _conflict(plan, "本页已规划图片的来源索引须连续，不能用空图片填补索引", imageIndices=indices)
-        count = len(indices)
-        if not bounds["image"][0] <= count <= bounds["image"][1]:
-            _conflict(plan, "全课图片规划与本页必填来源条数不一致", imageCount=count, bounds=bounds["image"])
-        bounds["image"] = [count, count]
+    intents = brief.get("mediaUses", [])
+    indices = sorted(item["sourceIndex"] for item in intents if item["kind"] == "image")
+    if indices != list(range(len(indices))):
+        _conflict(plan, "本页已规划图片的来源索引须连续，不能用空图片填补索引", imageIndices=indices)
+    count = len(indices)
+    if not bounds["image"][0] <= count <= bounds["image"][1]:
+        _conflict(plan, "全课图片规划与本页必填来源条数不一致", imageCount=count, bounds=bounds["image"])
+    bounds["image"] = [count, count]
     for field, bound in bounds.items():
         maximum = 1 if field in {"heading", "task", "support"} else 20 if field in {"image", "imageLabel"} else 200
         bound[1] = min(bound[1], maximum)
@@ -230,8 +229,7 @@ def _formatting_model(name, region_id, region):
 
 def page_output_contract(plan, context):
     """Specialize the schema sent to the model; fixed values are injected as defaults."""
-    media_planning = context.get("mediaPlanning", False)
-    rules = page_rules(plan, media_planning=media_planning)
+    rules = page_rules(plan)
     brief, regions = plan["brief"], plan["contract"]["regions"]
     name = f"Page_{fingerprint(plan)[:12]}"
     display_fields, display_supplied = {}, set()
@@ -288,7 +286,7 @@ def page_output_contract(plan, context):
 
 def region_output_contract(plan, context, previous, region_id, *, identify_region=False):
     """Constrain a patch to its actual sources and preserve sibling array indices."""
-    rules = page_rules(plan, media_planning=context.get("mediaPlanning", False))
+    rules = page_rules(plan)
     region = plan["contract"]["regions"][region_id]
     name = f"Region_{fingerprint({'plan': plan, 'regionId': region_id, 'identifyRegion': identify_region})[:12]}"
     visual = _visual_model(f"{name}Visual", rules, context)

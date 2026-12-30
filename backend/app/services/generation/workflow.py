@@ -24,7 +24,7 @@ from app.services.model.client import MODEL_CONTEXT_MAX_BYTES, generate_json, mo
 from app.services.model.diagnostics import ModelDiagnostics
 from app.services.generation.teaching import assemble_page
 from app.services.generation.sequence import resolve_page_count
-from app.services.generation.planning import load_native_preflight, needs_native_plan, plan_native_outline
+from app.services.generation.planning import load_native_preflight, needs_native_plan, plan_native_outline, require_current_planning
 from app.services.generation.asset_inputs import finalize_asset_inputs
 from app.services.textbooks.catalog import GRADES, SUBJECTS, prepare_textbook, unit_request_prompt
 from app.services.templates.snapshots import load_snapshot, snapshot_template
@@ -194,15 +194,13 @@ def resume_cancelled_generation(db, source_id, payload, settings):
     _, bindings, scanned = load_snapshot(source.template_input, settings)
     request = GenerationRequest.model_validate(source.request).model_copy(update={"idempotencyKey": payload.idempotencyKey})
     selected_materials(db, request)
+    require_current_planning(source.native_planning)
     needs_planning = needs_native_plan(source)
     pending, preflight = [], None
     cancellation = (source.report or {}).get("cancelledFrom") or {}
-    # New cancellations carry an explicit confirmation record. Legacy jobs can
-    # be inferred from the post-confirmation stages without assuming consent.
-    if "outlineConfirmed" in cancellation:
-        confirmed = cancellation["outlineConfirmed"] is True
-    else:
-        confirmed = (source.report or {}).get("outlineConfirmed") is True or source.stage in {"materials", "materials-ready", "material-finalization", "drafting"}
+    if not isinstance(cancellation.get("outlineConfirmed"), bool):
+        raise AppError(409, "generation_resume_record", "原取消任务缺少明确的大纲确认记录，请新建任务重新生成；原任务记录已保留")
+    confirmed = cancellation["outlineConfirmed"]
     if cancellation.get("status") == "awaiting_confirmation":
         confirmed = False
     if not needs_planning:
@@ -317,6 +315,7 @@ def run_generation(job_id, settings, sessions):
             if job.status != "running" or job.attempt != attempt or job.lease_until < now():
                 logger.info("generation_discarded reason=cancelled_or_lease_lost")
                 return False
+            require_current_planning(job.native_planning)
             request = GenerationRequest.model_validate(job.request)
             if not job.template_input:
                 raise AppError(409, "native_template_required", "此任务没有固定原生模板输入，请重新创建任务")

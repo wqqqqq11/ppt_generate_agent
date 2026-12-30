@@ -21,7 +21,7 @@ from app.services.workspace import lock_workspace
 from app.services.generation.workflow import create_generation, regenerate_outline, resume_cancelled_generation
 from app.services.model.client import require_model
 from app.services.materials.imports import import_material
-from app.services.generation.planning import load_native_preflight, needs_native_plan
+from app.services.generation.planning import load_native_preflight, needs_native_plan, require_current_planning
 from app.services.generation.media import pending_media
 from app.services.materials.generation import ensure_material_tasks, resume_task, task_views, _remote_id
 from app.services.materials.mcp import AssetMCP
@@ -139,6 +139,7 @@ def generation_router(settings, sessions):
         if not job.plan or fingerprint(job.plan) != payload.planHash:
             raise AppError(409, "plan_changed", "大纲已变化，请重新载入后确认")
         if job.status == "awaiting_confirmation":
+            require_current_planning(job.native_planning)
             needs_planning = needs_native_plan(job)
             pending = []
             configured, views = bool(settings.asset_mcp_url), []
@@ -266,6 +267,7 @@ def generation_router(settings, sessions):
         job = require_job(db, job_id)
         if job.status != "failed" or job.attempt >= 6:
             raise AppError(409, "generation_state", "当前任务无法重试，请重新创建生成需求")
+        require_current_planning(job.native_planning)
         active = (
             db.scalar(
                 select(func.count())

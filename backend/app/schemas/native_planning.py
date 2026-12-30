@@ -86,16 +86,6 @@ class NativePageTeachingDraft(NativePageTeaching):
     teaching: GeneratedPageTeachingPlan
 
 
-class NativeTeachingBatch(Model):
-    pages: list[NativePageTeaching] = Field(min_length=1, max_length=20)
-
-    @model_validator(mode="after")
-    def unique_pages(self):
-        if len({page.pageId for page in self.pages}) != len(self.pages):
-            raise ValueError("逐页教学安排的页面标识不能重复")
-        return self
-
-
 class NativeSequencePage(Model):
     pageId: Id
     pageIndex: int = Field(ge=0, le=MAX_PAGES - 1)
@@ -177,14 +167,12 @@ class NativeBlueprint(Model):
     regions: dict
     materials: list[PreparedVisual] = Field(default_factory=list, max_length=20)
     mediaAssets: list[PreparedMedia] = Field(default_factory=list, max_length=200)
-    mediaPlanning: bool = False
+    mediaPlanning: Literal[True] = True
     pendingMedia: list[PlannedMedia] = Field(default_factory=list, max_length=200)
 
     @model_serializer(mode="wrap")
     def legacy_serialization(self, handler):
         result = handler(self)
-        if not self.mediaPlanning:
-            result.pop("mediaPlanning", None)
         if not self.pendingMedia:
             result.pop("pendingMedia", None)
         if not self.mediaAssets:
@@ -200,7 +188,7 @@ class NativePageLayoutValidation(Model):
 
 
 class NativeOutlinePreflight(Model):
-    schemaVersion: Literal["native-outline/3", "native-outline/4"] = "native-outline/3"
+    schemaVersion: Literal["native-outline/4"] = "native-outline/4"
     templateFingerprint: Sha256
     outlineHash: Sha256
     sequence: list[NativeSequencePage] = Field(min_length=MIN_PAGES, max_length=MAX_PAGES)
